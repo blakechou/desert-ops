@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>沙漠行動 1.5</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",Arial,sans-serif;user-select:none;-webkit-user-select:none}
+canvas#view{display:block;width:100vw;height:100vh;cursor:crosshair}
+.hud{position:fixed;pointer-events:none;color:rgba(255,172,0,.9);font-family:"Arial Black","Arial Bold",Impact,sans-serif;text-shadow:0 0 4px rgba(0,0,0,.7);z-index:5}
+.hide{display:none!important}
+#vignette{inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.38) 100%);z-index:4}
+#hpBox{left:22px;bottom:12px;font-size:40px;display:flex;gap:40px;align-items:baseline}
+#hpBox .ico,#timerBox .ico,#moneyBox .ico{font-size:30px;margin-right:8px;opacity:.9}
+#hp.low{color:#ff3a2a}
+#timerBox{left:50%;bottom:12px;transform:translateX(-50%);font-size:40px}
+#timerBox.low{color:#ff3a2a}
+#ammoBox{right:24px;bottom:12px;font-size:40px;display:flex;align-items:baseline;gap:12px}
+#ammoBox .sep{opacity:.6;font-size:44px}
+#ammoBox .wname{font-size:16px;font-family:Arial,sans-serif;opacity:.85;margin-right:8px}
+#moneyBox{right:24px;bottom:66px;font-size:34px;display:flex;align-items:center;gap:10px}
+#buyIcon{font-size:14px;font-family:"Microsoft JhengHei",Arial;border:2px solid rgba(80,220,80,.9);color:rgba(80,220,80,.95);padding:1px 6px;border-radius:3px}
+#moneyPop{right:24px;bottom:108px;font-size:26px;color:rgba(80,230,80,.95);opacity:0;transition:opacity .3s}
+#scoreTop{top:8px;left:50%;transform:translateX(-50%);display:flex;gap:16px;align-items:center;font-size:26px;background:rgba(0,0,0,.35);padding:2px 16px;border-radius:4px}
+#scoreTop .ct{color:#8fc3ff}#scoreTop .t{color:#ff9a72}
+#scoreTop .rd{font-family:"Microsoft JhengHei",Arial;font-size:14px;color:#ddd}
+#killfeed{top:52px;right:16px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-family:"Microsoft JhengHei",Arial,sans-serif;font-size:15px}
+#killfeed div{background:rgba(0,0,0,.45);padding:3px 10px;border-radius:3px;color:#eee;text-shadow:none}
+#killfeed div.me{border:1px solid rgba(255,60,40,.9)}
+#killfeed .w{color:#ffcf6a;margin:0 8px;font-family:Arial;font-weight:bold}
+#killfeed .hs{color:#ff5a3a;margin-right:6px}
+.cCT{color:#8fc3ff}.cT{color:#ff9a72}.cH{color:#e8e8e0}
+#hostIcon{top:44px;left:50%;transform:translateX(-50%);font-size:14px;font-family:"Microsoft JhengHei",Arial;color:#fff;background:rgba(0,0,0,.4);padding:2px 10px;border-radius:3px;text-shadow:none}
+#nvgIcon{font-size:14px;font-family:"Microsoft JhengHei",Arial;color:#7dff6a;border:2px solid #7dff6a;padding:1px 6px;border-radius:3px}
+#nvgNoise{inset:0;z-index:4;background:radial-gradient(ellipse at center,rgba(0,40,0,0) 50%,rgba(0,25,0,.55) 100%)}
+#centerMsg{top:22%;left:50%;transform:translateX(-50%);font-size:40px;text-align:center;font-family:"Microsoft JhengHei",Arial Black,sans-serif;font-weight:900;color:#fff;text-shadow:0 0 8px #000,0 0 2px #000;white-space:nowrap}
+#subMsg{top:31%;left:50%;transform:translateX(-50%);font-size:18px;color:#eee;font-family:"Microsoft JhengHei",Arial;text-shadow:0 0 4px #000;white-space:nowrap}
+#hint{bottom:110px;left:50%;transform:translateX(-50%);font-size:17px;color:#ffd36a;font-family:"Microsoft JhengHei",Arial;text-shadow:0 0 4px #000;white-space:nowrap}
+#targetName{top:56%;left:50%;transform:translateX(-50%);font-size:15px;font-family:"Microsoft JhengHei",Arial;font-weight:bold;white-space:nowrap}
+#radar{top:10px;left:10px;width:180px;height:180px}
+#crosshair{left:50%;top:50%;width:0;height:0}
+#crosshair div{position:absolute;background:rgba(60,255,60,.9);box-shadow:0 0 1px #000}
+#scope{inset:0;background:radial-gradient(circle at center,transparent 0,transparent 40.5vh,rgba(0,0,0,.6) 41vh,#000 41.6vh);}
+#scope:before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000}
+#scope:after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:#000}
+#dmgFlash{inset:0;background:radial-gradient(ellipse at center,rgba(255,0,0,0) 40%,rgba(200,0,0,.65) 100%);opacity:0}
+#hitDir{left:50%;top:50%;width:0;height:0}
+#hitDir div{position:absolute;left:-40px;top:-150px;width:80px;height:24px;border-radius:50% 50% 0 0;border-top:6px solid rgba(255,30,20,.85);opacity:0}
+#flashWhite{inset:0;background:#fff;opacity:0}
+#deadInfo{bottom:70px;left:50%;transform:translateX(-50%);font-size:18px;color:#fff;font-family:"Microsoft JhengHei",Arial;background:rgba(0,0,0,.5);padding:6px 18px;border-radius:4px;white-space:nowrap}
+#buyMenu{position:fixed;left:28px;top:220px;z-index:8;background:rgba(10,12,10,.82);border:1px solid rgba(255,172,0,.5);padding:12px 18px;min-width:310px;color:#ffb000;font-family:"Microsoft JhengHei",Arial;font-size:17px}
+#buyMenu h3{font-size:18px;margin-bottom:8px;color:#fff;border-bottom:1px solid rgba(255,172,0,.4);padding-bottom:6px}
+#buyMenu .it{padding:3px 4px;cursor:pointer;display:flex;justify-content:space-between;gap:20px}
+#buyMenu .it:hover{background:rgba(255,172,0,.15)}
+#buyMenu .it.dis{color:#777}
+#buyMenu .pr{color:#7fe07f}
+#buyMenu .dis .pr{color:#777}
+#buyMenu .ft{margin-top:8px;font-size:13px;color:#aaa;line-height:1.5}
+#scoreboard{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;background:rgba(0,0,0,.78);border:1px solid #555;padding:16px 22px;color:#eee;font-family:"Microsoft JhengHei",Arial;min-width:640px;pointer-events:none}
+#scoreboard h2{font-size:18px;margin-bottom:10px;color:#ffb000;text-align:center}
+#scoreboard table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:15px}
+#scoreboard th{text-align:left;border-bottom:1px solid #666;padding:3px 6px;font-size:15px}
+#scoreboard td{padding:2px 6px}
+#scoreboard tr.dead td{opacity:.45}
+#scoreboard tr.me td{background:rgba(255,255,255,.08)}
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(40,34,20,.6),rgba(0,0,0,.9));color:#eee;font-family:"Microsoft JhengHei",Arial,sans-serif}
+.panel{background:rgba(20,22,18,.92);border:1px solid #6b5a2a;box-shadow:0 0 40px rgba(0,0,0,.8);padding:26px 34px;max-width:820px;width:92%;max-height:96vh;overflow:auto}
+.panel h1{font-family:"Arial Black",Impact,sans-serif;font-size:44px;color:#ffb000;letter-spacing:2px;text-shadow:0 2px 0 #6b3a00}
+.panel h1 small{font-size:18px;color:#c9b88a;letter-spacing:0;margin-left:10px;font-family:"Microsoft JhengHei",Arial}
+.panel .sub{color:#aaa;margin:4px 0 18px;font-size:14px}
+.row{display:flex;align-items:center;gap:14px;margin:9px 0;flex-wrap:wrap}
+.row label.k{width:96px;color:#d9c48f;font-size:15px}
+.opt{display:inline-flex;gap:6px;flex-wrap:wrap}
+.opt button,.btn{background:#2c2a22;border:1px solid #5a4d2a;color:#ddd;padding:7px 14px;font-size:15px;cursor:pointer;font-family:inherit}
+.opt button.on{background:#6b4e10;border-color:#ffb000;color:#fff}
+.btn.go{background:#a46a00;border-color:#ffb000;color:#fff;font-size:20px;padding:10px 40px;margin-top:10px;font-weight:bold}
+.btn.go:hover{background:#c58000}
+.btn.go:disabled{background:#4a4030;border-color:#6b5a2a;color:#aaa;cursor:wait}
+input[type=range]{width:220px;accent-color:#ffb000}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:3px 18px;font-size:13px;color:#bbb;margin-top:16px;border-top:1px solid #3d3622;padding-top:12px}
+.keys b{color:#ffcf6a;font-weight:normal;display:inline-block;min-width:64px}
+#err{display:none;color:#ff7a6a;margin-top:10px}
+#loadMsg{color:#d9c48f;margin-left:14px;font-size:14px}
+#radioMenu{position:fixed;left:28px;top:220px;z-index:8;background:rgba(10,12,10,.82);border:1px solid rgba(120,200,255,.5);padding:12px 18px;min-width:330px;color:#9fd4ff;font-family:"Microsoft JhengHei",Arial;font-size:16px}
+#radioMenu h3{font-size:17px;margin-bottom:8px;color:#fff;border-bottom:1px solid rgba(120,200,255,.4);padding-bottom:6px}
+#radioMenu .it{padding:3px 4px;cursor:pointer;display:flex;justify-content:space-between;gap:20px}
+#radioMenu .pr{color:#ccc;font-size:14px}
+#wlist{top:200px;right:16px;display:flex;flex-direction:column;gap:4px;font-family:"Microsoft JhengHei",Arial;font-size:15px;align-items:flex-end}
+#wlist div{background:rgba(0,0,0,.4);padding:3px 10px;border-radius:3px;color:rgba(255,190,60,.75);text-shadow:none}
+#wlist div.on{color:#ffcf40;border:1px solid rgba(255,190,60,.8);background:rgba(60,40,0,.5)}
+#wlist b{margin-right:10px;color:#fff}
+#bombIcon{font-family:Arial Black,Arial;font-size:18px;border:2px solid currentColor;padding:0 6px;border-radius:3px}
+#kitIcon{font-size:14px;font-family:"Microsoft JhengHei",Arial;color:#8fd3ff;border:2px solid #8fd3ff;padding:1px 6px;border-radius:3px}
+#progress{bottom:150px;left:50%;transform:translateX(-50%);width:320px;text-align:center;font-family:"Microsoft JhengHei",Arial;font-size:15px;color:#fff}
+#progress .bar{height:12px;border:1px solid rgba(255,190,60,.9);background:rgba(0,0,0,.5);margin-top:4px}
+#progBar{height:100%;width:0;background:linear-gradient(90deg,#ffb000,#ffd76a)}
+#chat{left:22px;bottom:70px;display:flex;flex-direction:column;gap:2px;font-family:"Microsoft JhengHei",Arial;font-size:15px;color:#fff;max-width:46vw}
+#chat div{text-shadow:0 0 3px #000,0 0 2px #000}
+#chat .rad{color:#9ee28a}
+#usePrompt{top:62%;left:50%;transform:translateX(-50%);font-size:16px;font-family:"Microsoft JhengHei",Arial;color:#fff;text-shadow:0 0 4px #000;white-space:nowrap}
+#smokeFog{inset:0;background:#8f8f8b;opacity:0;z-index:3}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- HUD -->
+<div id="vignette" class="hud hide"></div>
+<canvas id="radar" class="hud hide" width="180" height="180"></canvas>
+<div id="scoreTop" class="hud hide"><span class="ct" id="scCT">0</span><span class="rd" id="scRound">第 1 回合</span><span class="t" id="scT">0</span></div>
+<div id="killfeed" class="hud"></div>
+<div id="crosshair" class="hud hide"><div class="h" id="chL"></div><div class="h" id="chR"></div><div class="v" id="chT"></div><div class="v" id="chB"></div></div>
+<div id="scope" class="hud hide"></div>
+<div id="dmgFlash" class="hud"></div>
+<div id="smokeFog" class="hud"></div>
+<div id="flashWhite" class="hud" style="z-index:6"></div>
+<div id="hitDir" class="hud"><div id="hitArc"></div></div>
+<div id="centerMsg" class="hud"></div>
+<div id="subMsg" class="hud"></div>
+<div id="hint" class="hud"></div>
+<div id="targetName" class="hud"></div>
+<div id="usePrompt" class="hud"></div>
+<div id="wlist" class="hud hide"></div>
+<div id="chat" class="hud"></div>
+<div id="progress" class="hud hide"><span id="progLabel"></span><div class="bar"><div id="progBar"></div></div></div>
+<div id="deadInfo" class="hud hide"></div>
+<div id="hpBox" class="hud hide"><span><span class="ico">✚</span><span id="hp">100</span></span><span><span class="ico">⛨</span><span id="ar">0</span></span></div>
+<div id="timerBox" class="hud hide"><span class="ico">◷</span><span id="timer">1:55</span></div>
+<div id="moneyPop" class="hud"></div>
+<div id="hostIcon" class="hud" style="display:none"></div>
+<div id="nvgNoise" class="hud hide"></div>
+<div id="moneyBox" class="hud hide"><span id="nvgIcon">夜視鏡</span><span id="kitIcon">拆彈器</span><span id="bombIcon">C4</span><span id="buyIcon">B 購買</span><span><span class="ico">$</span><span id="money">800</span></span></div>
+<div id="ammoBox" class="hud hide"><span class="wname" id="wname"></span><span id="clip">20</span><span class="sep" id="ammoSep">|</span><span id="res">120</span></div>
+<div id="buyMenu" class="hide"></div>
+<div id="radioMenu" class="hide"></div>
+<div id="scoreboard" class="hide"></div>
+
+<!-- 開始選單 -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>沙漠行動 1.5<small>多地圖 · 炸彈拆除模式</small></h1>
+    <div class="sub">T 要把 C4 裝在 A 或 B 包點並守到爆炸;CT 要阻止安裝或把炸彈拆除。殲滅對方也能獲勝,先贏得指定回合數的隊伍勝出。</div>
+    <div class="row"><label class="k">遊戲模式</label><div class="opt" data-k="mode"><button data-v="de" class="on">炸彈拆除 (de_)</button><button data-v="cs">人質救援 (cs_)</button></div></div>
+    <div class="row"><label class="k">地圖</label><div class="opt" data-k="map"><button data-v="dust" class="on">沙漠2</button><button data-v="town">古城巷戰</button><button data-v="harbor">港口倉庫</button><button data-v="bsp" id="mapBsp">原版 de_dust2</button></div><span id="mapMsg" style="color:#ff9a6a;font-size:13px;flex-basis:100%;padding-left:110px"></span></div>
+    <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (顯示地圖雷達)</button></div></div>
+    <div class="row"><label class="k">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
+    <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
+    <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
+    <div class="row"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
+    <div class="row"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
+    <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高 (精細陰影 + 泛光 + 反鋸齒)</button><button data-v="mid">中 (較流暢)</button></div></div>
+    <div class="row"><label class="k">原版素材</label><button class="btn" id="goldBtn" type="button">選擇 CS 1.6 / Half-Life 資料夾</button><button class="btn" id="goldClr" type="button">清除</button><span id="goldStat" style="color:#bba;font-size:13px">檢查中…</span><input type="file" id="goldDir" webkitdirectory directory multiple style="display:none"></div>
+    <div class="row"><label class="k">原版地圖亮度</label><input type="range" id="mapBright" min="0.6" max="2.2" step="0.05" value="1.15"><span id="mapBrightV">1.15</span></div>
+    <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
+    <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
+    <div class="row" id="netRow" style="border-top:1px solid #4a4028;padding-top:10px"><label class="k">連線對戰</label><input id="netName" maxlength="12" placeholder="你的名字" style="width:120px;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netHost" type="button">建立房間</button><input id="netCode" maxlength="6" placeholder="房間代碼" style="width:100px;text-transform:uppercase;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button><div id="netInfo" style="flex-basis:100%;padding-left:110px;color:#cfc29a;font-size:13px;line-height:1.7"></div></div>
+    <button class="btn go" id="startBtn" disabled>開始遊戲</button><span id="loadMsg">正在生成材質與音效…</span>
+    <div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div>
+    <div class="keys">
+      <div><b>W A S D</b>移動</div><div><b>滑鼠</b>瞄準</div><div><b>左鍵</b>開火</div>
+      <div><b>右鍵</b>開鏡/滅音器/連發/重擊</div><div><b>空白鍵</b>跳躍</div><div><b>C / Ctrl</b>蹲下</div>
+      <div><b>Shift</b>靜步走</div><div><b>R</b>換彈</div><div><b>B</b>購買選單</div>
+      <div><b>&lt; ( , )</b>買主武器子彈</div><div><b>&gt; ( . )</b>買副武器子彈</div><div><b>G</b>丟棄武器 / C4</div>
+      <div><b>E</b>撿裝備/拆C4/帶人質</div><div><b>5</b>拿出 C4 (按住左鍵安裝)</div><div><b>1 2 3 4</b>切換武器</div>
+      <div><b>Z X V</b>無線電指令</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
+      <div><b>N</b>夜視鏡</div><div><b>Esc</b>暫停</div><div><b>滾輪</b>切換武器</div><div><b>耳機</b>可聽出 3D 方位</div>
+    </div>
+  </div>
+</div>
+<div id="pause" class="overlay hide"><div class="panel" style="text-align:center;max-width:460px">
+  <h1 style="font-size:34px" id="pauseTitle">已暫停</h1>
+  <div class="sub" style="margin:12px 0 18px" id="pauseSub">點擊下方按鈕繼續遊戲</div>
+  <button class="btn go" id="resumeBtn">繼續遊戲</button><br>
+  <button class="btn" id="quitBtn" style="margin-top:14px">回到主選單</button>
+</div></div>
+<div id="over" class="overlay hide"><div class="panel" style="text-align:center;max-width:560px">
+  <h1 id="overTitle" style="font-size:38px">比賽結束</h1>
+  <div class="sub" id="overSub" style="font-size:18px;margin:14px 0 20px"></div>
+  <button class="btn go" id="againBtn">再來一局</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/core.js?v=18"></script>
+<script src="js/textures.js?v=18"></script>
+<script src="js/assets.js?v=18"></script>
+<script src="js/photo.js?v=18"></script>
+<script src="js/audio.js?v=18"></script>
+<script src="js/world.js?v=18"></script>
+<script src="js/maps.js?v=18"></script>
+<script src="js/fx.js?v=18"></script>
+<script src="js/body.js?v=18"></script>
+<script src="js/models.js?v=18"></script>
+<script src="js/gold.js?v=18"></script>
+<script src="js/game.js?v=18"></script>
+<script src="js/ai.js?v=18"></script>
+<script src="js/bsp.js?v=18"></script>
+<script src="js/hud15.js?v=18"></script>
+<script src="js/post.js?v=18"></script>
+<script src="js/net.js?v=21"></script>
+<script src="js/ui.js?v=18"></script>
+</body>
+</html>

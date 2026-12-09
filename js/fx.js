@@ -1,0 +1,193 @@
+'use strict';
+// ======================================================================
+//  特效:粒子系統 (自訂著色器、可旋轉/縮放/淡出)、彈孔與血跡貼花、移動曳光彈
+// ======================================================================
+const PS_VS = `
+uniform float scale; attribute float size; attribute float alpha; attribute vec3 pcolor; attribute float rot;
+varying float vA; varying vec3 vC; varying float vR;
+void main(){ vA = alpha; vC = pcolor; vR = rot; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.05, -mv.z); }`;
+const PS_FS = `
+uniform sampler2D map; varying float vA; varying vec3 vC; varying float vR;
+void main(){ if (vA < 0.003) discard; vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR);
+  p = vec2(c * p.x - s * p.y, s * p.x + c * p.y) + 0.5; vec4 t = texture2D(map, p);
+  gl_FragColor = vec4(vC * t.rgb, t.a * vA);${LIN_OUT} }`;
+
+class PSys {
+  constructor(max, map, additive) {
+    this.max = max; this.idx = 0;
+    const F = n => new Float32Array(n);
+    Object.assign(this, { pos: F(max * 3), vel: F(max * 3), col: F(max * 3), size: F(max), alpha: F(max), rot: F(max), life: F(max), maxl: F(max), s0: F(max), s1: F(max), a0: F(max), rv: F(max), grav: F(max), drag: F(max) });
+    for (let i = 0; i < max; i++) this.pos[i * 3 + 1] = -500;
+    const g = new THREE.BufferGeometry();
+    const at = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', at(this.pos, 3)); g.setAttribute('size', at(this.size, 1)); g.setAttribute('alpha', at(this.alpha, 1));
+    g.setAttribute('pcolor', at(this.col, 3)); g.setAttribute('rot', at(this.rot, 1));
+    this.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, scale: { value: 600 } }, vertexShader: PS_VS, fragmentShader: PS_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    this.mesh = new THREE.Points(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5;
+    scene.add(this.mesh); this.active = 0;
+  }
+  spawn(p, v, c, life, s0, s1, a0, grav = 0, drag = 0, rv = 0) {
+    const i = this.idx; this.idx = (i + 1) % this.max;
+    this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z;
+    this.vel[i * 3] = v.x; this.vel[i * 3 + 1] = v.y; this.vel[i * 3 + 2] = v.z;
+    this.col[i * 3] = c[0]; this.col[i * 3 + 1] = c[1]; this.col[i * 3 + 2] = c[2];
+    this.life[i] = this.maxl[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a0; this.grav[i] = grav; this.drag[i] = drag;
+    this.rv[i] = rv; this.rot[i] = Math.random() * TAU; this.size[i] = s0; this.alpha[i] = 0;
+    this.active = 1;
+  }
+  update(dt) {
+    if (!this.active) return;
+    let any = 0;
+    const P = this.pos, Vv = this.vel;
+    for (let i = 0; i < this.max; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.alpha[i] = 0; P[i * 3 + 1] = -500; continue; }
+      any = 1;
+      const t = 1 - this.life[i] / this.maxl[i], k = Math.max(0, 1 - this.drag[i] * dt);
+      Vv[i * 3 + 1] -= G * this.grav[i] * dt;
+      Vv[i * 3] *= k; Vv[i * 3 + 1] *= k; Vv[i * 3 + 2] *= k;
+      P[i * 3] += Vv[i * 3] * dt; P[i * 3 + 1] += Vv[i * 3 + 1] * dt; P[i * 3 + 2] += Vv[i * 3 + 2] * dt;
+      if (P[i * 3 + 1] < 0.02 && this.grav[i] > 0) { P[i * 3 + 1] = 0.02; Vv[i * 3 + 1] *= -0.2; Vv[i * 3] *= 0.5; Vv[i * 3 + 2] *= 0.5; }
+      this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - (1 - t) * (1 - t));
+      this.alpha[i] = this.a0[i] * Math.min(1, t / 0.06) * Math.pow(1 - t, 1.3);
+      this.rot[i] += this.rv[i] * dt;
+    }
+    const a = this.mesh.geometry.attributes;
+    a.position.needsUpdate = a.size.needsUpdate = a.alpha.needsUpdate = a.pcolor.needsUpdate = a.rot.needsUpdate = true;
+    if (!any) this.active = 0;
+  }
+}
+const PS = {};
+function setPSScale() {
+  const s = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  for (const k in PS) PS[k].mat.uniforms.scale.value = s;
+}
+const _fv = new V3();
+const rv3 = (k) => _fv.set(rand(-k, k), rand(-k, k), rand(-k, k));
+function fxImpact(p, n, mat) {
+  const wood = mat === 'crate' || mat === 'wood', metal = mat === 'barrel' || mat === 'container';
+  const dust = wood ? [0.5, 0.37, 0.24] : mat === 'concrete' || mat === 'trim' ? [0.68, 0.66, 0.62] : mat === 'burlap' ? [0.6, 0.52, 0.38] : [0.82, 0.71, 0.55];
+  for (let i = 0; i < 3; i++) { const v = rv3(0.35).addScaledVector(n, rand(0.4, 1.4)); v.y += 0.15; PS.soft.spawn(p, v, dust, rand(0.7, 1.3), 0.07, rand(0.35, 0.65), 0.55, -0.01, 2.2, rand(-1, 1)); }
+  const chunk = wood ? [0.45, 0.3, 0.16] : [dust[0] * 0.55, dust[1] * 0.55, dust[2] * 0.55];
+  for (let i = 0; i < 7; i++) { const v = rv3(2.2).addScaledVector(n, rand(1, 3.5)); v.y += 1; PS.chunk.spawn(p, v, chunk, rand(0.5, 0.9), 0.025, 0.02, 1, 1, 0.4); }
+  if (!wood && mat !== 'burlap') for (let i = 0; i < (metal ? 8 : 3); i++) { const v = rv3(2.5).addScaledVector(n, rand(2, 5)); PS.add.spawn(p, v, [1, 0.78, 0.4], rand(0.08, 0.22), 0.05, 0.015, 1, 0.5, 1); }
+}
+function fxBlood(p, d) {
+  for (let i = 0; i < 3; i++) { const v = rv3(0.4).addScaledVector(d, rand(0.4, 1.5)); PS.soft.spawn(p, v, [0.42, 0.02, 0.02], rand(0.3, 0.5), 0.08, rand(0.3, 0.5), 0.75, 0.05, 3); }
+  for (let i = 0; i < 10; i++) { const v = rv3(1.2).addScaledVector(d, rand(0.5, 3)); v.y += rand(0, 1.5); PS.chunk.spawn(p, v, [0.35, 0.01, 0.01], rand(0.4, 0.8), 0.022, 0.018, 1, 1, 0.3); }
+}
+function fxMuzzleSmoke(p, d) {
+  const v = _fv.copy(d).multiplyScalar(rand(0.6, 1.4)); v.y += 0.25;
+  PS.soft.spawn(p, v, [0.82, 0.82, 0.8], rand(0.7, 1.1), 0.05, rand(0.35, 0.6), 0.22, -0.015, 2.5, rand(-0.6, 0.6));
+}
+function fxStepDust(p) {
+  const v = rv3(0.25); v.y = rand(0.1, 0.3);
+  PS.soft.spawn(_pv2.set(p.x, p.y + 0.05, p.z), v, [0.8, 0.7, 0.54], rand(0.5, 0.8), 0.08, 0.32, 0.18, 0, 2);
+}
+const _pv2 = new V3();
+function fxExplosion(p) {
+  for (let i = 0; i < 26; i++) { const v = rv3(1).normalize().multiplyScalar(rand(1, 5)); v.y = Math.abs(v.y) + 1; PS.fire.spawn(p, v, [1, rand(0.5, 0.75), 0.25], rand(0.3, 0.65), rand(0.4, 0.8), rand(2, 3.6), 1, -0.05, 3, rand(-2, 2)); }
+  for (let i = 0; i < 34; i++) { const v = rv3(1).normalize().multiplyScalar(rand(1, 4)); v.y = Math.abs(v.y) * 1.5 + 1; const l = rand(0.18, 0.32); PS.soft.spawn(p, v, [l, l * 0.95, l * 0.9], rand(2.2, 4.2), rand(0.8, 1.4), rand(4, 7), 0.75, -0.04, 1.4, rand(-0.5, 0.5)); }
+  for (let i = 0; i < 18; i++) { const a = rand(0, TAU), v = _fv.set(Math.cos(a) * rand(5, 9), rand(0.2, 1), Math.sin(a) * rand(5, 9)); PS.soft.spawn(p, v, [0.78, 0.68, 0.52], rand(1, 1.8), 0.5, rand(2, 3.5), 0.5, 0, 2.5); }
+  for (let i = 0; i < 45; i++) { const v = rv3(1).normalize().multiplyScalar(rand(5, 15)); v.y = Math.abs(v.y) + 2; PS.chunk.spawn(p, v, [0.25, 0.21, 0.17], rand(0.8, 1.6), 0.04, 0.035, 1, 1, 0.2); }
+  for (let i = 0; i < 30; i++) { const v = rv3(1).normalize().multiplyScalar(rand(6, 16)); PS.add.spawn(p, v, [1, 0.75, 0.35], rand(0.2, 0.6), 0.06, 0.02, 1, 0.6, 0.5); }
+}
+
+// ---------- 貼花 ----------
+const decals = [], DECAL_MAX = 180, DMAT = {};
+let decalGeo = null;
+function initDecals() {
+  decalGeo = new THREE.PlaneGeometry(1, 1);
+  const mk = (map, x = {}) => std(Object.assign({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: 1, envMapIntensity: 0.4 }, x));
+  DMAT.hole = mk(TEX.hole); DMAT.holeWood = mk(TEX.holeWood); DMAT.blood = mk(TEX.blood, { roughness: 0.35 }); DMAT.scorch = mk(TEX.scorch);
+}
+function addDecal(p, n, kind, size) {
+  let m;
+  if (decals.length >= DECAL_MAX) m = decals.shift();
+  else { m = new THREE.Mesh(decalGeo, DMAT.hole); m.receiveShadow = true; scene.add(m); }
+  m.material = DMAT[kind]; m.scale.set(size, size, 1);
+  m.position.copy(p).addScaledVector(n, 0.012); m.lookAt(_fv.copy(m.position).add(n)); m.rotateZ(Math.random() * TAU);
+  decals.push(m);
+}
+function clearDecals() { for (const m of decals) scene.remove(m); decals.length = 0; }
+
+// ---------- 曳光彈 (以 420 m/s 飛行的短光條) ----------
+const tracers = [];
+let tracerMat = null;
+function addTracer(a, b) {
+  let tr = tracers.find(t => !t.on);
+  if (!tr) {
+    if (tracers.length > 50) return;
+    if (!tracerMat) tracerMat = new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    tr = { line: new THREE.Line(g, tracerMat), on: false, from: new V3(), dir: new V3(), len: 0, head: 0 };
+    tr.line.frustumCulled = false; scene.add(tr.line); tracers.push(tr);
+  }
+  tr.from.copy(a); tr.dir.subVectors(b, a); tr.len = tr.dir.length(); tr.dir.divideScalar(tr.len || 1);
+  tr.head = Math.min(3, tr.len * 0.15); tr.on = true; tr.line.visible = true;
+}
+function updateTracers(dt) {
+  for (const tr of tracers) {
+    if (!tr.on) continue;
+    tr.head += 420 * dt;
+    const tail = Math.max(0, tr.head - 3.5);
+    if (tail >= tr.len) { tr.on = false; tr.line.visible = false; continue; }
+    const h = Math.min(tr.head, tr.len), arr = tr.line.geometry.attributes.position.array, f = tr.from, d = tr.dir;
+    arr[0] = f.x + d.x * tail; arr[1] = f.y + d.y * tail; arr[2] = f.z + d.z * tail; arr[3] = f.x + d.x * h; arr[4] = f.y + d.y * h; arr[5] = f.z + d.z * h;
+    tr.line.geometry.attributes.position.needsUpdate = true;
+  }
+}
+function initFX() {
+  PS.soft = new PSys(800, TEX.smoke, false);
+  PS.chunk = new PSys(700, TEX.chunk, false);
+  PS.add = new PSys(500, TEX.spark, true);
+  PS.fire = new PSys(160, TEX.smoke, true);
+  initDecals(); setPSScale();
+}
+
+// ======================================================================
+//  煙霧彈:大量柔和煙霧精靈,持續約 18 秒,會擋住電腦的視線
+// ======================================================================
+const smokes = [];
+function spawnSmoke(p) {
+  const s = { pos: p.clone(), age: 0, life: 18, sprites: [], r: 0 };
+  for (let i = 0; i < 36; i++) {
+    const mat = new THREE.SpriteMaterial({ map: TEX.smoke, color: new THREE.Color(0xb9b9b6).convertSRGBToLinear(), transparent: true, depthWrite: false, opacity: 0 });
+    const sp = new THREE.Sprite(mat), ang = rand(0, TAU), rad = Math.sqrt(Math.random()) * 3.6;
+    sp.userData = { off: new V3(Math.cos(ang) * rad, rand(0.3, 3.3), Math.sin(ang) * rad), size: rand(3.0, 4.8), rs: rand(-0.08, 0.08), delay: rand(0, 1.6) };
+    sp.position.copy(p); mat.rotation = rand(0, TAU); scene.add(sp); s.sprites.push(sp);
+  }
+  smokes.push(s);
+}
+function updateSmokes(dt) {
+  for (let i = smokes.length - 1; i >= 0; i--) {
+    const s = smokes[i]; s.age += dt;
+    const fade = s.age > s.life - 3 ? Math.max(0, (s.life - s.age) / 3) : 1;
+    s.r = 4.3 * clamp(s.age / 2.2, 0, 1) * Math.min(1, fade / 0.35);
+    for (const sp of s.sprites) {
+      const u = sp.userData, k = clamp((s.age - u.delay) / 1.4, 0, 1);
+      sp.position.set(s.pos.x + u.off.x * (0.3 + 0.7 * k), s.pos.y + u.off.y * (0.4 + 0.6 * k) + s.age * 0.02, s.pos.z + u.off.z * (0.3 + 0.7 * k));
+      sp.scale.setScalar(u.size * (0.35 + 0.65 * k));
+      sp.material.opacity = 0.92 * k * fade; sp.material.rotation += u.rs * dt;
+    }
+    if (s.age >= s.life) { for (const sp of s.sprites) { scene.remove(sp); sp.material.dispose(); } smokes.splice(i, 1); }
+  }
+}
+const _sc = new V3();
+function smokeBlocks(o, d, len) {
+  for (const s of smokes) {
+    if (s.r < 1.5) continue;
+    _sc.set(s.pos.x - o.x, s.pos.y + 1.5 - o.y, s.pos.z - o.z);
+    const t = clamp(_sc.dot(d), 0, len), dx = _sc.x - d.x * t, dy = _sc.y - d.y * t, dz = _sc.z - d.z * t;
+    if (dx * dx + dy * dy * 0.6 + dz * dz < (s.r * 0.85) ** 2) return true;
+  }
+  return false;
+}
+function smokeDensityAt(p) {
+  let m = 0;
+  for (const s of smokes) { if (s.r < 0.5) continue; const d = Math.hypot(p.x - s.pos.x, (p.y - s.pos.y - 1.5) * 1.3, p.z - s.pos.z); m = Math.max(m, clamp(1 - d / s.r, 0, 1)); }
+  return m;
+}
+function clearSmokes() { for (const s of smokes) for (const sp of s.sprites) { scene.remove(sp); sp.material.dispose(); } smokes.length = 0; }

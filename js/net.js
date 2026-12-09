@@ -1,0 +1,535 @@
+'use strict';
+// ======================================================================
+//  多人連線:WebRTC 點對點 (PeerJS),主機權威
+//  · 主機跑完整模擬 (回合、電腦、傷害、炸彈、地上裝備),每秒 20 次把狀態送給朋友
+//  · 朋友的移動、開槍火光與聲音先在自己電腦上跑 (不延遲),命中與傷害由主機判定
+//  · 朋友中途加入會接手一名同隊電腦;斷線時該角色交還給電腦
+// ======================================================================
+const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+const NET = {
+  VER: 3, PREFIX: 'dust15-mp-',
+  role: null, peer: null, code: '', name: '', hostConn: null, started: false,
+  members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
+  lobby: [],        // 客戶端:主機送來的成員清單
+  nid: 0, gid: 0, snapT: 0, inT: 0, pingT: 0, lastSlotT: 0, applying: false, worker: null,
+  get active() { return !!this.role; },
+  get host() { return this.role === 'host'; },
+  get client() { return this.role === 'client'; },
+
+  // ---------------- 介面 ----------------
+  status(s, err) { const el = $('netInfo'); if (el) { el.innerHTML = s; el.style.color = err ? '#ff8a6a' : '#cfc29a'; } },
+  nameVal() { const n = ($('netName').value || '').trim().slice(0, 12); try { localStorage.setItem('dust15name', n); } catch (e) { /* 忽略 */ } return n || '玩家' + Math.floor(Math.random() * 90 + 10); },
+  link() { return location.origin + location.pathname + '?room=' + this.code; },
+  ui() {
+    const on = this.active;
+    $('netHost').classList.toggle('hide', on); $('netJoin').classList.toggle('hide', on); $('netCode').classList.toggle('hide', on);
+    $('netLeave').classList.toggle('hide', !on); $('netName').disabled = on;
+    const list = this.host ? [{ name: this.name + ' (主機)', team: optVal('team') }].concat(this.members.map(m => ({ name: m.name, team: m.team }))) : this.lobby;
+    const ppl = list.map(m => `<span class="c${m.team}" style="margin-right:12px">● ${esc(m.name)}</span>`).join('');
+    if (this.host) {
+      this.status(`房間代碼 <b style="color:#ffd36a;font-size:18px;letter-spacing:2px">${this.code}</b> <button class="btn" id="netCopy" type="button" style="padding:2px 10px;font-size:13px">複製邀請連結</button><br>朋友打開同一個網址,輸入代碼加入 (或直接開邀請連結)。人數不足的位置由電腦補上,隨時可中途加入。<br>房間成員:${ppl}`);
+      $('netCopy').onclick = () => { const s = this.link(); (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => HUD.hint && this.status($('netInfo').innerHTML.replace('複製邀請連結', '已複製!'))).catch(() => prompt('複製這個連結給朋友:', s)); };
+      $('startBtn').textContent = '開始連線對戰'; $('startBtn').disabled = false;
+    } else if (this.client) {
+      this.status(`已加入房間 <b style="color:#ffd36a">${this.code}</b>,等待主機開始…(可先選陣營與外觀)<br>房間成員:${ppl}`);
+      $('startBtn').textContent = '等待主機開始'; $('startBtn').disabled = true;
+    } else { $('startBtn').textContent = '開始遊戲'; $('startBtn').disabled = false; }
+    for (const k of ['mode', 'map', 'diff', 'size', 'wins']) { const g = document.querySelector(`.opt[data-k="${k}"]`); if (g) g.style.opacity = this.client ? 0.45 : ''; if (g) g.style.pointerEvents = this.client ? 'none' : ''; }
+    $('mapBsp').style.display = on ? 'none' : '';
+  },
+
+  // ---------------- 建立 / 加入 / 離開 ----------------
+  pingOf(a) { const v = this.host ? (a === player ? 0 : a.netm ? a.netm.rtt : -1) : a.ping; return v === 0 ? '主機' : v > 0 ? v : '—'; },
+  hostRoom() {
+    if (this.role || this.peer) return;
+    if (game.state === 'boot') { this.status('請等遊戲載入完成再建立房間', true); return; }
+    if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
+    this.name = this.nameVal();
+    if (optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
+    const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    this.status('正在建立房間…');
+    const peer = this.peer = new Peer(this.PREFIX + code, PEER_OPT);
+    peer.on('open', () => {
+      this.role = 'host'; this.code = code; this.startWorker(); this.ui();
+      // 心跳:15 秒沒有任何訊息就當作斷線,角色交還電腦
+      this.hb = setInterval(() => { const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
+    });
+    peer.on('connection', c => this.onConn(c));
+    peer.on('disconnected', () => { if (this.host) setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { /* 忽略 */ } }, 1500); });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id' && !this.role) { peer.destroy(); this.peer = null; this.hostRoom(); return; }
+      if (!this.role) { peer.destroy(); this.peer = null; this.status('建立房間失敗:' + e.type + ' (請確認網路連線)', true); }
+      else console.warn('peer', e.type);
+    });
+  },
+  joinRoom(code) {
+    if (this.role || this.peer) return;
+    if (game.state === 'boot') { this.status('請等遊戲載入完成再加入房間', true); return; }
+    if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
+    code = (code || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,6}$/.test(code)) { this.status('請輸入 5 碼房間代碼', true); return; }
+    this.name = this.nameVal(); this.status('連線中…');
+    const peer = this.peer = new Peer(PEER_OPT);
+    const fail = s => { if (this.role) return; try { peer.destroy(); } catch (e) { /* 忽略 */ } this.peer = null; this.status(s, true); };
+    const to = setTimeout(() => fail('連不上房間:對方可能已關閉,或兩邊網路不允許點對點連線 (可換個網路再試)'), 15000);
+    peer.on('open', () => {
+      const c = peer.connect(this.PREFIX + code, { reliable: true, serialization: 'json' });
+      c.on('open', () => {
+        clearTimeout(to); this.role = 'client'; this.hostConn = c; this.code = code; this.lastRx = performance.now();
+        this.hb = setInterval(() => { this.send({ t: 'pi', c: performance.now() }); if (performance.now() - this.lastRx > 15000) this.lost('主機沒有回應,連線中斷了'); }, 1000);
+        c.send({ t: 'hello', v: this.VER, name: this.name, team: optVal('team'), skin: +optVal('skin') });
+        this.ui();
+      });
+      c.on('data', d => { try { this.clientRecv(d); } catch (e) { console.error(e); } });
+      c.on('close', () => this.lost('與主機的連線中斷了'));
+      c.on('error', () => this.lost('與主機的連線發生錯誤'));
+    });
+    peer.on('error', e => { clearTimeout(to); if (this.role) { if (e.type !== 'peer-unavailable') console.warn('peer', e.type); return; } fail(e.type === 'peer-unavailable' ? '找不到這個房間代碼 (主機關閉了或代碼打錯)' : '連線錯誤:' + e.type); });
+  },
+  leave() {
+    const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
+    for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
+    this.members = []; this.lobby = [];
+    if (p) try { p.destroy(); } catch (e) { /* 忽略 */ }
+    if (this.worker) { this.worker.terminate(); this.worker = null; }
+    clearInterval(this.hb); this.hb = 0;
+    this.status(''); this.ui();
+  },
+  lost(msg) {
+    if (!this.client) return;
+    this.leave();
+    if (inGame() || game.state === 'over') backToMenu();
+    this.status(msg, true);
+  },
+
+  // ---------------- 傳送 ----------------
+  sendTo(c, m) { try { if (c && c.open) c.send(m); } catch (e) { /* 忽略 */ } },
+  send(m) { if (this.client) this.sendTo(this.hostConn, m); },
+  ev(m) { if (this.host) for (const x of this.members) if (x.started) this.sendTo(x.conn, m); },
+  toA(a, m) { if (this.host && a && a.netm && a.netm.started) this.sendTo(a.netm.conn, m); },
+  hintTeam(team, s, d) { if (player && player.team === team) HUD.hint(s, d); for (const x of this.members) if (x.started && x.team === team) this.sendTo(x.conn, { t: 'hi', s, d }); },
+  lobbyCast() { if (!this.host) return; const list = [{ name: this.name + ' (主機)', team: optVal('team') }].concat(this.members.map(m => ({ name: m.name, team: m.team }))); for (const x of this.members) this.sendTo(x.conn, { t: 'lob', list }); this.ui(); },
+
+  // ---------------- 主機:成員 ----------------
+  onConn(c) {
+    const m = { conn: c, name: '?', team: 'CT', skin: -1, actor: null, started: false, rtt: 0, ok: false };
+    c.on('data', d => { try { this.hostRecv(m, d); } catch (e) { console.error(e); } });
+    c.on('close', () => this.drop(m));
+    c.on('error', () => this.drop(m));
+  },
+  drop(m) {
+    const i = this.members.indexOf(m); if (i < 0) return;
+    this.members.splice(i, 1);
+    if (m.actor) { this.toBot(m.actor); chat(`<span class="c${m.team}">${esc(m.name)}</span> 離開了遊戲,由電腦接手`); this.ev({ t: 'ro', ro: this.roster() }); }
+    this.lobbyCast();
+  },
+  number() { actors.forEach((a, i) => { a.nid = i; }); },
+  roster() { return actors.map(a => [a.name, a.team, a.skin, (a.isBot ? 1 : 0) | (a.isHostage ? 2 : 0) | (a.isRemote ? 4 : 0) | (a === player ? 8 : 0), a.spot || 0]); },
+  assign(m) {
+    const skin = m.skin >= 0 ? m.skin : Math.floor(Math.random() * 4);
+    let a = actors.find(b => b.isBot && !b.isHostage && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team);
+    if (a) {
+      scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
+      a.skin = skin; a.isBot = false;
+      if (bomb.defuser === a) cancelDefuse();
+      a.planting = null; a.path = null; a.goals = []; a.target = null; a.order = null; a.curGoal = null; a.pickGoal = null;
+    } else {
+      a = makeActor(m.name, m.team, false, skin); a.skill = DIFF[game.diff]; a.alive = false; a.model.visible = false; actors.push(a);
+    }
+    a.isRemote = true; a.name = m.name; a.netm = m; a.inp = null; a.tp = (a.tp | 0) + 1; m.actor = a;
+    this.number();
+  },
+  assignAll() {
+    if (!this.host) return;
+    player.name = this.name;
+    for (const m of this.members) { m.actor = null; m.started = false; }
+    this.number();
+    for (const m of this.members) this.assign(m);
+    for (const m of this.members) this.sendStart(m);
+  },
+  sendStart(m) {
+    if (!m.actor) return;
+    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster() });
+    m.started = true;
+  },
+  toBot(a, quiet) {
+    a.isBot = true; a.isRemote = false; a.netm = null; a.inp = null; a.skill = DIFF[game.diff] || DIFF.normal;
+    if (!quiet && !/\(BOT\)$/.test(a.name)) a.name += ' (BOT)';
+    a.planting = null; a.path = null; a.goals = []; a.target = null; a.curGoal = null;
+    if (bomb.defuser === a) cancelDefuse();
+    if (a.alive && inGame()) { try { botPlan(a); if (bomb.carrier === a) aiOnBecameCarrier(a); } catch (e) { /* 忽略 */ } }
+  },
+
+  // ---------------- 主機:收訊 ----------------
+  hostRecv(m, d) {
+    if (!d || typeof d !== 'object') return;
+    m.lastRx = performance.now();
+    if (d.t === 'hello') {
+      if (d.v !== this.VER) { this.sendTo(m.conn, { t: 'rej', s: '版本不同:請兩邊都重新整理網頁' }); setTimeout(() => m.conn.close(), 500); return; }
+      if (this.members.length >= 9) { this.sendTo(m.conn, { t: 'rej', s: '房間已滿 (最多 10 人)' }); setTimeout(() => m.conn.close(), 500); return; }
+      let name = String(d.name || '玩家').slice(0, 12); while (name === this.name || this.members.some(x => x.name === name)) name += '2';
+      m.name = name; m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;
+      this.members.push(m); this.lobbyCast();
+      if (inGame()) { this.assign(m); this.sendStart(m); this.ev({ t: 'ro', ro: this.roster() }); chat(`<span class="c${m.team}">${esc(m.name)}</span> 加入了遊戲`); }
+      return;
+    }
+    if (!m.ok) return;
+    if (d.t === 'pref') { m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; this.lobbyCast(); return; }
+    if (d.t === 'pi') { this.sendTo(m.conn, { t: 'po2', c: d.c }); return; }
+    if (d.t === 'rtt') { m.rtt = d.ms | 0; return; }
+    const a = m.actor; if (!a || !m.started || !inGame()) return;
+    const t = d.t;
+    if (t === 'i') {
+      if (!a.alive || d.tp !== a.tp) return;
+      a.pos.set(+d.x || 0, +d.y || 0, +d.z || 0); a.vel.set(+d.vx || 0, +d.vy || 0, +d.vz || 0);
+      a.yaw = +d.yw || 0; a.pitch = +d.pt || 0;
+      const c = !!d.c; if (c !== a.crouch) { a.crouch = c; a.height = c ? CROUCH_H : STAND_H; }
+      a.onGround = !!d.g; a.zoom = d.zm | 0; a.inp = d;
+      return;
+    }
+    if (t === 'ra') { radioSay(a, String(d.s || '').slice(0, 60), true); if (d.c) applyRadioCommand(d.c, a); return; }
+    if (t === 'b' || t === 'am') {
+      let err;
+      if (!canBuyNow(a)) err = !inBuyZone(a) ? '你不在購買區內' : '購買時間已過';
+      else err = t === 'b' ? buy(a, String(d.id)) : buyAmmo(a, d.s ? 1 : 0, false);
+      this.sendTo(m.conn, { t: 'br', id: t === 'b' ? d.id : 'ammo', e: err || null });
+      return;
+    }
+    if (!a.alive) return;
+    if (t === 'f') {
+      const w = curW(a); if (!w || !w.def.mag || w.def.id !== d.w) return;
+      if (a.reloading) { a.reloading = false; cancelSched(a, 'r'); }
+      a.yaw = +d.y || 0; a.pitch = +d.p || 0; a.punchY = a.punchP = 0;
+      shootOnce(a, w);
+    } else if (t === 'kn') { if (curW(a) && curW(a).def.type === 'knife') { a.yaw = +d.y || 0; a.pitch = +d.p || 0; knifeAttack(a, !!d.s); } }
+    else if (t === 'g') {
+      const n = d.n; if (!NADES.includes(n) || !a.nades[n]) return;
+      a.yaw = +d.y || 0; a.pitch = +d.p || 0; a.nadeSel = n; syncNades(a); a.slot = 3; throwGrenade(a);
+    } else if (t === 'r') startReload(a);
+    else if (t === 'w') { if (NADES.includes(d.n) && a.nades[d.n]) { a.nadeSel = d.n; syncNades(a); } if (a.weapons[d.s] && a.slot !== d.s) switchSlot(a, d.s, true); }
+    else if (t === 'sil') { const w = a.weapons[d.s]; if (w && w.def.silencer) w.sil = !!d.v; }
+    else if (t === 'bu') { const w = curW(a); if (w && w.def.burst) w.burst = !!d.v; }
+    else if (t === 'd') { const w = a.weapons[d.s]; if (w && w.def.type !== 'knife') dropWeapon(a, d.s); }
+    else if (t === 'u') this.useFor(a);
+    else if (t === 'fa') applyDamage(a, null, Math.min(200, +d.d || 0), 'chest', 'fall', 1);
+  },
+  useFor(a) {
+    let host = null, bh = 1e9;
+    if (a.team === 'CT') for (const h of actors) {
+      if (!h.isHostage || !h.alive || h.rescued) continue;
+      const dx = h.pos.x - a.pos.x, dz = h.pos.z - a.pos.z, dd = Math.hypot(dx, dz);
+      if (dd < 2.2 && Math.abs(angDiff(a.yaw, yawTo(dx, dz))) < 1.1 && dd < bh) { bh = dd; host = h; }
+    }
+    if (host) { useHostage(a, host); return; }
+    let it = null, bs = 1e9;
+    for (const x of items) {
+      const dx = x.pos.x - a.pos.x, dz = x.pos.z - a.pos.z, dd = Math.hypot(dx, dz);
+      if (dd > 2.1 || Math.abs(x.pos.y - a.pos.y) > 1.6) continue;
+      const ang = Math.abs(angDiff(a.yaw, yawTo(dx, dz))); if (dd > 1.2 && ang > 1.0) continue;
+      const sc = dd + ang; if (sc < bs) { bs = sc; it = x; }
+    }
+    if (it && (it.kind !== 'c4' || a.team === 'T')) swapPickup(a, it);
+  },
+  // 遠端玩家每格:安裝 C4、拆彈、腳步聲讓電腦聽見
+  remoteTick(a, dt) {
+    const inp = a.inp; if (!inp) return;
+    const t = game.time, frozen = game.state === 'freeze';
+    const nearBomb = bomb.state === 'planted' && a.team === 'CT' && Math.hypot(a.pos.x - bomb.pos.x, a.pos.z - bomb.pos.z) < 1.9 && Math.abs(a.pos.y - bomb.pos.y) < 1.6;
+    if (inp.e && nearBomb) { if (bomb.defuser !== a) startDefuse(a); } else if (bomb.defuser === a) cancelDefuse();
+    if (a.slot === 4 && inp.l && !frozen && a.onGround && inSite(a)) {
+      if (!a.planting) a.planting = { t0: t };
+      if (t - a.planting.t0 >= PLANT_TIME) plantBomb(a);
+    } else a.planting = null;
+    if (a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) { a.netStepT = (a.netStepT || 0) - dt; if (a.netStepT <= 0) { a.netStepT = 0.36; hearNoise(a, a.pos, 14); } }
+    if (t > (a.spotScanT || 0)) {
+      a.spotScanT = t + 0.15; const o = eyePos(a);
+      for (const e of actors) { if (!e.alive || e.team === a.team || e.isHostage || e === a) continue; if (Math.abs(angDiff(a.yaw, yawTo(e.pos.x - o.x, e.pos.z - o.z))) < 1.0 && los(o.x, o.y, o.z, e.pos.x, e.pos.y + e.height - 0.2, e.pos.z)) e.spottedUntil = t + 1.2; }
+    }
+  },
+
+  // ---------------- 主機:每格 ----------------
+  hostTick(dt) {
+    if (!this.members.length) return;
+    this.pingT -= dt;
+    this.snapT += dt; if (this.snapT < 0.05) return; this.snapT = 0;
+    const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+    const A = actors.map(a => {
+      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0);
+      return [r2(a.pos.x), r2(a.pos.y), r2(a.pos.z), r3(a.yaw), r3(a.pitch), f, a.hp, w ? w.def.id : '', a.money | 0, a.kills | 0, a.deaths | 0, a.armor | 0, a.tp | 0, a.netm ? a.netm.rtt : a === player ? 0 : -1];
+    });
+    const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
+    const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
+    const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
+    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B };
+    for (const m of this.members) {
+      if (!m.started || !m.actor) continue;
+      const a = m.actor;
+      base.me = { w: a.weapons.map(w => w ? [w.def.id, w.clip, w.res, w.sil ? 1 : 0, w.burst ? 1 : 0] : 0), n: [a.nades.he, a.nades.flash, a.nades.smoke], ns: a.nadeSel, s: a.slot, nv: a.nvg ? 1 : 0 };
+      this.sendTo(m.conn, Object.assign({}, base, { me: base.me }));
+    }
+  },
+
+  // ---------------- 客戶端:收訊 ----------------
+  clientRecv(d) {
+    if (!d || typeof d !== 'object') return;
+    this.lastRx = performance.now();
+    const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
+    if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
+    if (t === 'lob') { this.lobby = d.list || []; if (!this.started || game.state === 'menu') this.ui(); return; }
+    if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
+    if (t === 'st') { this.onStart(d); return; }
+    if (!this.started) return;
+    if (t === 's') { this.onSnap(d); return; }
+    if (t === 'ro') { this.onRoster(d.ro); return; }
+    if (t === 'sh') { const a = A(d.a); if (!a || a === player || !a.alive) return; this.weap(a, d.w, d.s); const w = curW(a); if (!w) return; const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; a.punchY = a.punchP = 0; w.clip = 99; shootOnce(a, w); a.yaw = y0; a.pitch = p0; a.animShot = game.time; return; }
+    if (t === 'kn') { const a = A(d.a); if (!a || a === player) return; this.weap(a, 'knife'); const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; knifeAttack(a, !!d.s); a.yaw = y0; a.pitch = p0; return; }
+    if (t === 'th') { const a = A(d.a); if (!a || a === player) return; a.animShot = game.time; if (nearCam(a.pos, 20)) Snd.play('throw', { pos: a.pos.clone(), range: 5 }); return; }
+    if (t === 'he') { const o = A(d.o) || player; explodeHE({ pos: new V3(d.x, d.y, d.z), owner: o }); this.dropGren(d.g); return; }
+    if (t === 'fl') { flashBang(new V3(d.x, d.y, d.z)); this.dropGren(d.g); return; }
+    if (t === 'sm') { spawnSmoke(new V3(d.x, d.y, d.z)); Snd.play('smokePop', { pos: new V3(d.x, d.y, d.z), range: 10, curve: 1.4, rev: 0.2 }); this.dropGren(d.g); return; }
+    if (t === 'k') { this.onKill(d); return; }
+    if (t === 'hu') {
+      const att = A(d.a); HUD.damage(att, d.d);
+      Snd.play(d.w === 'fall' ? 'land' : d.ar ? 'kevlar' : 'impFlesh', { vol: 0.85, rev: 0.02 });
+      player.punchP += rand(0.01, 0.03) * Math.min(1, d.d / 30); player.punchY += rand(-0.02, 0.02);
+      if (player.onGround) { player.vel.x *= 0.5; player.vel.z *= 0.5; }
+      return;
+    }
+    if (t === 'pl') { this.onPlant(d); return; }
+    if (t === 'df') { const a = A(d.a); Snd.play('defuse', a === player ? { vol: 0.8 } : { pos: bomb.pos.clone(), range: 6, curve: 2 }); if (a === player) HUD.hint(d.k ? '使用拆彈器拆除中…(5 秒)' : '拆除中…(沒有拆彈器需要 10 秒)', 2); return; }
+    if (t === 'bx') { bombExplode(); return; }
+    if (t === 'rd') { this.onRound(d); return; }
+    if (t === 'er') {
+      const win = d.w === player.team;
+      HUD.center((d.w === 'CT' ? '反恐小組' : '恐怖分子') + ' 獲勝!', d.r + (win ? ` — 本回合勝利 +$${d.b}` : ''), 5, d.w === 'CT' ? '#8fc3ff' : '#ff9a72');
+      game.state = 'end'; BuyUI.close(); RadioUI.close(); return;
+    }
+    if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }
+    if (t === 'an') { announce(d.s); return; }
+    if (t === 'ra') { const a = A(d.a); if (a) radioSay(a, d.s, !!d.v, d.d || 0, true); return; }
+    if (t === 'po') { HUD.moneyPop(d.s); return; }
+    if (t === 'hi') { HUD.hint(d.s, d.d || 2); return; }
+    if (t === 'pk') { Snd.play(d.k === 'weapon' ? 'pickup' : 'pin', { vol: 0.7 }); HUD.showWeapons(); HUD.hint(d.s, d.k === 'c4' ? 3 : 1.6); return; }
+    if (t === 'br') {
+      if (d.e) { HUD.hint(d.e, 1.5); Snd.play('deny', { vol: 0.6 }); }
+      else { Snd.play(d.id === 'ammo' || String(d.id).startsWith('ammo') ? 'ammoLoad' : 'pickup', { vol: 0.75 }); HUD.showWeapons(); }
+      return;
+    }
+  },
+  dropGren(gid) { const i = grenades.findIndex(g => g.gid === gid); if (i >= 0) { scene.remove(grenades[i].mesh); grenades.splice(i, 1); } },
+  weap(a, id, sil) {
+    const d = WEAPONS[id]; if (!d) return;
+    let w = a.weapons[d.slot]; if (!w || w.def !== d) w = a.weapons[d.slot] = { def: d, clip: 99, res: 0, sil: false, burst: false };
+    if (sil != null) w.sil = !!sil; a.slot = d.slot;
+  },
+  makeActors(ro) {
+    ro.forEach((r, i) => {
+      let a = actors[i];
+      const [name, team, skin, f, spot] = r;
+      if (a && (a.team !== team || (a.skin !== skin && !(f & 2)))) { scene.remove(a.model); a.model = buildActorModel(team, skin); a.skin = skin; a.team = team; a.model.visible = a !== player; }
+      if (!a) { a = makeActor(name, team, !!(f & 1), skin); a.alive = false; a.model.visible = a !== player; a.netBuf = []; a.tp = -1; actors[i] = a; }
+      a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.skill = DIFF.normal;
+      if (a.isHostage) a.weapons = [null, null, null, null, null];
+    });
+  },
+  onStart(d) {
+    this.started = true;
+    $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide');
+    game.mode = d.mode; game.map = d.map; game.wins = d.wins;
+    game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
+    setQuality(game.quality); setPSScale();
+    setWorld('builtin'); loadBuiltinMap(d.map); buildRadarImage();
+    for (const a of actors) scene.remove(a.model);
+    actors = []; this.makeActors(d.ro);
+    player = actors[d.you]; player.isBot = false; player.isRemote = false; player.tp = -1; game.team = player.team; player.model.visible = false;
+    clearDecals(); clearRoundObjects(); resetSpectator();
+    VM.build(player.team, player.skin);
+    game.time = d.gt; game.state = d.st === 'menu' ? 'freeze' : d.st; game.round = d.rd; game.score = { CT: d.sc[0], T: d.sc[1] }; game.paused = false;
+    camera.fov = 74; camera.updateProjectionMatrix();
+    Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
+    showHUD(true); $('deadInfo').classList.add('hide');
+    HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + (player.team === 'CT' ? '反恐小組' : '恐怖分子'), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72');
+    if (!locked()) showPause();
+  },
+  onRoster(ro) { this.makeActors(ro); if (player) { player.isBot = false; player.isRemote = false; } },
+  onRound(d) {
+    game.round = d.rd; game.tSite = d.ts; game.state = 'freeze';
+    clearRoundObjects(); if (decals.length > 140) clearDecals();
+    resetSpectator();
+    d.sp.forEach((s, i) => {
+      const a = actors[i]; if (!a) return;
+      const [x, y, z, yw, al, tp] = s;
+      a.tp = tp; a.alive = !!al; a.deathT = 0; a.hp = 100; a.planting = null; a.reloading = false; a.zoom = 0; a.vel.set(0, 0, 0);
+      a.pos.set(x, y, z); a.yaw = yw; a.pitch = 0; a.punchP = a.punchY = 0; a.crouch = false; a.height = STAND_H; a.eyeH = STAND_EYE; a.onGround = true;
+      a.netBuf = [{ t: performance.now(), x, y, z, yw, pt: 0 }];
+      a.model.rotation.set(0, yw, 0); a.model.position.copy(a.pos);
+      if (a.isHostage) { a.rescued = false; a.model.visible = true; }
+      else a.model.visible = a !== player;
+    });
+    const p = player;
+    p.sched = []; p.blindUntil = 0; p.accum = 0; p.nextFire = 0; p.switchEnd = 0; p.silEnd = 0; p.burstQueue = 0; p.rezoomAt = 0;
+    camera.fov = 74;
+    $('deadInfo').classList.add('hide');
+    if (actors[d.c] === p) HUD.center('第 ' + game.round + ' 回合', '你攜帶著 C4!前往 A 或 B 包點,按 5 拿出炸彈並按住左鍵安裝', FREEZE_TIME + 2, '#9cff7a');
+    else if (game.mode === 'cs') HUD.center('第 ' + game.round + ' 回合', p.team === 'CT' ? '人質救援:找到人質,按 E 帶他們回 CT 重生區' : '人質救援:守住人質,別讓 CT 救走', FREEZE_TIME + 2);
+    else HUD.center('第 ' + game.round + ' 回合', '購買時間 — 按 B 開啟購買選單,按 < > 購買子彈', FREEZE_TIME);
+  },
+  onKill(d) {
+    const v = actors[d.v], k = d.k >= 0 ? actors[d.k] : null; if (!v) return;
+    v.alive = false; v.hp = 0; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.planting = null; v.sched = [];
+    v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs;
+    if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
+    HUD.killfeed(k, v, d.w, d.hs);
+    if (v === player) onPlayerDeath(k);
+  },
+  makeBombMesh(yaw) {
+    if (bomb.mesh) scene.remove(bomb.mesh);
+    bomb.mesh = itemMesh('c4planted'); bomb.mesh.position.copy(bomb.pos); bomb.mesh.rotation.y = yaw || 0; scene.add(bomb.mesh);
+    if (!bomb.led) bomb.led = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.spark, color: 0xff2010, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+    bomb.led.position.copy(bomb.pos).add(new V3(0, 0.1, 0)); bomb.led.scale.setScalar(0.25); bomb.led.visible = false; scene.add(bomb.led);
+    bomb.nextBeep = game.time + 0.6; bomb.ledT = 0;
+  },
+  onPlant(d) {
+    bomb.state = 'planted'; bomb.wasPlanted = true; bomb.carrier = null; bomb.site = d.s; bomb.explodeAt = d.ea;
+    bomb.pos.set(d.x, d.y, d.z); this.makeBombMesh(d.yw);
+    Snd.play('c4plant', { pos: bomb.pos.clone(), range: 8, curve: 1.6 });
+    HUD.center('C4 炸彈已安裝!', bomb.site + ' 包點 — ' + (player.team === 'CT' ? '快去拆除!' : '守住炸彈!'), 3, '#ff6a4a');
+  },
+  onSnap(s) {
+    const now = performance.now();
+    if (Math.abs(game.time - s.gt) > 0.35) game.time = s.gt; else game.time += (s.gt - game.time) * 0.15;
+    const prev = game.state;
+    if (game.state !== 'over') game.state = s.st;
+    game.round = s.rd; game.score.CT = s.sc[0]; game.score.T = s.sc[1];
+    game.freezeEnd = s.fe; game.roundEnd = s.re; game.buyEnd = s.be; game.tSite = s.ts;
+    if (prev === 'freeze' && s.st === 'live') HUD.center('', '', 0);
+    const p = player, money0 = p.money;
+    s.A.forEach((r, i) => {
+      const a = actors[i]; if (!a) return;
+      const [x, y, z, yw, pt, f, hp, wid, mo, ki, de, ar, tp, ping] = r;
+      a.hp = hp; a.money = mo; a.kills = ki; a.deaths = de; a.armor = ar; a.ping = ping; a.hasKit = !!(f & 128); a.helmet = !!(f & 256);
+      const alive = !!(f & 1);
+      if (a === p) {
+        if (tp !== p.tp) {
+          p.tp = tp; p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.yaw = yw; p.pitch = 0; p.onGround = true; p.crouch = false; p.height = STAND_H;
+          if (alive && !p.alive) { p.alive = true; p.deathT = 0; p.model.visible = false; $('deadInfo').classList.add('hide'); resetSpectator(); }
+        }
+        if (!alive && p.alive) { p.alive = false; p.hp = 0; onPlayerDeath(null); }
+        return;
+      }
+      if (alive && !a.alive) { a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
+      else if (!alive && a.alive) { a.alive = false; a.deathT = 0; }
+      if (tp !== a.tp) { a.tp = tp; a.netBuf = []; }
+      a.netBuf.push({ t: now, x, y, z, yw, pt }); if (a.netBuf.length > 12) a.netBuf.shift();
+      a.crouch = !!(f & 2); a.height = a.crouch ? CROUCH_H : STAND_H; a.onGround = !!(f & 4); a.reloading = !!(f & 8);
+      a.planting = f & 16 ? (a.planting || { t0: game.time }) : null;
+      if (a.isHostage) { a.rescued = !!(f & 64); if (a.model.visible === a.rescued && specHidden !== a) a.model.visible = !a.rescued; }
+      else if (wid) this.weap(a, wid, f & 32);
+    });
+    // 自己的武器與裝備 (主機為準;剛開槍 / 換彈中的彈數以本機預測為準)
+    const me = s.me;
+    if (me) {
+      this.applying = true;
+      const recent = now - this.lastSlotT < 600;
+      let curChanged = false;
+      for (const sl of [0, 1, 2, 4]) {
+        const hw = me.w[sl], lw = p.weapons[sl];
+        if (!hw) { if (lw) { p.weapons[sl] = null; if (sl === p.slot) curChanged = true; } continue; }
+        if (!lw || lw.def.id !== hw[0]) { p.weapons[sl] = { def: WEAPONS[hw[0]], clip: hw[1], res: hw[2], sil: !!hw[3], burst: !!hw[4] }; if (sl === p.slot) curChanged = true; }
+        else {
+          if (game.time - p.lastShot > 0.5 && !p.reloading && game.time > p.switchEnd) { lw.clip = hw[1]; lw.res = hw[2]; }
+          if (game.time > p.silEnd + 0.3) { if (lw.sil !== !!hw[3] && sl === p.slot) VM.setSil(!!hw[3]); lw.sil = !!hw[3]; }
+        }
+      }
+      const n0 = p.nades;
+      p.nades = { he: me.n[0], flash: me.n[1], smoke: me.n[2] };
+      if (!recent && p.nades[me.ns]) p.nadeSel = me.ns;
+      const had3 = !!p.weapons[3]; syncNades(p);
+      if (p.slot === 3 && !!p.weapons[3] !== had3) curChanged = true;
+      p.nvg = !!me.nv; if (!p.nvg) p.nvgOn = false;
+      if (!p.weapons[p.slot]) switchSlot(p, p.weapons[me.s] ? me.s : bestSlot(p), true);
+      else if (me.s !== p.slot && p.weapons[me.s] && !recent && game.time > p.nextFire) switchSlot(p, me.s, true);
+      else if (curChanged) switchSlot(p, p.slot, true);
+      if (n0.he !== p.nades.he || n0.flash !== p.nades.flash || n0.smoke !== p.nades.smoke) HUD.showWeapons();
+      this.applying = false;
+    }
+    if (BuyUI.open && money0 !== p.money) BuyUI.render();
+    // 地上的裝備
+    const seen = new Set();
+    for (const r of s.I) {
+      const [nid, kind, id, x, y, z, sil, clip, res] = r; seen.add(nid);
+      let it = items.find(q => q.nid === nid);
+      if (!it) {
+        const w = kind === 'weapon' && WEAPONS[id] ? { def: WEAPONS[id], clip, res, sil: !!sil, burst: false } : undefined;
+        it = spawnItem(kind, id, new V3(x, y, z), new V3(), null, w); it.nid = nid; it.rest = true;
+        if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
+        else if (kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
+        else if (kind === 'nade') it.mesh.rotation.x = Math.PI / 2;
+      }
+      it.pos.set(x, y, z); it.mesh.position.copy(it.pos); if (it.w) { it.w.clip = clip; it.w.res = res; }
+    }
+    for (let i = items.length - 1; i >= 0; i--) if (!seen.has(items[i].nid)) removeItem(items[i]);
+    // 飛行中的投擲物
+    const gs = new Set();
+    for (const r of s.G) {
+      const [gid, type, x, y, z] = r; gs.add(gid);
+      let g = grenades.find(q => q.gid === gid);
+      if (!g) { const mesh = itemMesh(type); scene.add(mesh); g = { gid, type, pos: new V3(x, y, z), tgt: new V3(x, y, z), mesh }; grenades.push(g); mesh.position.copy(g.pos); }
+      g.tgt.set(x, y, z);
+    }
+    for (let i = grenades.length - 1; i >= 0; i--) if (!gs.has(grenades[i].gid)) { scene.remove(grenades[i].mesh); grenades.splice(i, 1); }
+    // C4
+    const B = s.b;
+    if (bomb.state !== 'exploded' || B[0] === 'none') bomb.state = B[0];
+    bomb.carrier = B[4] >= 0 ? actors[B[4]] : null; bomb.defuser = B[5] >= 0 ? actors[B[5]] : null;
+    bomb.explodeAt = B[6]; bomb.defuseStart = B[7]; bomb.defuseEnd = B[8]; bomb.site = B[9] || null;
+    bomb.item = B[10] >= 0 ? items.find(q => q.nid === B[10]) || null : null;
+    if (bomb.state === 'planted') { if (!bomb.mesh) { bomb.pos.set(B[1], B[2], B[3]); this.makeBombMesh(0); } }
+    else if (bomb.state !== 'exploded') bomb.pos.set(B[1], B[2], B[3]);
+  },
+
+  // ---------------- 客戶端:每格 ----------------
+  clientTick(dt) {
+    const rt = performance.now() - 110;
+    for (const a of actors) {
+      if (a === player || !a.netBuf || !a.netBuf.length) continue;
+      const B = a.netBuf; let s0 = B[B.length - 1], s1 = s0, k = 0;
+      if (rt <= B[0].t) s0 = s1 = B[0];
+      else for (let i = B.length - 1; i > 0; i--) if (B[i - 1].t <= rt) { s0 = B[i - 1]; s1 = B[i]; k = s1.t > s0.t ? clamp((rt - s0.t) / (s1.t - s0.t), 0, 1) : 1; break; }
+      const px = a.pos.x, pz = a.pos.z;
+      a.pos.set(s0.x + (s1.x - s0.x) * k, s0.y + (s1.y - s0.y) * k, s0.z + (s1.z - s0.z) * k);
+      a.yaw = s0.yw + angDiff(s0.yw, s1.yw) * k; a.pitch = s0.pt + (s1.pt - s0.pt) * k;
+      if (a.alive && dt > 0) {
+        let vx = (a.pos.x - px) / dt, vz = (a.pos.z - pz) / dt; if (Math.hypot(vx, vz) > 14) vx = vz = 0;
+        const q = Math.min(1, dt * 8); a.vel.x += (vx - a.vel.x) * q; a.vel.z += (vz - a.vel.z) * q;
+      }
+    }
+    for (const g of grenades) { if (!g.tgt) continue; g.pos.lerp(g.tgt, Math.min(1, dt * 14)); g.mesh.position.copy(g.pos); g.mesh.rotation.x += dt * 8; g.mesh.rotation.z += dt * 5; }
+    // 送出自己的狀態 (每秒 30 次)
+    this.inT += dt;
+    const p = player;
+    if (this.inT >= 1 / 30 && p.alive) {
+      this.inT = 0;
+      const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
+      const busyMenu = BuyUI.open || RadioUI.open;
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu ? 1 : 0, e: keys.KeyE ? 1 : 0 });
+    }
+  },
+
+  // 主機分頁切到背景時瀏覽器會停掉畫面更新;用 Worker 計時讓模擬繼續跑,朋友才不會卡住
+  startWorker() {
+    if (this.worker) return;
+    try {
+      this.worker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' })));
+      this.worker.onmessage = () => {
+        if (!document.hidden || !this.host || !inGame() || game.state === 'over') return;
+        const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
+        game.time += dt; update(dt);
+      };
+    } catch (e) { /* 忽略 */ }
+  },
+};
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// 只傳給某位玩家的提示 (主機本人直接顯示)
+function popA(a, s) { if (a === player) HUD.moneyPop(s); else NET.toA(a, { t: 'po', s }); }
+function hintA(a, s, d) { if (a === player) HUD.hint(s, d); else NET.toA(a, { t: 'hi', s, d }); }
