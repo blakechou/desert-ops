@@ -13,6 +13,34 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Mi
 canvas#view{display:block;position:fixed;left:0;top:0;width:100%;height:100%;cursor:crosshair}
 html.touchdev,html.touchdev body{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
 html.touchdev .panel{touch-action:pan-y}
+/* 房間視窗 */
+#lobby{z-index:24}
+.lobPanel{position:relative;max-width:780px}
+.lobH{font-size:30px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#lobCode{color:#ffd36a;letter-spacing:3px}
+#lobCopy{font-size:13px;padding:4px 12px}
+.lobX{position:absolute;right:10px;top:6px;background:none;border:0;color:#aaa;font-size:30px;cursor:pointer;line-height:1}
+.lobX:hover{color:#fff}
+.lobCols{display:flex;gap:12px;align-items:stretch;margin:16px 0 12px}
+.lobCol{flex:1;border-radius:12px;padding:14px 16px;cursor:pointer;border:2px solid;min-height:210px;display:flex;flex-direction:column;transition:transform .12s,box-shadow .12s;-webkit-user-select:none;user-select:none}
+.lobCol:hover{transform:translateY(-2px)}
+#lobCT{background:linear-gradient(160deg,rgba(45,105,200,.6),rgba(12,28,62,.85));border-color:rgba(120,175,255,.4)}
+#lobT{background:linear-gradient(200deg,rgba(200,75,35,.6),rgba(66,20,8,.85));border-color:rgba(255,140,95,.4)}
+#lobCT.mine{border-color:#9fd0ff;box-shadow:0 0 0 2px #9fd0ff,0 0 26px rgba(90,160,255,.55)}
+#lobT.mine{border-color:#ffb08a;box-shadow:0 0 0 2px #ffb08a,0 0 26px rgba(255,110,60,.55)}
+.lobTitle{font-size:22px;font-weight:bold;color:#fff;margin-bottom:10px;text-shadow:0 1px 3px #000}
+.lobTitle small{font-size:14px;opacity:.7;margin-left:4px}
+.lobP{padding:7px 10px;background:rgba(0,0,0,.32);border-radius:6px;margin-bottom:6px;font-size:16px;color:#fff}
+.lobP.me{box-shadow:inset 0 0 0 1px #ffd36a}
+.lobP small{color:#ffd36a;font-size:12px;margin-left:6px}
+.lobBot{color:#ddd;font-size:14px;padding:6px 10px;opacity:.6}
+.lobPick{margin-top:auto;padding-top:10px;text-align:center;font-size:15px;font-weight:bold;color:#fff;opacity:.85}
+.lobCol.mine .lobPick{color:#ffd36a;opacity:1}
+.lobVs{align-self:center;font-size:24px;font-weight:bold;color:#ffd36a;text-shadow:0 0 10px rgba(0,0,0,.8)}
+#lobSet{font-size:14px;color:#bbb}#lobSet b{color:#eee;font-weight:normal}
+.lobBtns{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.lobBtns .btn.go{margin-top:0}
+.btn:disabled{opacity:.5;cursor:default}
 /* 觸控操作 */
 #touchUI{position:fixed;inset:0;z-index:6;touch-action:none}
 #touchUI .tb{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;line-height:1.05;border-radius:50%;border:2px solid rgba(255,190,60,.55);background:rgba(20,16,8,.32);color:rgba(255,220,150,.92);font-family:"Microsoft JhengHei","PingFang TC",Arial,sans-serif;font-size:3.6vmin;font-weight:bold;width:13vmin;height:13vmin;touch-action:none;-webkit-user-select:none;user-select:none}
@@ -152,6 +180,7 @@ input[type=range]{width:150px}
 #wlist{display:none}
 #deadInfo{font-size:14px;bottom:auto;top:12%;white-space:normal;max-width:80vw;text-align:center}
 #progress{bottom:auto;top:62%;width:240px}
+.lobH{font-size:20px}.lobCols{margin:8px 0}.lobCol{min-height:120px;padding:8px 10px}.lobTitle{font-size:17px;margin-bottom:6px}.lobP{font-size:14px;padding:5px 8px;margin-bottom:4px}.lobVs{font-size:16px}#lobSet{font-size:12px}.lobBtns{margin-top:8px}
 }
 </style>
 </head>
@@ -226,7 +255,20 @@ input[type=range]{width:150px}
   <h1 style="font-size:34px" id="pauseTitle">已暫停</h1>
   <div class="sub" style="margin:12px 0 18px" id="pauseSub">點擊下方按鈕繼續遊戲</div>
   <button class="btn go" id="resumeBtn">繼續遊戲</button><br>
+  <button class="btn" id="roomBtn" style="margin-top:14px">房間成員</button>
   <button class="btn" id="quitBtn" style="margin-top:14px">回到主選單</button>
+</div></div>
+<div id="lobby" class="overlay hide"><div class="panel lobPanel">
+  <button class="lobX" id="lobClose" title="關閉">×</button>
+  <h1 class="lobH">連線房間 <span id="lobCode"></span> <button class="btn" id="lobCopy" type="button">複製邀請連結</button></h1>
+  <div class="sub" id="lobSub"></div>
+  <div class="lobCols">
+    <div class="lobCol" id="lobCT"><div class="lobTitle">反恐小組 <small>CT</small></div><div class="lobList"></div><div class="lobPick"></div></div>
+    <div class="lobVs">VS</div>
+    <div class="lobCol" id="lobT"><div class="lobTitle">恐怖分子 <small>T</small></div><div class="lobList"></div><div class="lobPick"></div></div>
+  </div>
+  <div id="lobSet"></div>
+  <div class="lobBtns"><button class="btn" id="lobLeave" type="button">離開房間</button><button class="btn" id="lobMenu" type="button">修改遊戲設定</button><button class="btn go" id="lobGo" type="button">開始對戰</button></div>
 </div></div>
 <div id="over" class="overlay hide"><div class="panel" style="text-align:center;max-width:560px">
   <h1 id="overTitle" style="font-size:38px">比賽結束</h1>
@@ -252,8 +294,8 @@ input[type=range]{width:150px}
 <script src="js/bsp.js?v=18"></script>
 <script src="js/hud15.js?v=19"></script>
 <script src="js/post.js?v=18"></script>
-<script src="js/net.js?v=21"></script>
-<script src="js/ui.js?v=19"></script>
+<script src="js/net.js?v=23"></script>
+<script src="js/ui.js?v=20"></script>
 <script src="js/touch.js?v=19"></script>
 </body>
 </html>

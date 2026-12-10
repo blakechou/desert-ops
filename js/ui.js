@@ -112,6 +112,7 @@ function showPause() {
   if (!NET.active) game.paused = true;
   $('pauseTitle').textContent = NET.active ? '連線對戰中' : '已暫停';
   $('pauseSub').textContent = NET.active ? '遊戲不會暫停 — 點擊下方按鈕回到戰場' : '點擊下方按鈕繼續遊戲';
+  $('roomBtn').classList.toggle('hide', !NET.active);
   $('pause').classList.remove('hide');
 }
 function requestLock() { if (typeof TOUCH !== 'undefined' && TOUCH.on) { TOUCH.resume(); return; } try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 忽略 */ } }
@@ -690,6 +691,7 @@ function backToMenu() {
   BuyUI.close(); RadioUI.close(); Snd.stopWind(); Snd.resume(); clearRoundObjects();
   $('over').classList.add('hide');
   for (const a of actors) scene.remove(a.model); actors = [];
+  if (NET.host) NET.lobbyCast();
 }
 $('againBtn').onclick = () => { if (NET.client) return; $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
 // ---------- 連線對戰 ----------
@@ -698,6 +700,16 @@ $('netHost').onclick = () => NET.hostRoom();
 $('netJoin').onclick = () => NET.joinRoom($('netCode').value);
 $('netCode').onkeydown = e => { if (e.key === 'Enter') NET.joinRoom($('netCode').value); };
 $('netLeave').onclick = () => NET.leave();
+document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
+// 房間視窗
+$('lobCT').onclick = () => NET.pickTeam('CT');
+$('lobT').onclick = () => NET.pickTeam('T');
+$('lobGo').onclick = () => NET.lobbyGo();
+$('lobClose').onclick = () => NET.showLobby(false);
+$('lobMenu').onclick = () => NET.showLobby(false);
+$('lobLeave').onclick = () => { const ing = inGame(); NET.leave(); if (ing) backToMenu(); };
+$('lobCopy').onclick = () => { const s = NET.link(); (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => { $('lobCopy').textContent = '已複製!'; setTimeout(() => { $('lobCopy').textContent = '複製邀請連結'; }, 1600); }).catch(() => prompt('複製這個連結給朋友:', s)); };
+$('roomBtn').onclick = () => NET.showLobby(true);
 document.querySelectorAll('.opt[data-k="team"], .opt[data-k="skin"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.client) NET.send({ t: 'pref', team: optVal('team'), skin: +optVal('skin') }); else if (NET.host) NET.lobbyCast(); }, 0)));
 { const rc = new URLSearchParams(location.search).get('room'); if (rc) { $('netCode').value = rc.toUpperCase(); NET.status('已帶入房間代碼 ' + esc(rc.toUpperCase()) + ',等載入完成後按「加入房間」'); } }
 

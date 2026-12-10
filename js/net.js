@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 3, PREFIX: 'dust15-mp-',
+  VER: 4, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -24,18 +24,68 @@ const NET = {
     const on = this.active;
     $('netHost').classList.toggle('hide', on); $('netJoin').classList.toggle('hide', on); $('netCode').classList.toggle('hide', on);
     $('netLeave').classList.toggle('hide', !on); $('netName').disabled = on;
-    const list = this.host ? [{ name: this.name + ' (主機)', team: optVal('team') }].concat(this.members.map(m => ({ name: m.name, team: m.team }))) : this.lobby;
-    const ppl = list.map(m => `<span class="c${m.team}" style="margin-right:12px">● ${esc(m.name)}</span>`).join('');
-    if (this.host) {
-      this.status(`房間代碼 <b style="color:#ffd36a;font-size:18px;letter-spacing:2px">${this.code}</b> <button class="btn" id="netCopy" type="button" style="padding:2px 10px;font-size:13px">複製邀請連結</button><br>朋友打開同一個網址,輸入代碼加入 (或直接開邀請連結)。人數不足的位置由電腦補上,隨時可中途加入。<br>房間成員:${ppl}`);
-      $('netCopy').onclick = () => { const s = this.link(); (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(() => HUD.hint && this.status($('netInfo').innerHTML.replace('複製邀請連結', '已複製!'))).catch(() => prompt('複製這個連結給朋友:', s)); };
-      $('startBtn').textContent = '開始連線對戰'; $('startBtn').disabled = false;
-    } else if (this.client) {
-      this.status(`已加入房間 <b style="color:#ffd36a">${this.code}</b>,等待主機開始…(可先選陣營與外觀)<br>房間成員:${ppl}`);
-      $('startBtn').textContent = '等待主機開始'; $('startBtn').disabled = true;
-    } else { $('startBtn').textContent = '開始遊戲'; $('startBtn').disabled = false; }
+    if (on) {
+      this.status(`你在房間 <b style="color:#ffd36a;letter-spacing:2px">${this.code}</b> 裡 <button class="btn" id="netOpen" type="button" style="padding:3px 12px;font-size:13px">開啟房間視窗</button>`);
+      $('netOpen').onclick = () => this.showLobby(true);
+    }
+    if (this.host) { $('startBtn').textContent = '開始連線對戰'; $('startBtn').disabled = false; }
+    else if (this.client) { $('startBtn').textContent = '等待主機開始'; $('startBtn').disabled = true; }
+    else { $('startBtn').textContent = '開始遊戲'; $('startBtn').disabled = false; }
     for (const k of ['mode', 'map', 'diff', 'size', 'wins']) { const g = document.querySelector(`.opt[data-k="${k}"]`); if (g) g.style.opacity = this.client ? 0.45 : ''; if (g) g.style.pointerEvents = this.client ? 'none' : ''; }
     $('mapBsp').style.display = on ? 'none' : '';
+    this.renderLobby();
+  },
+
+  // ---------------- 房間視窗 (左 CT / 右 T) ----------------
+  lobbyShown: false,
+  showLobby(on) { this.lobbyShown = on && this.active; $('lobby').classList.toggle('hide', !this.lobbyShown); if (this.lobbyShown) this.renderLobby(); },
+  settingsText() {
+    const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? b.textContent.replace(/\s*\(.*\)$/, '') : ''; };
+    return { map: lab('map'), mode: optVal('mode') === 'cs' ? '人質救援' : '炸彈拆除', size: +optVal('size'), wins: +optVal('wins'), diff: lab('diff') };
+  },
+  hostList() {
+    const ing = inGame();
+    return [{ name: this.name, team: ing && player ? player.team : optVal('team'), host: 1, me: 1, st: 1 }].concat(this.members.map(m => ({ name: m.name, team: ing && m.actor ? m.actor.team : m.team, st: ing && m.actor ? 1 : 0 })));
+  },
+  myTeam() { return this.host ? optVal('team') : (this.lobby.find(x => x.me) || {}).team || optVal('team'); },
+  pickTeam(team) {
+    if (!this.active) return;
+    if (this.host && inGame()) return;
+    if (this.client && this.started && game.state !== 'over') return;
+    const b = document.querySelector(`.opt[data-k="team"] button[data-v="${team}"]`); if (b && !b.classList.contains('on')) b.click();
+    if (this.client) { const me = this.lobby.find(x => x.me); if (me) me.team = team; this.renderLobby(); }
+  },
+  renderLobby() {
+    if (!this.active || !$('lobby')) return;
+    const list = this.host ? this.hostList() : this.lobby, S = this.host ? this.settingsText() : (this.set || {});
+    const ing = this.host ? inGame() : !!this.ing, mine = this.myTeam();
+    const fixed = this.host ? inGame() : (this.started && game.state !== 'over' && game.state !== 'menu');
+    $('lobCode').textContent = this.code;
+    for (const team of ['CT', 'T']) {
+      const col = $('lob' + team), ppl = list.filter(x => x.team === team);
+      col.classList.toggle('mine', mine === team);
+      const bots = Math.max(0, (S.size || 5) - ppl.length);
+      col.querySelector('.lobList').innerHTML = ppl.map(x => `<div class="lobP${x.me ? ' me' : ''}">${esc(x.name)}${x.host ? ' <small>主機</small>' : ''}${x.me ? ' <small>你</small>' : ''}${ing && !x.st ? ' <small>選陣營中</small>' : ''}</div>`).join('') + (bots ? `<div class="lobBot">＋ 電腦 × ${bots}</div>` : '');
+      col.querySelector('.lobPick').textContent = mine === team ? '✓ 你在這一隊' : fixed ? '比賽中不能換隊' : '換到這一隊';
+      col.style.cursor = fixed ? 'default' : '';
+    }
+    $('lobSet').innerHTML = `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
+    const go = $('lobGo');
+    if (this.host) {
+      $('lobSub').textContent = ing ? '比賽進行中。新加入的朋友選好陣營就會直接進場。' : '把邀請連結傳給朋友。點左邊或右邊選陣營,空位由電腦補上,人到齊後按「開始對戰」。';
+      go.textContent = ing ? '回到戰場' : '開始對戰'; go.disabled = false; $('lobMenu').classList.toggle('hide', ing);
+    } else {
+      const joined = this.started && game.state !== 'over' && game.state !== 'menu';
+      $('lobSub').textContent = ing ? '比賽正在進行中:選好陣營後按「加入戰局」。' : '點左邊或右邊選陣營,等主機開始對戰。';
+      go.textContent = ing ? (joined ? '回到戰場' : '加入戰局') : '等待主機開始…'; go.disabled = !ing; $('lobMenu').classList.add('hide');
+    }
+  },
+  lobbyGo() {
+    if (this.host) { if (inGame()) { this.showLobby(false); requestLock(); } else $('startBtn').click(); return; }
+    if (!this.client || !this.ing) return;
+    if (this.started && inGame()) { this.showLobby(false); requestLock(); return; }
+    $('lobGo').disabled = true; $('lobGo').textContent = '進場中…';
+    this.send({ t: 'join', team: this.myTeam(), skin: +optVal('skin') });
   },
 
   // ---------------- 建立 / 加入 / 離開 ----------------
@@ -50,7 +100,7 @@ const NET = {
     this.status('正在建立房間…');
     const peer = this.peer = new Peer(this.PREFIX + code, PEER_OPT);
     peer.on('open', () => {
-      this.role = 'host'; this.code = code; this.startWorker(); this.ui();
+      this.role = 'host'; this.code = code; this.startWorker(); this.ui(); this.showLobby(true);
       // 心跳:15 秒沒有任何訊息就當作斷線,角色交還電腦
       this.hb = setInterval(() => { const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
     });
@@ -78,7 +128,7 @@ const NET = {
         clearTimeout(to); this.role = 'client'; this.hostConn = c; this.code = code; this.lastRx = performance.now();
         this.hb = setInterval(() => { this.send({ t: 'pi', c: performance.now() }); if (performance.now() - this.lastRx > 15000) this.lost('主機沒有回應,連線中斷了'); }, 1000);
         c.send({ t: 'hello', v: this.VER, name: this.name, team: optVal('team'), skin: +optVal('skin') });
-        this.ui();
+        this.lobby = [{ name: this.name, team: optVal('team'), me: 1 }]; this.ui(); this.showLobby(true);
       });
       c.on('data', d => { try { this.clientRecv(d); } catch (e) { console.error(e); } });
       c.on('close', () => this.lost('與主機的連線中斷了'));
@@ -93,7 +143,7 @@ const NET = {
     if (p) try { p.destroy(); } catch (e) { /* 忽略 */ }
     if (this.worker) { this.worker.terminate(); this.worker = null; }
     clearInterval(this.hb); this.hb = 0;
-    this.status(''); this.ui();
+    this.status(''); this.ui(); this.showLobby(false);
   },
   lost(msg) {
     if (!this.client) return;
@@ -108,7 +158,12 @@ const NET = {
   ev(m) { if (this.host) for (const x of this.members) if (x.started) this.sendTo(x.conn, m); },
   toA(a, m) { if (this.host && a && a.netm && a.netm.started) this.sendTo(a.netm.conn, m); },
   hintTeam(team, s, d) { if (player && player.team === team) HUD.hint(s, d); for (const x of this.members) if (x.started && x.team === team) this.sendTo(x.conn, { t: 'hi', s, d }); },
-  lobbyCast() { if (!this.host) return; const list = [{ name: this.name + ' (主機)', team: optVal('team') }].concat(this.members.map(m => ({ name: m.name, team: m.team }))); for (const x of this.members) this.sendTo(x.conn, { t: 'lob', list }); this.ui(); },
+  lobbyCast() {
+    if (!this.host) return;
+    const list = this.hostList().map(x => Object.assign({}, x, { me: 0 })), set = this.settingsText(), ing = inGame() ? 1 : 0;
+    this.members.forEach((x, i) => this.sendTo(x.conn, { t: 'lob', list: list.map((y, k) => k === i + 1 ? Object.assign({}, y, { me: 1 }) : y), set, ing }));
+    this.ui();
+  },
 
   // ---------------- 主機:成員 ----------------
   onConn(c) {
@@ -146,6 +201,7 @@ const NET = {
     this.number();
     for (const m of this.members) this.assign(m);
     for (const m of this.members) this.sendStart(m);
+    this.showLobby(false); this.lobbyCast();
   },
   sendStart(m) {
     if (!m.actor) return;
@@ -170,11 +226,17 @@ const NET = {
       let name = String(d.name || '玩家').slice(0, 12); while (name === this.name || this.members.some(x => x.name === name)) name += '2';
       m.name = name; m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;
       this.members.push(m); this.lobbyCast();
-      if (inGame()) { this.assign(m); this.sendStart(m); this.ev({ t: 'ro', ro: this.roster() }); chat(`<span class="c${m.team}">${esc(m.name)}</span> 加入了遊戲`); }
       return;
     }
     if (!m.ok) return;
-    if (d.t === 'pref') { m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; this.lobbyCast(); return; }
+    if (d.t === 'pref') { if (!(m.actor && inGame())) { m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; } this.lobbyCast(); return; }
+    if (d.t === 'join') {
+      if (!inGame() || (m.actor && m.started)) return;
+      m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0;
+      this.assign(m); this.sendStart(m); this.ev({ t: 'ro', ro: this.roster() });
+      chat(`<span class="c${m.team}">${esc(m.name)}</span> 加入了${m.team === 'CT' ? '反恐小組' : '恐怖分子'}`); this.lobbyCast();
+      return;
+    }
     if (d.t === 'pi') { this.sendTo(m.conn, { t: 'po2', c: d.c }); return; }
     if (d.t === 'rtt') { m.rtt = d.ms | 0; return; }
     const a = m.actor; if (!a || !m.started || !inGame()) return;
@@ -275,7 +337,7 @@ const NET = {
     this.lastRx = performance.now();
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
-    if (t === 'lob') { this.lobby = d.list || []; if (!this.started || game.state === 'menu') this.ui(); return; }
+    if (t === 'lob') { this.lobby = d.list || []; this.set = d.set || {}; this.ing = !!d.ing; this.ui(); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
     if (t === 'st') { this.onStart(d); return; }
     if (!this.started) return;
@@ -334,7 +396,7 @@ const NET = {
   },
   onStart(d) {
     this.started = true;
-    $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide');
+    $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide'); this.showLobby(false);
     game.mode = d.mode; game.map = d.map; game.wins = d.wins;
     game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
     setQuality(game.quality); setPSScale();
