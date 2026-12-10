@@ -6,7 +6,7 @@ const keys = {};
 const mouse = { left: false, right: false, leftEdge: false, rightEdge: false, dx: 0, dy: 0 };
 let triggerHeld = false, eEdge = false, specTarget = null, deathCamT = 0, specFirst = false, specHidden = null;
 const inGame = () => game.state !== 'menu' && game.state !== 'boot' && game.state !== 'over';
-function locked() { return document.pointerLockElement === canvas; }
+function locked() { return document.pointerLockElement === canvas || (typeof TOUCH !== 'undefined' && TOUCH.playing()); }
 
 // ---------- 無線電、聊天、語音 ----------
 function speak(text, pitch = 0.8) {
@@ -114,7 +114,7 @@ function showPause() {
   $('pauseSub').textContent = NET.active ? '遊戲不會暫停 — 點擊下方按鈕回到戰場' : '點擊下方按鈕繼續遊戲';
   $('pause').classList.remove('hide');
 }
-function requestLock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 忽略 */ } }
+function requestLock() { if (typeof TOUCH !== 'undefined' && TOUCH.on) { TOUCH.resume(); return; } try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 忽略 */ } }
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { game.paused = false; $('pause').classList.add('hide'); Snd.resume(); }
   else if (inGame()) { showPause(); for (const k in keys) keys[k] = false; mouse.left = mouse.right = false; if (!NET.active) Snd.suspend(); }
@@ -350,10 +350,11 @@ function updatePlayer(dt) {
   const busy = !!p.planting || bomb.defuser === p;
   setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy);
   let fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (TOUCH.mx || TOUCH.my) { fw = -TOUCH.my; st = TOUCH.mx; }
   if (frozen || busy) fw = st = 0;
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
   let wx = -sy * fw + cy * st, wz = -cy * fw - sy * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
-  const walking = keys.ShiftLeft || keys.ShiftRight;
+  const walking = keys.ShiftLeft || keys.ShiftRight || (TOUCH.walk && (TOUCH.mx || TOUCH.my));
   const maxSpd = (d0 ? d0.speed || 6.3 : 6.3) * (walking ? 0.52 : 1) * (p.crouch ? 0.34 : 1) * (p.zoom && d0 && d0.zoom === 'scope' ? 0.72 : 1);
   if (p.onGround) {
     const spd = Math.hypot(p.vel.x, p.vel.z);

@@ -143,7 +143,7 @@ const HUD15 = {
     for (const id of ['hpBox', 'timerBox', 'moneyBox', 'ammoBox', 'scoreTop', 'radar', 'crosshair', 'wlist', 'killfeed', 'moneyPop']) $(id).style.visibility = on ? 'hidden' : '';
     this.cv.style.display = on ? '' : 'none';
   },
-  resize() { const W = innerWidth, H = innerHeight; if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.S = clamp(H / 768, 1, 2); },
+  resize() { const W = innerWidth, H = innerHeight; if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.S = clamp(H / 768, 0.6, 2); },
   // 數字:右對齊在 n 位寬度內 (原版 DHN_3DIGITS 等)
   num(x, y, v, digits, col, a, drawZero = true) {
     const g = this.g, s = String(Math.max(0, Math.floor(v))), S = this.S, DW = 20;

@@ -156,8 +156,8 @@ function updateSun(c) {
   sun.position.set(x + SUN_DIR.x * 130, SUN_DIR.y * 130, z + SUN_DIR.z * 130);
 }
 function setQuality(q) {
-  const size = q === 'high' ? 4096 : 2048;
-  renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1);
+  const size = q === 'high' ? 4096 : q === 'low' ? 1024 : 2048;
+  renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : q === 'low' ? Math.min(window.devicePixelRatio || 1, 2) * 0.5 : 1);
   renderer.setSize(innerWidth, innerHeight, false);
   if (typeof POST !== 'undefined') { POST.hi = q === 'high'; POST.resize(); }
   if (sun.shadow.mapSize.x !== size) {

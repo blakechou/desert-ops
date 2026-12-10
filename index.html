@@ -2,12 +2,40 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>沙漠行動 1.5</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",Arial,sans-serif;user-select:none;-webkit-user-select:none}
-canvas#view{display:block;width:100vw;height:100vh;cursor:crosshair}
+canvas#view{display:block;position:fixed;left:0;top:0;width:100%;height:100%;cursor:crosshair}
+html.touchdev,html.touchdev body{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
+html.touchdev .panel{touch-action:pan-y}
+/* 觸控操作 */
+#touchUI{position:fixed;inset:0;z-index:6;touch-action:none}
+#touchUI .tb{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;line-height:1.05;border-radius:50%;border:2px solid rgba(255,190,60,.55);background:rgba(20,16,8,.32);color:rgba(255,220,150,.92);font-family:"Microsoft JhengHei","PingFang TC",Arial,sans-serif;font-size:3.6vmin;font-weight:bold;width:13vmin;height:13vmin;touch-action:none;-webkit-user-select:none;user-select:none}
+#touchUI .tb small{font-size:2.6vmin;opacity:.7}
+#touchUI .tb.on{background:rgba(255,170,0,.45);color:#fff}
+#touchUI .tb.lit{border-color:#ffd36a;background:rgba(120,80,0,.55);color:#fff}
+#touchUI .tb.big{width:21vmin;height:21vmin;font-size:4.6vmin;border-width:3px;background:rgba(150,30,10,.35);border-color:rgba(255,110,70,.7)}
+#tFire{right:4vmin;bottom:17vmin}
+#tAlt{right:7vmin;bottom:41vmin;width:12vmin!important;height:12vmin!important}
+#tJump{right:27vmin;bottom:6vmin}
+#tCrouch{right:28vmin;bottom:22vmin;width:12vmin!important;height:12vmin!important}
+#tReload{right:21vmin;bottom:38vmin;width:11vmin!important;height:11vmin!important;font-size:3vmin!important}
+#tUse{right:42vmin;bottom:8vmin;width:12vmin!important;height:12vmin!important}
+#tTop{position:absolute;top:1.5vmin;right:1.5vmin;display:flex;gap:1.4vmin}
+#tSlots{position:absolute;left:50%;bottom:11vmin;transform:translateX(-50%);display:flex;gap:1.4vmin}
+#touchUI .tb.s{position:static;border-radius:8px;width:auto;height:8.5vmin;padding:0 2.2vmin;font-size:3vmin;white-space:nowrap}
+#touchUI.dead .tb:not(.s):not(#tFire):not(#tJump),#touchUI.dead #tTop .tb:not(#tScore):not(#tPause){display:none}
+#tJoyBase{display:none;position:absolute;width:26vmin;height:26vmin;margin:-13vmin 0 0 -13vmin;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);pointer-events:none}
+#tJoyKnob{position:absolute;left:50%;top:50%;width:11vmin;height:11vmin;border-radius:50%;background:rgba(255,220,150,.5);border:2px solid rgba(255,255,255,.6)}
+#tkeys{display:none;font-size:13px;color:#bbb;margin-top:12px;border-top:1px solid #3d3622;padding-top:10px;line-height:1.8}
+#tkeys b{color:#ffcf6a;font-weight:normal}
+html.touchdev .keys{display:none}
+html.touchdev #tkeys{display:block}
 .hud{position:fixed;pointer-events:none;color:rgba(255,172,0,.9);font-family:"Arial Black","Arial Bold",Impact,sans-serif;text-shadow:0 0 4px rgba(0,0,0,.7);z-index:5}
 .hide{display:none!important}
 #vignette{inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.38) 100%);z-index:4}
@@ -100,6 +128,31 @@ input[type=range]{width:220px;accent-color:#ffb000}
 #chat .rad{color:#9ee28a}
 #usePrompt{top:62%;left:50%;transform:translateX(-50%);font-size:16px;font-family:"Microsoft JhengHei",Arial;color:#fff;text-shadow:0 0 4px #000;white-space:nowrap}
 #smokeFog{inset:0;background:#8f8f8b;opacity:0;z-index:3}
+@media (max-height:540px),(max-width:700px){
+.panel{padding:12px 16px;max-height:100%;width:98%}
+.panel h1{font-size:26px}.panel h1 small{font-size:13px}
+.panel .sub{display:none}
+.row{margin:5px 0;gap:7px}.row label.k{width:70px;font-size:13px}
+.opt button,.btn{padding:6px 9px;font-size:13px}
+.btn.go{font-size:17px;padding:9px 26px;margin-top:6px}
+#startBtn{position:sticky;bottom:0;z-index:2;box-shadow:0 -6px 14px rgba(0,0,0,.7)}
+#netInfo,#mapMsg{padding-left:0!important}
+input[type=range]{width:150px}
+#centerMsg{font-size:26px}#subMsg{font-size:13px;white-space:normal;width:90vw;text-align:center}
+#hint{font-size:14px;bottom:auto;top:66%}
+#usePrompt{font-size:14px;top:58%}
+#buyMenu,#radioMenu{left:6px;top:6px;max-height:calc(100% - 12px);overflow:auto;font-size:15px;min-width:0;width:min(340px,58vw);padding:8px 12px}
+#buyMenu .it,#radioMenu .it{padding:7px 4px}
+#buyMenu .ft{display:none}
+#scoreboard{min-width:0;width:96vw;padding:8px 10px;max-height:96%;overflow:hidden}
+#scoreboard table{font-size:12px;margin-bottom:6px}#scoreboard th{font-size:12px}#scoreboard h2{font-size:14px;margin-bottom:4px}
+#killfeed{font-size:12px;top:12vmin}
+#chat{font-size:12px;bottom:auto;top:30%}
+#radar{width:110px;height:110px}
+#wlist{display:none}
+#deadInfo{font-size:14px;bottom:auto;top:12%;white-space:normal;max-width:80vw;text-align:center}
+#progress{bottom:auto;top:62%;width:240px}
+}
 </style>
 </head>
 <body>
@@ -149,7 +202,7 @@ input[type=range]{width:220px;accent-color:#ffb000}
     <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
     <div class="row"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
     <div class="row"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
-    <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高 (精細陰影 + 泛光 + 反鋸齒)</button><button data-v="mid">中 (較流暢)</button></div></div>
+    <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高 (精細陰影 + 泛光 + 反鋸齒)</button><button data-v="mid">中 (較流暢)</button><button data-v="low">低 (手機)</button></div></div>
     <div class="row"><label class="k">原版素材</label><button class="btn" id="goldBtn" type="button">選擇 CS 1.6 / Half-Life 資料夾</button><button class="btn" id="goldClr" type="button">清除</button><span id="goldStat" style="color:#bba;font-size:13px">檢查中…</span><input type="file" id="goldDir" webkitdirectory directory multiple style="display:none"></div>
     <div class="row"><label class="k">原版地圖亮度</label><input type="range" id="mapBright" min="0.6" max="2.2" step="0.05" value="1.15"><span id="mapBrightV">1.15</span></div>
     <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
@@ -157,6 +210,7 @@ input[type=range]{width:220px;accent-color:#ffb000}
     <div class="row" id="netRow" style="border-top:1px solid #4a4028;padding-top:10px"><label class="k">連線對戰</label><input id="netName" maxlength="12" placeholder="你的名字" style="width:120px;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netHost" type="button">建立房間</button><input id="netCode" maxlength="6" placeholder="房間代碼" style="width:100px;text-transform:uppercase;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button><div id="netInfo" style="flex-basis:100%;padding-left:110px;color:#cfc29a;font-size:13px;line-height:1.7"></div></div>
     <button class="btn go" id="startBtn" disabled>開始遊戲</button><span id="loadMsg">正在生成材質與音效…</span>
     <div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div>
+    <div id="tkeys"><b>手機操作</b>:左半邊拖曳 = 移動 (輕推是靜步) · 右半邊拖曳 = 轉視角 · <b>開火</b>按住可邊打邊瞄 · <b>瞄準</b> = 開鏡/滅音器/連發 · <b>使用</b> = 撿裝備、拆 C4 (按住)、帶人質 · 下方數字鈕切換武器 · 右上 <b>Ⅱ</b> 暫停。建議橫放手機、畫質選「低」。</div>
     <div class="keys">
       <div><b>W A S D</b>移動</div><div><b>滑鼠</b>瞄準</div><div><b>左鍵</b>開火</div>
       <div><b>右鍵</b>開鏡/滅音器/連發/重擊</div><div><b>空白鍵</b>跳躍</div><div><b>C / Ctrl</b>蹲下</div>
@@ -182,7 +236,7 @@ input[type=range]{width:220px;accent-color:#ffb000}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="js/core.js?v=18"></script>
+<script src="js/core.js?v=19"></script>
 <script src="js/textures.js?v=18"></script>
 <script src="js/assets.js?v=18"></script>
 <script src="js/photo.js?v=18"></script>
@@ -196,9 +250,10 @@ input[type=range]{width:220px;accent-color:#ffb000}
 <script src="js/game.js?v=18"></script>
 <script src="js/ai.js?v=18"></script>
 <script src="js/bsp.js?v=18"></script>
-<script src="js/hud15.js?v=18"></script>
+<script src="js/hud15.js?v=19"></script>
 <script src="js/post.js?v=18"></script>
 <script src="js/net.js?v=21"></script>
-<script src="js/ui.js?v=18"></script>
+<script src="js/ui.js?v=19"></script>
+<script src="js/touch.js?v=19"></script>
 </body>
 </html>
