@@ -260,7 +260,7 @@ function botArrive(b) {
 function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
   if (b.downed) { brDownedBot(b, dt); return; }
-  if (game.mode === 'br') vehBotTick(b);
+  if (game.mode === 'br') vehBotTick(b, dt);
   if (game.mode === 'br' && (game.brTeam || 1) > 1) brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }

@@ -79,8 +79,8 @@ function vehSpawnAll() {
 }
 // 車身碰到牆 / 樹 / 其他車 (低於 0.55 m 的台階可以直接開上去)
 const _vp = [[-0.95, -2.1], [0.95, -2.1], [-0.95, 2.1], [0.95, 2.1], [0, -2.15], [0, 2.15], [-1, 0], [1, 0], [-1, -1.1], [1, -1.1], [-1, 1.1], [1, 1.1]];
-function vehBlocked(v, x, z, yaw) {
-  const c = Math.cos(yaw), s = Math.sin(yaw), gy = v.pos.y;
+function vehBlocked(v, x, z, yaw, gy = v.pos.y) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   for (const b of queryBoxes(x - 3, z - 3, x + 3, z + 3)) {
     if (b.floor || b.max.y < gy + 0.55 || b.min.y > gy + 1.8) continue;
     for (const [lx, lz] of _vp) { const px = x + c * lx + s * lz, pz = z - s * lx + c * lz; if (px > b.min.x && px < b.max.x && pz > b.min.z && pz < b.max.z) return b; }
@@ -387,17 +387,206 @@ function vehApplyInput(a, vs) {
 // ---------------------------------------------------------------------
 //  電腦隊友:真人隊友上車就跟著上車,下車就跟著下車
 // ---------------------------------------------------------------------
-function vehBotTick(b) {
-  const ld = actors.find(o => o !== b && o.alive && !o.isBot && !o.isHostage && o.squad === b.squad);
-  if (b.veh) { if (!ld || !ld.veh || b.veh.dead) vehExit(b); return true; }
-  if (b.curGoal && b.curGoal.board && (!ld || !ld.veh || ld.veh.dead || ld.veh !== b.curGoal.board)) { b.curGoal = null; b.path = null; }
-  if (!ld || !ld.veh || ld.veh.dead || b.downed || b.targetVis) return false;
-  const v = ld.veh; if (!v.seats.slice(1).includes(null)) return false;
-  const d = Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z);
-  if (d > 60) return false;
-  if (d < 4.2) { vehEnter(b, v); return true; }
-  if (!b.path || game.time > (b.vehPathT || 0)) { b.vehPathT = game.time + 1.2; setBotGoal(b, v.pos.x, v.pos.z); b.curGoal = { p: [v.pos.x, v.pos.z], board: v }; }
+// 隊長:隊上的真人優先,否則第一個還站著的電腦
+function vehLeader(b) {
+  const m = actors.filter(o => o.alive && !o.downed && !o.drop && !o.isHostage && o.squad === b.squad);
+  return m.find(o => !o.isBot) || m[0] || null;
+}
+function vehBotTick(b, dt) {
+  const t = game.time, ld = vehLeader(b);
+  if (b.veh) {
+    const v = b.veh;
+    if (v.dead) { vehExit(b); return true; }
+    if (b.seat === 0) { vehBotDrive(b, v, dt); return true; }
+    // 乘客:隊長下車就跟著下;沒人開而且車停了也下車
+    const drv = v.seats[0];
+    if (!ld || (ld !== b && !ld.veh) || (ld.veh && ld.veh !== v) || (!drv && Math.abs(v.spd) < 2)) { if (Math.abs(v.spd) < 6) vehExit(b); }
+    return true;
+  }
+  const g = b.curGoal;
+  if (g && g.board) {
+    const v = g.board;
+    const bad = v.dead || b.targetVis || (g.drive ? !!v.seats[0] || ld !== b : (!ld || !ld.veh || ld.veh !== v || !v.seats.slice(1).includes(null)));
+    if (bad) { b.curGoal = null; b.path = null; if (g.drive) b.vehNoT = t + 8; return false; }
+  }
+  if (b.downed || b.targetVis) return false;
+  // 跟隊長上車
+  if (ld && ld !== b && ld.veh && !ld.veh.dead && v_free(ld.veh)) {
+    const v = ld.veh, d = Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z);
+    if (d > 60) return false;
+    if (d < 4.2) { vehEnter(b, v); return true; }
+    if (!b.path || t > (b.vehPathT || 0)) { b.vehPathT = t + 1.2; setBotGoal(b, v.pos.x, v.pos.z); b.curGoal = { p: [v.pos.x, v.pos.z], board: v }; }
+    return false;
+  }
+  // 自己是隊長:要跑很遠,附近又有空車,就去開車
+  if (ld !== b) return false;
+  if (g && g.drive) {
+    const v = g.board, d = Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z);
+    if (d < 4.2) { const dest = g.dest; if (vehEnter(b, v, 0)) { b.vehDest = dest; b.vehWaitT = t + 7; b.vehT0 = t; } return true; }
+    if (!b.path || t > (b.vehPathT || 0)) { b.vehPathT = t + 1.5; setBotGoal(b, v.pos.x, v.pos.z); b.curGoal.p = [v.pos.x, v.pos.z]; }
+    return false;
+  }
+  if (t < (b.vehChkT || 0) || t < (b.vehNoT || 0)) return false;
+  b.vehChkT = t + 2;
+  const dest = vehBotDest(b); if (!dest) return false;
+  const dd = Math.hypot(dest[0] - b.pos.x, dest[1] - b.pos.z);
+  if (dd < 65) return false;
+  let best = null, bd = Math.min(50, dd * 0.45);
+  for (const v of VEH.list) {
+    if (v.dead || v.seats.some(o => o) || actors.some(o => o !== b && o.isBot && o.curGoal && o.curGoal.board === v)) continue;
+    const d = Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z);
+    if (d < bd && Math.abs(v.pos.y - b.pos.y) < 6) { bd = d; best = v; }
+  }
+  if (!best) return false;
+  b.goals = []; b.holdUntil = 0; b.pickGoal = null;
+  setBotGoal(b, best.pos.x, best.pos.z);
+  b.curGoal = { p: [best.pos.x, best.pos.z], board: best, drive: true, dest };
   return false;
+}
+function v_free(v) { return v.seats.slice(1).includes(null); }
+// 想去的地方:在安全區外就往圈內開,否則看目前目標點
+function vehBotDest(b) {
+  const S = brSafe(), ds = Math.hypot(b.pos.x - S.x, b.pos.z - S.z);
+  if (ds > S.r * 0.8 || (ds > S.r * 0.55 && ds > 70)) { const a = Math.atan2(b.pos.z - S.z, b.pos.x - S.x) + rand(-0.6, 0.6), rr = S.r * rand(0.15, 0.45); return [S.x + Math.cos(a) * rr, S.z + Math.sin(a) * rr]; }
+  const g = b.curGoal;
+  if (g && g.p && !g.board && !g.revive) return [g.p[0], g.p[1]];
+  return null;
+}
+// 前方這個方向開 dist 公尺會不會撞到東西
+function vehFeel(v, yaw, dist) {
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  for (let d = 2.5; d <= dist; d += 2.5) {
+    const x = v.pos.x + fx * d, z = v.pos.z + fz * d;
+    if (x < MAP.minX + 6 || x > MAP.maxX - 6 || z < MAP.minZ + 6 || z > MAP.maxZ - 6) return d - 2.5;
+    const gy = terrainH(x, z);
+    if (Math.abs(gy - v.pos.y) > d * 0.45 + 0.6) return d - 2.5;   // 太陡
+    if (vehBlocked(v, x, z, yaw, gy)) return d - 2.5;
+  }
+  return dist;
+}
+// ---- 行車路網:4 m 一格,標出車子塞得進去、坡度不會太陡的格子,用 A* 規劃路線 ----
+const VG = { cell: 4, nx: 0, nz: 0, x0: 0, z0: 0, ok: null, h: null, pen: null, key: null };
+function vehGrid() {
+  const key = MAP.minX + ',' + MAP.maxX + ',' + boxes.length;
+  if (VG.key === key) return VG;
+  const c = VG.cell; VG.x0 = MAP.minX + 4; VG.z0 = MAP.minZ + 4;
+  VG.nx = Math.floor((MAP.maxX - 4 - VG.x0) / c); VG.nz = Math.floor((MAP.maxZ - 4 - VG.z0) / c);
+  const n = VG.nx * VG.nz; VG.ok = new Uint8Array(n); VG.h = new Float32Array(n); VG.pen = new Uint8Array(n);
+  const M = 1.45;
+  for (let j = 0; j < VG.nz; j++) for (let i = 0; i < VG.nx; i++) {
+    const x = VG.x0 + (i + 0.5) * c, z = VG.z0 + (j + 0.5) * c, h = terrainH(x, z), k = j * VG.nx + i;
+    VG.h[k] = h;
+    let ok = 1;
+    for (const b of queryBoxes(x - M, z - M, x + M, z + M)) {
+      if (b.floor || b.max.y < h + 0.55 || b.min.y > h + 1.9) continue;
+      if (b.max.x > x - M && b.min.x < x + M && b.max.z > z - M && b.min.z < z + M) { ok = 0; break; }
+    }
+    VG.ok[k] = ok;
+  }
+  // 貼著障礙物的格子加一點成本,路線會走在空地中間
+  for (let j = 0; j < VG.nz; j++) for (let i = 0; i < VG.nx; i++) {
+    const k = j * VG.nx + i; if (!VG.ok[k]) continue;
+    let p = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= VG.nx || jj >= VG.nz || !VG.ok[jj * VG.nx + ii]) p++; }
+    VG.pen[k] = p;
+  }
+  VG.key = key;
+  return VG;
+}
+function vgCell(x, z) { return [clamp(Math.floor((x - VG.x0) / VG.cell), 0, VG.nx - 1), clamp(Math.floor((z - VG.z0) / VG.cell), 0, VG.nz - 1)]; }
+function vgNearestOk(i, j) {
+  for (let r = 0; r < 8; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < VG.nx && jj < VG.nz && VG.ok[jj * VG.nx + ii]) return [ii, jj];
+  }
+  return null;
+}
+function vehRoute(sx, sz, tx, tz) {
+  vehGrid();
+  const s = vgNearestOk(...vgCell(sx, sz)), e = vgNearestOk(...vgCell(tx, tz)); if (!s || !e) return null;
+  const N = VG.nx * VG.nz, g = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const sk = s[1] * VG.nx + s[0], ek = e[1] * VG.nx + e[0];
+  const heap = [], hk = [];
+  const push = (k, f) => { heap.push(f); hk.push(k); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p] <= heap[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
+  const pop = () => { const k = hk[0], lf = heap.pop(), lk = hk.pop(); if (heap.length) { heap[0] = lf; hk[0] = lk; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l] < heap[m]) m = l; if (r < heap.length && heap[r] < heap[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return k; };
+  g[sk] = 0; push(sk, 0);
+  const ei = e[0], ej = e[1]; let it = 0;
+  while (heap.length && it++ < 40000) {
+    const k = pop(); if (closed[k]) continue; closed[k] = 1;
+    if (k === ek) break;
+    const i = k % VG.nx, j = (k / VG.nx) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= VG.nx || jj >= VG.nz) continue;
+      const nk = jj * VG.nx + ii; if (!VG.ok[nk] || closed[nk]) continue;
+      if (di && dj && (!VG.ok[j * VG.nx + ii] || !VG.ok[jj * VG.nx + i])) continue;
+      const dh = Math.abs(VG.h[nk] - VG.h[k]); if (dh > 2.4) continue;
+      const step = di && dj ? 1.414 : 1;
+      const ng = g[k] + step * (1 + VG.pen[nk] * 0.6 + dh * 0.5);
+      if (ng < g[nk]) { g[nk] = ng; from[nk] = k; push(nk, ng + Math.hypot(ii - ei, jj - ej)); }
+    }
+  }
+  if (from[ek] < 0 && ek !== sk) return null;
+  const pts = []; for (let k = ek; k >= 0; k = from[k]) pts.push([VG.x0 + (k % VG.nx + 0.5) * VG.cell, VG.z0 + (((k / VG.nx) | 0) + 0.5) * VG.cell]);
+  pts.reverse(); pts.push([tx, tz]);
+  return pts;
+}
+const VEH_FEEL = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5];
+function vehBotDrive(b, v, dt) {
+  const t = game.time, S = brSafe();
+  let dest = b.vehDest;
+  // 圈縮了,目的地跑到圈外 → 改往新圈裡開
+  if (!dest || Math.hypot(dest[0] - S.x, dest[1] - S.z) > S.r * 0.9) { const a = Math.random() * TAU, rr = S.r * rand(0.1, 0.4); dest = b.vehDest = [S.x + Math.cos(a) * rr, S.z + Math.sin(a) * rr]; }
+  const dd = Math.hypot(dest[0] - v.pos.x, dest[1] - v.pos.z);
+  const stop = why => {
+    v.inp = { thr: 0, st: 0, br: 1 };
+    if (Math.abs(v.spd) < 2.5) { vehExit(b); b.vehNoT = t + (why === 'arrive' ? 25 : 12); b.vehDest = null; b.vehPath = null; b.vehWhy = why; }
+  };
+  // 等附近的隊友上車
+  const mates = actors.filter(o => o !== b && o.alive && !o.downed && !o.drop && o.squad === b.squad && !o.veh && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 60);
+  if (t < (b.vehWaitT || 0) && mates.length && v_free(v) && !b.targetVis) { v.inp = { thr: 0, st: 0, br: 1 }; return; }
+  if (dd < 16) return stop('arrive');
+  if (v.hp < 28) return stop('hp');
+  if (b.target && b.target.alive && b.lastSeenT > t - 1.5 && Math.hypot(b.target.pos.x - v.pos.x, b.target.pos.z - v.pos.z) < 40) return stop('fight');
+  if (t - (b.vehT0 || t) > 90) return stop('long');
+  // 卡住:倒車一下再換方向
+  if (b.vehRevT > t) { v.inp = { thr: -1, st: b.vehRevSt, br: 0 }; return; }
+  if (v.inp.thr > 0.3 && Math.abs(v.spd) < 1.2 && v.ground) { b.vehStuck = (b.vehStuck || 0) + dt; if (b.vehStuck > 1.1) { b.vehStuck = 0; b.vehStuckN = (b.vehStuckN || 0) + 1; b.vehRevT = t + 1.3; b.vehRevSt = -clamp(-angDiff(v.yaw, b.vehYaw || v.yaw) * 2.4, -1, 1) || 1; b.vehPath = null; if (b.vehStuckN > 6) return stop('stuck'); return; } }
+  else b.vehStuck = 0;
+  if (t - (b.vehStuckT0 || 0) > 25) { b.vehStuckT0 = t; b.vehStuckN = 0; }
+  // 路線:沒有或目的地變了就重新規劃
+  if (!b.vehPath || b.vehPathFor !== dest) { b.vehPath = vehRoute(v.pos.x, v.pos.z, dest[0], dest[1]); b.vehPathFor = dest; b.vehPi = 0; if (!b.vehPath) return stop('noroute'); }
+  const P = b.vehPath;
+  while (b.vehPi < P.length - 1 && Math.hypot(P[b.vehPi][0] - v.pos.x, P[b.vehPi][1] - v.pos.z) < 6) b.vehPi++;
+  // 偏離路線太遠 → 重新規劃
+  if (Math.hypot(P[b.vehPi][0] - v.pos.x, P[b.vehPi][1] - v.pos.z) > 16 && t > (b.vehReT || 0)) { b.vehReT = t + 2; b.vehPath = null; return; }
+  if (t > (b.vehFeelT || 0)) {
+    b.vehFeelT = t + 0.15;
+    // 往前看:沿路線找一個看得到、開得過去的最遠點
+    const look = clamp(7 + Math.abs(v.spd) * 0.7, 8, 22);
+    let tgt = P[b.vehPi], acc = Math.hypot(tgt[0] - v.pos.x, tgt[1] - v.pos.z);
+    for (let k = b.vehPi + 1; k < P.length && acc < look; k++) {
+      acc += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+      const y = yawTo(P[k][0] - v.pos.x, P[k][1] - v.pos.z), dk = Math.hypot(P[k][0] - v.pos.x, P[k][1] - v.pos.z);
+      if (vehFeel(v, y, dk) < dk - 0.5) break;
+      tgt = P[k];
+    }
+    let want = yawTo(tgt[0] - v.pos.x, tgt[1] - v.pos.z);
+    // 路上有車或其他臨時障礙 → 往旁邊閃
+    const near = Math.min(10, Math.hypot(tgt[0] - v.pos.x, tgt[1] - v.pos.z));
+    if (vehFeel(v, want, near) < near - 0.5) {
+      for (const o of VEH_FEEL) { if (vehFeel(v, want + o, 7.5) >= 7.4) { want += o; break; } }
+    }
+    // 前方路線的轉彎程度,決定要不要減速
+    let turn = 0; const k2 = Math.min(P.length - 1, b.vehPi + 4);
+    if (k2 > b.vehPi) turn = Math.abs(angDiff(yawTo(P[b.vehPi][0] - v.pos.x, P[b.vehPi][1] - v.pos.z), yawTo(P[k2][0] - P[b.vehPi][0], P[k2][1] - P[b.vehPi][1])));
+    b.vehYaw = want; b.vehLook = turn > 1.2 ? 9 : turn > 0.6 ? 15 : 28;
+  }
+  const e = angDiff(v.yaw, b.vehYaw);
+  let spdW = clamp(b.vehLook * 0.8, 4, 22) * (Math.abs(e) > 0.9 ? 0.45 : Math.abs(e) > 0.45 ? 0.7 : 1);
+  if (dd < 40) spdW = Math.min(spdW, 5 + dd * 0.35);
+  const thr = v.spd < spdW ? 1 : v.spd > spdW + 1.5 ? 0 : 0.35;
+  v.inp = { thr, st: clamp(-e * 2.4, -1, 1), br: v.spd > spdW + 4 ? 1 : 0 };
 }
 // 地圖 / 雷達上的車
 function vehDrawMap(g, X, sc) {

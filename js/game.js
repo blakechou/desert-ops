@@ -223,7 +223,7 @@ function spreadOf(a, d, w) {
 //  開火
 // ======================================================================
 function fireWeapon(a) {
-  const w = curW(a); if (!w) return false;
+  const w = curW(a); if (!w || (a.veh && a.seat === 0)) return false;
   const d = w.def, t = game.time;
   if (t < a.nextFire || t < a.switchEnd || t < a.silEnd) return false;
   if (a.reloading) { if (d.shell && w.clip > 0) { a.reloading = false; cancelSched(a, 'r'); } else return false; }
