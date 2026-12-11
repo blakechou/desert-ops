@@ -260,6 +260,7 @@ function botArrive(b) {
 function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
   if (b.downed) { brDownedBot(b, dt); return; }
+  if (game.mode === 'br') vehBotTick(b);
   if (game.mode === 'br' && (game.brTeam || 1) > 1) brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }
@@ -325,7 +326,8 @@ function updateBot(b, dt) {
       }
     }
   }
-  setCrouch(b, wantCrouch);
+  setCrouch(b, wantCrouch || !!b.veh);
+  if (b.veh) { b.vel.set(0, 0, 0); return; }
   const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   if (b.crouch) speed *= 0.34;
   if (!b.planting && bomb.defuser !== b) for (const o of actors) {

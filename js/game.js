@@ -162,8 +162,9 @@ function hitboxes(a) {
 }
 const _tc = new V3();
 function traceShot(shooter, o, d, maxD) {
-  const wall = rayWorld(o, d, maxD);
-  let lim = wall ? wall.t : maxD, hit = null;
+  let wall = rayWorld(o, d, maxD);
+  let lim = wall ? wall.t : maxD, hit = null, veh = null;
+  if (VEH.list.length) { const vh = vehTrace(o, d, lim); if (vh && !(shooter && shooter.veh === vh.v)) { lim = vh.t; veh = vh.v; wall = { t: vh.t, box: VEH_BOX, n: d.clone().negate() }; } }
   for (const a of actors) {
     if (a === shooter || !a.alive) continue;
     _tc.set(a.pos.x - o.x, a.pos.y + 0.9 - o.y, a.pos.z - o.z);
@@ -172,7 +173,7 @@ function traceShot(shooter, o, d, maxD) {
     for (const [part, hb] of hitboxes(a)) { const h = rayBox(o, d, hb, lim); if (h && h.t < lim) { lim = h.t; hit = { actor: a, part, t: h.t }; } }
   }
   const t = hit ? hit.t : wall ? wall.t : maxD;
-  return { wall: hit ? null : wall, hit, end: o.clone().addScaledVector(d, t) };
+  return { wall: hit ? null : wall, hit, veh: hit ? null : veh, end: o.clone().addScaledVector(d, t) };
 }
 function muzzleWorld(a) {
   const u = a.model.userData;
@@ -265,6 +266,7 @@ function shootOnce(a, w) {
         break;
       }
       if (!res.wall) break;
+      if (res.veh) { if (k < 3) { fxImpact(res.end, res.wall.n, 'container'); if (k < 2) impactSound(res.end, 'container'); } vehDamage(res.veh, d.dmg * mul * 0.3, a); break; }
       const mat = res.wall.box.mat;
       addDecal(res.end, res.wall.n, mat === 'crate' || mat === 'wood' ? 'holeWood' : 'hole', mat === 'barrel' || mat === 'container' ? 0.09 : d.pellets ? 0.1 : 0.15);
       if (k < 3) { fxImpact(res.end, res.wall.n, mat); if (k < 2) impactSound(res.end, mat); }
@@ -333,7 +335,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (!v.alive || game.state === 'over') return;
   if (att && att !== v && !isEnemy(att, v)) return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
-  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed';
+  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed' && wid !== 'car' && wid !== 'veh';
   if (armored) {
     const nd = dmg * pen; let ad = (dmg - nd) * 0.5;
     if (ad > v.armor) ad = v.armor;
@@ -447,6 +449,7 @@ function updateGrenades(dt) {
 }
 function explodeHE(gr) {
   const p = gr.pos; fxExplosion(p);
+  if (VEH.list.length) vehBlast(p, gr.owner);
   Snd.play('explosion', { pos: p.clone(), vol: 1.2, range: 30, curve: 1.1, rev: 0.6, air: 90 });
   boomLight.color.setHex(0xff8a3a); boomLight.position.copy(p).add(new V3(0, 0.6, 0)); boomLight.intensity = 9;
   const gy = groundAt(p.x, p.z, p.y + 0.2);
@@ -591,6 +594,7 @@ function dropNade(a, type) {
 function dropKit(a) { if (NET.client || !a.hasKit) return; a.hasKit = false; spawnItem('kit', 'kit', dropPos(a), throwVel(a).add(new V3(rand(-0.6, 0.6), 0, rand(-0.6, 0.6))), a); }
 function itemLabel(it) { if (BR_KINDS[it.kind]) return brItemLabel(it); return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
 function canTake(a, it) {
+  if (a.veh) return false;
   if (BR_KINDS[it.kind]) return brCanTake(a, it);
   if (game.mode === 'br' && it.kind === 'weapon' && a.weapons[it.w.def.slot] && a.weapons[it.w.def.slot].def.id === it.id) return a.weapons[it.w.def.slot].res < a.weapons[it.w.def.slot].def.res;
   if (it.kind === 'weapon') return !a.weapons[it.w.def.slot];

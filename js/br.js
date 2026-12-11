@@ -159,6 +159,7 @@ function brStart() {
     a.model.visible = false; a.model.position.copy(a.pos);
   }
   BR.wiping = null;
+  vehSpawnAll();
   for (const a of actors) if (a.isBot) brBotPlanJump(a);
   switchSlot(player, 2, true);
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), 1, a.tp | 0]), br: brNetStart() });
@@ -179,7 +180,7 @@ function brZoneFromNet(a) {
 function brClientStart(br, myDrop) {
   if (!br) return;
   const [ax, az, bx, bz, alt, spd, t0] = br.pl; brMakePlane(ax, az, bx, bz, alt, spd, t0); brZoneFromNet(br.z);
-  BR.winner = null; BR.total = actors.filter(a => !a.isHostage).length; game.brTeam = br.bt || 1;
+  BR.winner = null; BR.total = actors.filter(a => !a.isHostage).length; game.brTeam = br.bt || 1; vehClear();
   for (const a of actors) { a.downed = false; a.revFlag = 0; }
   if (myDrop !== undefined) player.drop = myDrop || null;
   if (player.drop === 'plane') { player.pos.copy(brPlanePos(game.time)); player.model.visible = false; }
@@ -331,10 +332,12 @@ function brHideWorld() {
   if (BR.planeMesh) BR.planeMesh.visible = false; if (BR.zoneMesh) BR.zoneMesh.visible = false; if (BR.nextRing) BR.nextRing.visible = false;
   for (const c of BR.chutes.values()) c.visible = false;
   for (const a of actors) if (a._tag) a._tag.visible = false;
+  vehClear();
   BR.plane = null; BR.zone = null; $('gasTint').style.opacity = 0; $('brInfo').classList.add('hide'); brShowMap(false);
 }
 // 攝影機:飛機上 / 跳傘時用第三人稱
 function brCamera(p, dt) {
+  if (p.alive && p.veh) return vehCamera(p);
   if (!p.alive || !p.drop) return false;
   if (camera.fov !== 74) { camera.fov = 74; camera.updateProjectionMatrix(); setPSScale(); }
   const f = fwd(p.yaw, p.pitch);
@@ -400,6 +403,7 @@ function brNextGoal(b) {
 }
 function brThink(b) {
   const t = game.time; if (t < (b.brChkT || 0)) return; b.brChkT = t + 1.5;
+  if (b.veh || (b.curGoal && b.curGoal.board)) return;
   const S = brSafe(), out = Math.hypot(b.pos.x - S.x, b.pos.z - S.z) > S.r * 0.9;
   const g = b.curGoal;
   if ((game.brTeam || 1) > 1 && !(g && (g.revive || g.zone)) && !b.targetVis) { const sg = brSquadGoal(b); if (sg && (sg.revive || !(g && g.follow))) { b.curGoal = sg; b.pickGoal = null; b.holdUntil = 0; setBotGoal(b, sg.p[0], sg.p[1]); return; } }
@@ -413,6 +417,7 @@ function brThink(b) {
 function brAliveCount() { return actors.filter(a => a.alive && !a.isHostage).length; }
 function brSquadsLeft() { const s = new Set(); for (const a of actors) if (a.alive && !a.isHostage) s.add(a.squad); return s.size; }
 function brOnKill(v, k) {
+  if (v.veh) vehExit(v);
   BR.lastDead = v; v.downed = false; brStopRevive(v); v.revivedBy = null;
   const c = BR.chutes.get(v); if (c) c.visible = false;
   v.drop = null;
@@ -493,6 +498,9 @@ function brHUD() {
     const st = !a.alive ? 'dead' : a.downed ? 'down' : '', hp = a.alive ? Math.max(0, Math.round(a.hp)) : 0;
     return `<span class="${st}"><i style="background:${brMateCol(a)}"></i>${esc(a.name)} <em><u style="width:${hp}%"></u></em>${a.downed && a.alive ? ' 倒地' : !a.alive ? ' 陣亡' : ''}</span>`;
   }).join('') + '</div>';
+  if (p.alive && p.veh) { const v = p.veh; extra = `<div class="sub2">${p.seat === 0 ? '駕駛' : '乘客'} · 車速 <b>${Math.round(Math.abs(v.spd) * 3.6)}</b> km/h · 車況 <b${v.hp < 35 ? ' class="warn"' : ''}>${Math.max(0, Math.ceil(v.hp))}%</b> · F 下車</div>` + (extra.includes('毒圈外') ? extra : ''); }
+  else if (p.alive && !p.drop && !p.downed && vehNear(p)) extra = '<div class="sub2">按 <b>F</b> 上車 (觸控:上車)</div>' + extra;
+  const tc = $('tCar'); if (tc) { const on = !!(p.alive && !p.downed && !p.drop && (p.veh || vehNear(p))); tc.classList.toggle('hide', !on); const lab = p.veh ? '下車<br><small>F</small>' : '上車<br><small>F</small>'; if (tc._l !== lab) { tc._l = lab; tc.innerHTML = lab; } }
   const html = `<div>存活 <b>${alive}</b>${S2 > 1 ? ` (${sqs} 隊)` : ''} · 擊殺 <b>${p.kills}</b> · ${zs}</div>${extra}${mates}`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
@@ -513,6 +521,7 @@ function brDrawMap() {
     g.strokeStyle = 'rgba(255,230,120,.8)'; g.lineWidth = 2; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(X(P.ax), X(P.az)); g.lineTo(X(P.bx), X(P.bz)); g.stroke(); g.setLineDash([]);
     const pp = brPlanePos(game.time, _bv); g.fillStyle = '#ffe070'; g.beginPath(); g.arc(X(pp.x), X(pp.z), 5, 0, TAU); g.fill();
   }
+  vehDrawMap(g, X, sc);
   for (const a of actors) if (a !== player && a.alive && a.squad === player.squad && game.mode === 'br') { g.fillStyle = brMateCol(a); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(a.pos.x), X(a.pos.z), 5, 0, TAU); g.fill(); g.stroke(); }
   const v = player.alive ? player : specTarget;
   if (v) {
@@ -522,6 +531,7 @@ function brDrawMap() {
 }
 function brRadar(c) {
   const z = BR.zone; if (!z || game.mode !== 'br') return;
+  vehRadar(c);
   c.strokeStyle = 'rgba(110,150,255,.95)'; c.lineWidth = 1.2; c.beginPath(); c.arc(z.cx, z.cz, z.r, 0, TAU); c.stroke();
   if (z.st !== 'done') { c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 0.8; c.beginPath(); c.arc(z.ncx, z.ncz, z.nr, 0, TAU); c.stroke(); }
 }
@@ -566,6 +576,7 @@ function brTags() {
 function brTryDown(v, att, wid, hs) {
   if (game.mode !== 'br' || v.downed || v.drop || BR.wiping != null) return false;
   if (!actors.some(o => o !== v && o.squad === v.squad && o.alive && !o.downed)) return false;
+  if (v.veh) vehExit(v);
   v.downed = true; v.hp = 100; v.downBy = att && att !== v ? att : null; v.downW = wid; v.downT = game.time; brStopRevive(v); v.revivedBy = null;
   v.reloading = false; v.zoom = 0; v.planting = null; v.burstQueue = 0; v.target = null; v.path = null; v.reviveWant = false; setCrouch(v, true);
   NET.ev({ t: 'dn', v: v.nid, k: v.downBy ? v.downBy.nid : -1, w: wid, hs: hs ? 1 : 0 });

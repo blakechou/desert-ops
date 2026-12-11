@@ -245,7 +245,7 @@ const HUD = {
   killfeed(k, v, wid, hs, down) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
     el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}${down ? '<span class="hs" style="color:#ffb36a">擊倒</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
     $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); if (!down) HUD15.killfeed(k, v, wid, hs);
@@ -342,6 +342,8 @@ function updatePlayer(dt) {
   if (!p.alive) { if (mouse.leftEdge) cycleSpec(); mouse.dx = mouse.dy = 0; mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   mouse.dx = mouse.dy = 0;
   if (p.drop && game.mode === 'br') { brPlayerAir(p, dt); mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
+  if (p.veh && vehPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
+  const inVeh = !!p.veh;
   const frozen = game.state === 'freeze';
   // 拆彈 (按住 E)
   const nearBomb = bomb.state === 'planted' && p.team === 'CT' && Math.hypot(p.pos.x - bomb.pos.x, p.pos.z - bomb.pos.z) < 1.7 && Math.abs(p.pos.y - bomb.pos.y) < 1.5;
@@ -357,10 +359,10 @@ function updatePlayer(dt) {
     if (p.slot === 4 && mouse.leftEdge && !inSite(p)) HUD.hint('必須在 A 或 B 包點內才能安裝 C4', 1.6);
   }
   const busy = !!p.planting || bomb.defuser === p || !!p.reviving || !!p.revFlag, down = !!p.downed;
-  setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy || down);
+  setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy || down || inVeh);
   let fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (TOUCH.mx || TOUCH.my) { fw = -TOUCH.my; st = TOUCH.mx; }
-  if (frozen || busy) fw = st = 0;
+  if (frozen || busy || inVeh) fw = st = 0;
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
   let wx = -sy * fw + cy * st, wz = -cy * fw - sy * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   const walking = keys.ShiftLeft || keys.ShiftRight || (TOUCH.walk && (TOUCH.mx || TOUCH.my));
@@ -370,13 +372,13 @@ function updatePlayer(dt) {
     if (spd > 0) { const drop = Math.max(spd, 2.54) * 4 * dt, ns = Math.max(0, spd - drop) / spd; p.vel.x *= ns; p.vel.z *= ns; }
     accelerate(p, wx, wz, wl > 0 ? maxSpd : 0, 10, dt);
   } else accelerate(p, wx, wz, wl > 0 ? Math.min(maxSpd, 0.76) : 0, 10, dt);
-  if (keys.Space && p.onGround && !frozen && !busy && !down) { p.vel.y = JUMP_V; p.onGround = false; }
+  if (keys.Space && p.onGround && !frozen && !busy && !down && !inVeh) { p.vel.y = JUMP_V; p.onGround = false; }
   for (const o of actors) {
     if (o === p || !o.alive) continue;
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.8 && d > 0.001 && Math.abs(p.pos.y - o.pos.y) < 1.5) { p.vel.x += dx / d * (0.8 - d) * 60 * dt; p.vel.z += dz / d * (0.8 - d) * 60 * dt; }
   }
-  moveActor(p, dt);
+  if (!inVeh) moveActor(p, dt);
   // 武器操作
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !down) {
@@ -428,7 +430,7 @@ function updatePlayer(dt) {
     else if (p.slot === 4 && inSite(p) && !p.planting) prompt = '按住左鍵安裝 C4';
     $('usePrompt').textContent = prompt;
   }
-  if (eEdge && game.mode === 'br' && (p.downed || brReviveCand(p))) eEdge = false;
+  if (eEdge && game.mode === 'br' && (p.downed || p.veh || brReviveCand(p))) eEdge = false;
   if (eEdge && NET.client) { eEdge = false; if (!nearBomb && (useItem || useHost)) NET.send({ t: 'u' }); }
   if (eEdge && useHost && p.team === 'CT') { eEdge = false; useHostage(p, useHost); }
   if (eEdge) { eEdge = false; if (!nearBomb && useItem && items.includes(useItem)) { if (useItem.kind !== 'c4' || p.team === 'T') swapPickup(p, useItem); useItem = null; } }
@@ -476,7 +478,7 @@ function animateModel(a, dt) {
     for (const g of u.guns) g.visible = false; u.flash.visible = false;
     return;
   }
-  m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : a.downed ? -1.38 : 0, a.yaw, 0);
+  m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : a.downed ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
   for (const g of u.guns) g.visible = true;
   const spd = Math.hypot(a.vel.x, a.vel.z);
   a.walkPhase += dt * spd * 1.7;
@@ -620,6 +622,7 @@ function update(dt) {
   if (BSPW) bspLightTick(dt);
   updateEnv(dt); updateAtmos(dt); Snd.setEnv(ENV.indoor);
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
+  if (game.mode === 'br') vehTick(dt);
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
@@ -634,10 +637,10 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !player.downed && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !player.downed && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !player.downed && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !player.downed && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {

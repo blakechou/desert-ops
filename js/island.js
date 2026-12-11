@@ -224,6 +224,9 @@ MAPDEFS.island = {
   theme: { tex: { wall: 'wall_plaster', wall2: 'wall_brick', ground: 'ground_sand', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.55, wall2: 0.42 }, sun: 0xfff0dc, sunI: 2.6, hemi: [0xc0d4ee, 0xa89070, 0.72], fog: 0xc2ccd4, fogD: 0.0018, sunDir: [-0.4, 0.72, 0.5] },
   build() {
     BR.spots = []; BR.res = []; islMats(); BLOCK_Y = 0;
+    // 停車點 (開局在這些地方放吉普車)
+    BR.vehSpots = [[-20, -48, 0], [24, 48, 1.57], [56, -14, 0], [-64, 12, 1.57], [74, -50, 0.3], [-82, -58, 0], [-60, 84, 1.57], [70, 92, 0], [-92, 18, 0],
+      [104, 44, 1.57], [-2, -92, 1.57], [16, 92, 0], [-128, -138, 1.57], [146, -76, 0], [-148, 122, 0], [138, 132, 1.57], [-158, 18, 0], [22, -140, 0], [-30, 150, 1.2], [170, 60, 0]];
     // ===== 中央鎮:廣場 + 兩排房子 =====
     fountain(0, 0); for (const [x, z] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) cypress(x, z, 6);
     brReserve(-4, -4, 4, 4);

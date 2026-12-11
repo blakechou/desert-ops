@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 5, PREFIX: 'dust15-mp-',
+  VER: 6, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -248,9 +248,11 @@ const NET = {
       a.yaw = +d.yw || 0; a.pitch = +d.pt || 0;
       const c = !!d.c; if (c !== a.crouch) { a.crouch = c; a.height = c ? CROUCH_H : STAND_H; }
       a.onGround = !!d.g; a.zoom = d.zm | 0; a.inp = d;
+      if (d.vs) vehApplyInput(a, d.vs);
       if (game.mode === 'br' && a.drop) { const nd = [null, 'plane', 'fall', 'chute'][d.dr | 0] || null; if (nd !== 'plane') a.drop = nd; }
       return;
     }
+    if (t === 'vh') { if (game.mode === 'br') vehToggle(a); return; }
     if (t === 'ra') { radioSay(a, String(d.s || '').slice(0, 60), true); if (d.c) applyRadioCommand(d.c, a); return; }
     if (t === 'b' || t === 'am') {
       let err;
@@ -324,7 +326,7 @@ const NET = {
     const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
     const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
     const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
-    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined };
+    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: game.mode === 'br' ? vehNet() : undefined };
     for (const m of this.members) {
       if (!m.started || !m.actor) continue;
       const a = m.actor;
@@ -370,6 +372,7 @@ const NET = {
     }
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
+    if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
     if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
     if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }
@@ -478,6 +481,7 @@ const NET = {
     game.freezeEnd = s.fe; game.roundEnd = s.re; game.buyEnd = s.be; game.tSite = s.ts;
     if (prev === 'freeze' && s.st === 'live') HUD.center('', '', 0);
     if (s.z) brZoneFromNet(s.z);
+    if (s.V) vehFromNet(s.V);
     const p = player, money0 = p.money;
     s.A.forEach((r, i) => {
       const a = actors[i]; if (!a) return;
@@ -589,7 +593,7 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0 });
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: game.mode === 'br' ? vehInputState() : undefined });
     }
   },
 
