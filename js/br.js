@@ -160,7 +160,7 @@ function brStart() {
     a.model.visible = false; a.model.position.copy(a.pos);
   }
   BR.wiping = null;
-  vehSpawnAll();
+  vehSpawnAll(); barrelSpawnAll();
   for (const a of actors) if (a.isBot) brBotPlanJump(a);
   switchSlot(player, 2, true);
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), 1, a.tp | 0]), br: brNetStart() });
@@ -171,7 +171,7 @@ function brStart() {
   $('deadInfo').classList.add('hide');
 }
 const r2n = v => Math.round(v * 100) / 100;
-function brNetStart() { const P = BR.plane; return { pl: [r2n(P.ax), r2n(P.az), r2n(P.bx), r2n(P.bz), P.alt, P.spd, P.t0], z: brZoneNet(), bt: game.brTeam || 1 }; }
+function brNetStart() { const P = BR.plane; return { pl: [r2n(P.ax), r2n(P.az), r2n(P.bx), r2n(P.bz), P.alt, P.spd, P.t0], z: brZoneNet(), bt: game.brTeam || 1, bb: barrelNetState() }; }
 function brZoneNet() { const z = BR.zone; return z ? [z.ph, z.st, r2n(z.cx), r2n(z.cz), r2n(z.r), r2n(z.ncx), r2n(z.ncz), r2n(z.nr), Math.round(z.t1 * 100) / 100] : null; }
 function brZoneFromNet(a) {
   if (!a) return; const z = BR.zone || (BR.zone = {});
@@ -181,7 +181,7 @@ function brZoneFromNet(a) {
 function brClientStart(br, myDrop) {
   if (!br) return;
   const [ax, az, bx, bz, alt, spd, t0] = br.pl; brMakePlane(ax, az, bx, bz, alt, spd, t0); brZoneFromNet(br.z);
-  BR.winner = null; BR.total = actors.filter(a => !a.isHostage).length; game.brTeam = br.bt || 1; vehClear();
+  BR.winner = null; BR.total = actors.filter(a => !a.isHostage).length; game.brTeam = br.bt || 1; vehClear(); barrelSpawnAll(); barrelApplyState(br.bb);
   for (const a of actors) { a.downed = false; a.revFlag = 0; }
   if (myDrop !== undefined) player.drop = myDrop || null;
   if (player.drop === 'plane') { player.pos.copy(brPlanePos(game.time)); player.model.visible = false; }
@@ -333,7 +333,7 @@ function brHideWorld() {
   if (BR.planeMesh) BR.planeMesh.visible = false; if (BR.zoneMesh) BR.zoneMesh.visible = false; if (BR.nextRing) BR.nextRing.visible = false;
   for (const c of BR.chutes.values()) c.visible = false;
   for (const a of actors) if (a._tag) a._tag.visible = false;
-  vehClear();
+  vehClear(); barrelClear();
   BR.plane = null; BR.zone = null; $('gasTint').style.opacity = 0; $('brInfo').classList.add('hide'); brShowMap(false);
 }
 // 攝影機:飛機上 / 跳傘時用第三人稱

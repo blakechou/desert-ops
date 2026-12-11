@@ -268,6 +268,7 @@ function shootOnce(a, w) {
       if (!res.wall) break;
       if (res.veh) { if (k < 3) { fxImpact(res.end, res.wall.n, 'container'); if (k < 2) impactSound(res.end, 'container'); } vehDamage(res.veh, d.dmg * mul * 0.3, a); break; }
       const mat = res.wall.box.mat;
+      if (res.wall.box.barrel) barrelHit(res.wall.box.barrel, d.dmg * mul, a);
       addDecal(res.end, res.wall.n, mat === 'crate' || mat === 'wood' ? 'holeWood' : 'hole', mat === 'barrel' || mat === 'container' ? 0.09 : d.pellets ? 0.1 : 0.15);
       if (k < 3) { fxImpact(res.end, res.wall.n, mat); if (k < 2) impactSound(res.end, mat); }
       const pp = penetrate(res.wall.box, seg0, dir, res.wall.t, penLeft);
@@ -450,6 +451,7 @@ function updateGrenades(dt) {
 function explodeHE(gr) {
   const p = gr.pos; fxExplosion(p);
   if (VEH.list.length) vehBlast(p, gr.owner);
+  for (const o of BARREL.list) if (!o.dead) { const d = o.pos.distanceTo(p); if (d < 9) barrelHit(o, d < 4.5 ? 100 : 15, gr.owner); }
   Snd.play('explosion', { pos: p.clone(), vol: 1.2, range: 30, curve: 1.1, rev: 0.6, air: 90 });
   boomLight.color.setHex(0xff8a3a); boomLight.position.copy(p).add(new V3(0, 0.6, 0)); boomLight.intensity = 9;
   const gy = groundAt(p.x, p.z, p.y + 0.2);

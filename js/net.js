@@ -372,6 +372,7 @@ const NET = {
     }
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
+    if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
     if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }

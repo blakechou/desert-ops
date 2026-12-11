@@ -136,6 +136,7 @@ function vehPhys(v, dt) {
     if (imp > 3 && nearCam(v.pos, 40)) Snd.play('grenBounce', { pos: v.pos.clone(), vol: Math.min(1, imp / 10), rate: 0.5, range: 12 });
     if (imp > 10) { vehDamage(v, (imp - 10) * 2.5, null); for (const a of v.seats) if (a && imp > 16) applyDamage(a, null, (imp - 16) * 3, 'chest', 'fall', 1, null, true); }
     if (hit.id) hit.spd += v.spd * 0.4;
+    if (hit.barrel && imp > 5) barrelHit(hit.barrel, imp > 12 ? 100 : 15, v.seats[0]);
     v.spd = -v.spd * 0.25; nx = v.pos.x; nz = v.pos.z;
   }
   v.pos.x = nx; v.pos.z = nz;
@@ -195,7 +196,11 @@ function vehTick(dt) {
     for (let i = 0; i < 4; i++) { const a = v.seats[i]; if (a) vehSeatPos(a, v, i); }
     vehVisual(v, dt);
   }
-  if (player.alive && specHidden !== player) player.model.visible = !!(player.veh && player.seat === 0);
+  // 只在上車 / 下車時接管自己的模型顯示 (跳傘時由吃雞模式自己控制)
+  const inV = !!(player.alive && player.veh);
+  if (inV && specHidden !== player) player.model.visible = player.seat === 0;
+  else if (VEH.pIn && player.alive && !player.drop && specHidden !== player) player.model.visible = false;
+  VEH.pIn = inV;
   // 引擎聲:自己坐的車,或附近最近、有人開的車
   let ev = player.veh && player.veh.seats[0] && !player.veh.dead ? player.veh : null;
   if (!ev) { let bd = 60; for (const v of VEH.list) if (v.seats[0] && !v.dead) { const d = camera.position.distanceTo(v.pos); if (d < bd) { bd = d; ev = v; } } }

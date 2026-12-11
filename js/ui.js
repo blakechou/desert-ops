@@ -245,7 +245,7 @@ const HUD = {
   killfeed(k, v, wid, hs, down) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : wid === 'barrel' ? '油桶爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
     el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}${down ? '<span class="hs" style="color:#ffb36a">擊倒</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
     $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); if (!down) HUD15.killfeed(k, v, wid, hs);
@@ -622,7 +622,7 @@ function update(dt) {
   if (BSPW) bspLightTick(dt);
   updateEnv(dt); updateAtmos(dt); Snd.setEnv(ENV.indoor);
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
-  if (game.mode === 'br') vehTick(dt);
+  if (game.mode === 'br') { vehTick(dt); barrelTick(dt); }
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
