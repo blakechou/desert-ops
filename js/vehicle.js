@@ -9,12 +9,21 @@ const VEH_SEATS = [[-0.45, -0.15], [0.45, -0.15], [-0.45, 0.95], [0.45, 0.95]]; 
 const VEH_WHEELS = [[-0.95, -1.35], [0.95, -1.35], [-0.95, 1.35], [0.95, 1.35]];
 const VEH_COLS = [0x5d6a3c, 0x8a7a55, 0x3d5a78, 0x7a3a30, 0xb9b2a0, 0x4a4a46];
 const VEH_MAX = 25, VEH_REV = -8, VEH_HX = 1.0, VEH_HZ = 2.15;
+// 車種:吉普車 / 坦克 (坦克只在戰爭模式出現)
+const vehProbe = (hx, hz) => [[-hx + 0.05, -hz + 0.05], [hx - 0.05, -hz + 0.05], [-hx + 0.05, hz - 0.05], [hx - 0.05, hz - 0.05], [0, -hz], [0, hz], [-hx, 0], [hx, 0], [-hx, -hz / 2], [hx, -hz / 2], [-hx, hz / 2], [hx, hz / 2]];
+const VK = {
+  jeep: { kind: 'jeep', tank: false, max: VEH_MAX, rev: VEH_REV, acc: 9, hx: VEH_HX, hz: VEH_HZ, hp: 100, bul: 0.3, blast: 1, seats: VEH_SEATS, seatY: [0.52, 0.52, 0.52, 0.52], wheels: VEH_WHEELS, wl: 2.7, wt: 1.9, ry: [0.45, 1.38], probe: vehProbe(1.0, 2.15), cam: 7.5, camH: 1.9 },
+  tank: { kind: 'tank', tank: true, max: 12, rev: -6, acc: 5, hx: 1.7, hz: 3.25, hp: 900, bul: 0.03, blast: 1.6, seats: [[0, -0.7], [-1.0, 1.8], [1.0, 1.8], [0, 2.75]], seatY: [0.15, 1.3, 1.3, 1.3], wheels: [[-1.35, -2.5], [1.35, -2.5], [-1.35, 2.5], [1.35, 2.5]], wl: 5, wt: 2.7, ry: [0.25, 2.3], probe: vehProbe(1.7, 3.25), cam: 10, camH: 2.9 },
+};
+const TANK = { shells: [], tf: 0 };
+const TANK_RELOAD = 3.5, TANK_SPD = 190, TANK_R = 7;
 const VEH_BOX = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 }, floor: true, mat: 'container' };
 
 // 幾何體所有車共用 (每局重開才不會一直累積在顯示卡記憶體裡)
 const VEH_GEO = new Map();
 function vehGeo(k, make) { let g = VEH_GEO.get(k); if (!g) { g = make(); VEH_GEO.set(k, g); } return g; }
-function vehMesh(col) {
+function vehMesh(col, kind) {
+  if (kind === 'tank') return tankMesh(col);
   const g = new THREE.Group(), body = std({ color: col, roughness: 0.62, metalness: 0.25 }), dk = std({ color: 0x1e1e1e, roughness: 0.85 });
   const mt = std({ color: 0x8f9396, roughness: 0.35, metalness: 0.7 }), seat = std({ color: 0x3a2c22, roughness: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.4 });
@@ -50,20 +59,57 @@ function vehMesh(col) {
   g.userData.wheels = wheels;
   return g;
 }
+function tankMesh(col) {
+  const g = new THREE.Group(), body = std({ color: col, roughness: 0.75, metalness: 0.3 }), dk = std({ color: 0x1c1c1a, roughness: 0.9 });
+  const mt = std({ color: 0x6d706c, roughness: 0.45, metalness: 0.6 });
+  const box = (w, h, d, m, x, y, z, par = g) => { const o = new THREE.Mesh(vehGeo('b' + w + ',' + h + ',' + d, () => new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); return o; };
+  box(2.5, 0.7, 5.9, body, 0, 0.95, 0);                                    // 車身
+  box(2.3, 0.35, 1.0, body, 0, 1.0, -3.1).rotation.x = 0.5;               // 前裝甲斜面
+  box(2.3, 0.3, 0.6, body, 0, 1.05, 3.05);                                 // 後裝甲
+  for (const x of [-1.42, 1.42]) {
+    box(0.62, 0.62, 6.3, dk, x, 0.48, 0);                                  // 履帶
+    box(0.78, 0.06, 6.45, body, x, 0.86, 0);                               // 擋泥板
+    box(0.08, 0.32, 6.2, body, x * 1.09, 0.7, 0);                          // 側裙
+  }
+  box(0.5, 0.35, 0.5, mt, 0.8, 1.45, 2.3); box(0.5, 0.35, 0.5, mt, -0.8, 1.45, 2.3);  // 排氣 / 工具箱
+  const wheels = [], rw = vehGeo('tankWheel', () => new THREE.CylinderGeometry(0.31, 0.31, 0.66, 12).rotateZ(Math.PI / 2));
+  for (const x of [-1.42, 1.42]) for (let i = 0; i < 6; i++) {
+    const piv = new THREE.Group(); piv.position.set(x, 0.36, -2.35 + i * 0.94); g.add(piv);
+    const w = new THREE.Group(); piv.add(w);
+    const t = new THREE.Mesh(rw, mt); w.add(t);
+    const sp = new THREE.Mesh(vehGeo('b0.68,0.08,0.12', () => new THREE.BoxGeometry(0.68, 0.08, 0.12)), dk); sp.position.y = 0.2; w.add(sp);
+    wheels.push({ piv, w, front: false });
+  }
+  // 砲塔 (跟著瞄準方向轉) + 砲管 (上下)
+  const tur = new THREE.Group(); tur.position.set(0, 1.3, 0.3); g.add(tur);
+  const tb = std({ color: new THREE.Color(col).multiplyScalar(0.82), roughness: 0.75, metalness: 0.3 });
+  box(2.1, 0.75, 2.8, tb, 0, 0.38, 0.15, tur);
+  box(1.7, 0.2, 2.2, tb, 0, 0.85, 0.25, tur);
+  box(1.0, 0.6, 0.5, tb, 0, 0.4, -1.35, tur);                          // 砲盾
+  box(1.3, 0.5, 0.8, tb, 0, 0.42, 1.8, tur);                           // 砲塔後艙
+  const hatch = new THREE.Mesh(vehGeo('hatch', () => new THREE.CylinderGeometry(0.34, 0.36, 0.14, 12)), mt); hatch.position.set(0.45, 1.0, 0.5); tur.add(hatch);
+  box(0.08, 0.08, 0.7, dk, -0.5, 1.08, 0.1, tur);                          // 機槍
+  const gun = new THREE.Group(); gun.position.set(0, 0.4, -1.4); tur.add(gun);
+  const brl = new THREE.Mesh(vehGeo('tankGun', () => new THREE.CylinderGeometry(0.13, 0.16, 4.2, 10).rotateX(Math.PI / 2)), mt); brl.position.z = -2.1; brl.castShadow = true; gun.add(brl);
+  const mz = new THREE.Mesh(vehGeo('tankMz', () => new THREE.CylinderGeometry(0.21, 0.21, 0.45, 10).rotateX(Math.PI / 2)), dk); mz.position.z = -4.1; gun.add(mz);
+  g.userData.wheels = wheels; g.userData.turret = tur; g.userData.gun = gun;
+  return g;
+}
 // 車身座標 ↔ 世界座標
 function vehW(v, lx, lz, out = new V3()) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return out.set(v.pos.x + c * lx + s * lz, v.pos.y, v.pos.z - s * lx + c * lz); }
-function vehSpawn(x, z, yaw, id) {
-  const v = { id: id || VEH.nextId++, pos: new V3(x, 0, z), yaw, pitch: 0, roll: 0, spd: 0, steer: 0, vy: 0, hp: 100, seats: [null, null, null, null], dead: false, inp: { thr: 0, st: 0, br: 1 }, wr: 0, ground: true, lastAtt: null, tgt: null };
+function vehSpawn(x, z, yaw, id, kind = 'jeep') {
+  const K = VK[kind] || VK.jeep;
+  const v = { id: id || VEH.nextId++, kind: K.kind, K, tYaw: yaw, tPit: 0, aimYaw: yaw, aimPit: 0, reloadT: 0, pos: new V3(x, 0, z), yaw, pitch: 0, roll: 0, spd: 0, steer: 0, vy: 0, hp: K.hp, seats: [null, null, null, null], dead: false, inp: { thr: 0, st: 0, br: 1 }, wr: 0, ground: true, lastAtt: null, tgt: null };
   if (id) VEH.nextId = Math.max(VEH.nextId, id + 1);
   v.pos.y = groundAt(x, z, terrainH(x, z) + 1.5);
-  v.mesh = vehMesh(VEH_COLS[v.id % VEH_COLS.length]); scene.add(v.mesh);
+  v.mesh = vehMesh(K.tank ? [0x5a6236, 0x6b6248, 0x4d5a45][v.id % 3] : VEH_COLS[v.id % VEH_COLS.length], K.kind); scene.add(v.mesh);
   VEH.list.push(v); vehGround(v, 0, true); vehVisual(v, 0);
   return v;
 }
 function vehClear() {
   // 材質每台車自己一份 (爆炸會變黑),移除時釋放;幾何體共用不釋放
   for (const v of VEH.list) { scene.remove(v.mesh); const ms = new Set(); v.mesh.traverse(o => { if (o.material) ms.add(o.material); }); ms.forEach(m => m.dispose()); }
-  VEH.list = [];
+  VEH.list = []; tankClear();
   for (const a of actors) { a.veh = null; a.seat = -1; }
   vehEngine(null);
 }
@@ -83,23 +129,24 @@ function vehSpawnAll() {
 // 車身碰到牆 / 樹 / 其他車 (低於 0.55 m 的台階可以直接開上去)
 const _vp = [[-0.95, -2.1], [0.95, -2.1], [-0.95, 2.1], [0.95, 2.1], [0, -2.15], [0, 2.15], [-1, 0], [1, 0], [-1, -1.1], [1, -1.1], [-1, 1.1], [1, 1.1]];
 function vehBlocked(v, x, z, yaw, gy = v.pos.y) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  for (const b of queryBoxes(x - 3, z - 3, x + 3, z + 3)) {
-    if (b.floor || b.max.y < gy + 0.55 || b.min.y > gy + 1.8) continue;
-    for (const [lx, lz] of _vp) { const px = x + c * lx + s * lz, pz = z - s * lx + c * lz; if (px > b.min.x && px < b.max.x && pz > b.min.z && pz < b.max.z) return b; }
+  const c = Math.cos(yaw), s = Math.sin(yaw), K = v.K || VK.jeep, Q = K.hz + 0.5;
+  for (const b of queryBoxes(x - Q, z - Q, x + Q, z + Q)) {
+    if (b.floor || b.max.y < gy + (K.tank ? 0.75 : 0.55) || b.min.y > gy + 1.8) continue;
+    for (const [lx, lz] of K.probe) { const px = x + c * lx + s * lz, pz = z - s * lx + c * lz; if (px > b.min.x && px < b.max.x && pz > b.min.z && pz < b.max.z) return b; }
   }
   for (const o of VEH.list) if (o !== v && Math.abs(o.pos.y - gy) < 2) {
-    const d1 = Math.hypot(o.pos.x - x, o.pos.z - z); if (d1 > 3.9) continue;
+    const ex = K.hx + o.K.hx, ez = K.hz + o.K.hz - 0.2;
+    const d1 = Math.hypot(o.pos.x - x, o.pos.z - z); if (d1 > Math.max(ex, ez)) continue;
     const lx = (o.pos.x - x) * c - (o.pos.z - z) * s, lz = (o.pos.x - x) * s + (o.pos.z - z) * c;
-    if (Math.abs(lx) < 2.0 && Math.abs(lz) < 4.1 && d1 < Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) + 0.001) return o;
+    if (Math.abs(lx) < ex && Math.abs(lz) < ez && d1 < Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) + 0.001) return o;
   }
   return null;
 }
 // 四個輪子貼地:算高度、俯仰、側傾;下坡太快會飛起來
 function vehGround(v, dt, snap) {
-  const c = Math.cos(v.yaw), s = Math.sin(v.yaw), h = [];
-  for (const [lx, lz] of VEH_WHEELS) h.push(groundAt(v.pos.x + c * lx + s * lz, v.pos.z - s * lx + c * lz, v.pos.y + 0.7));
-  const gy = (h[0] + h[1] + h[2] + h[3]) / 4, tp = Math.atan2((h[0] + h[1] - h[2] - h[3]) / 2, 2.7), tr = Math.atan2((h[1] + h[3] - h[0] - h[2]) / 2, 1.9);
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw), h = [], K = v.K;
+  for (const [lx, lz] of K.wheels) h.push(groundAt(v.pos.x + c * lx + s * lz, v.pos.z - s * lx + c * lz, v.pos.y + 0.7));
+  const gy = (h[0] + h[1] + h[2] + h[3]) / 4, tp = Math.atan2((h[0] + h[1] - h[2] - h[3]) / 2, K.wl), tr = Math.atan2((h[1] + h[3] - h[0] - h[2]) / 2, K.wt);
   if (snap) { v.pos.y = gy; v.pitch = tp; v.roll = tr; v.vy = 0; v.ground = true; return; }
   if (v.pos.y > gy + 0.06) {
     v.vy -= G * dt; v.pos.y += v.vy * dt; v.ground = false;
@@ -108,20 +155,21 @@ function vehGround(v, dt, snap) {
   const k = Math.min(1, dt * (v.ground ? 10 : 1.5)); v.pitch += (tp - v.pitch) * k; v.roll += (tr - v.roll) * k;
 }
 function vehPhys(v, dt) {
-  const I = v.inp;
+  const I = v.inp, K = v.K;
   if (v.ground) {
     let a = 0;
-    if (I.thr > 0.05) a = v.spd < -0.3 ? 16 : 9 * (1 - Math.max(0, v.spd) / VEH_MAX);
-    else if (I.thr < -0.05) a = v.spd > 0.3 ? -16 : -5 * (1 - Math.max(0, -v.spd) / -VEH_REV);
+    if (I.thr > 0.05) a = v.spd < -0.3 ? 16 : K.acc * (1 - Math.max(0, v.spd) / K.max);
+    else if (I.thr < -0.05) a = v.spd > 0.3 ? -16 : -5 * (1 - Math.max(0, -v.spd) / -K.rev);
     v.spd += a * Math.abs(I.thr) * dt;
     const fr = (I.br ? 16 : 0) + (Math.abs(I.thr) < 0.05 ? 2.2 : 0) + Math.abs(v.spd) * 0.03;
     v.spd = v.spd > 0 ? Math.max(0, v.spd - fr * dt) : Math.min(0, v.spd + fr * dt);
     v.spd -= Math.sin(v.pitch) * G * 0.55 * dt;
   }
-  v.spd = clamp(v.spd, VEH_REV, VEH_MAX);
+  v.spd = clamp(v.spd, K.rev, K.max);
   v.steer += (clamp(I.st, -1, 1) * 0.55 - v.steer) * Math.min(1, dt * 6);
   const y0 = v.yaw;
-  if (v.ground) v.yaw -= v.spd / 2.7 * Math.tan(v.steer) / (1 + Math.abs(v.spd) / 26) * dt;
+  if (K.tank) { if (v.ground) v.yaw -= v.steer / 0.55 * (0.95 - Math.abs(v.spd) / K.max * 0.35) * dt; }   // 履帶:原地也能轉
+  else if (v.ground) v.yaw -= v.spd / 2.7 * Math.tan(v.steer) / (1 + Math.abs(v.spd) / 26) * dt;
   const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
   let nx = clamp(v.pos.x + fx * v.spd * dt, MAP.minX + 3, MAP.maxX - 3), nz = clamp(v.pos.z + fz * v.spd * dt, MAP.minZ + 3, MAP.maxZ - 3);
   let hit = (Math.abs(v.spd) > 0.01 || v.yaw !== y0) && vehBlocked(v, nx, nz, v.yaw);
@@ -135,7 +183,7 @@ function vehPhys(v, dt) {
     const imp = Math.abs(v.spd);
     if (imp > 3 && nearCam(v.pos, 40)) Snd.play('grenBounce', { pos: v.pos.clone(), vol: Math.min(1, imp / 10), rate: 0.5, range: 12 });
     if (imp > 10) { vehDamage(v, (imp - 10) * 2.5, null); for (const a of v.seats) if (a && imp > 16) applyDamage(a, null, (imp - 16) * 3, 'chest', 'fall', 1, null, true); }
-    if (hit.id) hit.spd += v.spd * 0.4;
+    if (hit.id) { hit.spd += v.spd * (hit.K.tank && !K.tank ? 0.03 : 0.4); if (K.tank && !hit.K.tank && imp > 2.5) vehDamage(hit, imp * 5, v.seats[0]); }
     if (hit.barrel && imp > 5) barrelHit(hit.barrel, imp > 12 ? 100 : 15, v.seats[0]);
     v.spd = -v.spd * 0.25; nx = v.pos.x; nz = v.pos.z;
   }
@@ -149,12 +197,12 @@ function vehActors(v, dt) {
     if (!a.alive || a.veh || a.drop) continue;
     if (NET.client && a !== player) continue;
     const dx = a.pos.x - v.pos.x, dz = a.pos.z - v.pos.z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4 || a.pos.y > v.pos.y + 1.9 || a.pos.y + 1.6 < v.pos.y) continue;
-    const lx = dx * c - dz * s, lz = dx * s + dz * c, ex = VEH_HX + PR, ez = VEH_HZ + PR;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c, ex = v.K.hx + PR, ez = v.K.hz + PR;
     if (Math.abs(lx) >= ex || Math.abs(lz) >= ez) continue;
     if (sp > 4.5 && !NET.client && t > (a.carHitT || 0) && !v.dead) {
       a.carHitT = t + 0.7;
       const by = drv || null;
-      if (!by || isEnemy(by, a)) applyDamage(a, by, sp * 5, 'chest', 'car', 1, null);
+      if (!by || isEnemy(by, a)) applyDamage(a, by, sp * (v.K.tank ? 14 : 5), 'chest', 'car', 1, null);
       const sg = Math.sign(v.spd); a.vel.x += -Math.sin(v.yaw) * sg * sp * 0.6; a.vel.z += -Math.cos(v.yaw) * sg * sp * 0.6; a.vel.y = 3.5; a.onGround = false;
       v.spd *= 0.85;
     }
@@ -164,8 +212,8 @@ function vehActors(v, dt) {
   }
 }
 function vehSeatPos(a, v, i) {
-  const [lx, lz] = VEH_SEATS[i], c = Math.cos(v.yaw), s = Math.sin(v.yaw);
-  a.pos.set(v.pos.x + c * lx + s * lz, v.pos.y + 0.52 - Math.sin(v.pitch) * lz + Math.sin(v.roll) * lx, v.pos.z - s * lx + c * lz);
+  const [lx, lz] = v.K.seats[i], c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+  a.pos.set(v.pos.x + c * lx + s * lz, v.pos.y + v.K.seatY[i] - Math.sin(v.pitch) * lz + Math.sin(v.roll) * lx, v.pos.z - s * lx + c * lz);
   a.vel.set(0, 0, 0); a.onGround = true;
   if (!a.crouch) { a.crouch = true; a.height = CROUCH_H; a.eyeH = CROUCH_EYE; }
 }
@@ -173,12 +221,14 @@ function vehVisual(v, dt) {
   const m = v.mesh; m.position.copy(v.pos); m.rotation.order = 'YXZ'; m.rotation.set(v.pitch, v.yaw, v.roll);
   v.wr += v.spd * dt / 0.42;
   for (const w of m.userData.wheels) { w.w.rotation.x = -v.wr; if (w.front) w.piv.rotation.y = -v.steer; }
+  if (m.userData.turret) { m.userData.turret.rotation.y = angDiff(v.yaw, v.tYaw); m.userData.gun.rotation.x = v.tPit - v.pitch * Math.cos(m.userData.turret.rotation.y); }
 }
 function vehInterp(v, dt) {
   const r = v.tgt; if (!r) return;
   const k = Math.min(1, dt * 12), far = Math.hypot(r[1] - v.pos.x, r[3] - v.pos.z) > 10;
   if (far) v.pos.set(r[1], r[2], r[3]); else { v.pos.x += (r[1] - v.pos.x) * k; v.pos.y += (r[2] - v.pos.y) * k; v.pos.z += (r[3] - v.pos.z) * k; }
   v.yaw += angDiff(v.yaw, r[4]) * (far ? 1 : k); v.pitch += (r[5] - v.pitch) * k; v.roll += (r[6] - v.roll) * k; v.spd = r[7]; v.steer = r[8];
+  if (r[13] != null) { v.tYaw += angDiff(v.tYaw, r[13]) * k; v.tPit += (r[14] - v.tPit) * k; }
 }
 // 每格
 function vehTick(dt) {
@@ -190,15 +240,17 @@ function vehTick(dt) {
     if (local) {
       if (!drv || v.dead) v.inp = { thr: 0, st: 0, br: 1 };
       const y0 = v.yaw; vehPhys(v, dt);
-      if (drv === player) player.yaw += v.yaw - y0;
+      if (drv === player && !v.K.tank) player.yaw += v.yaw - y0;
     } else if (NET.client) vehInterp(v, dt);
+    if (v.K.tank && !v.dead && (!NET.client || v.owned)) tankTurret(v, dt);
     vehActors(v, dt);
     for (let i = 0; i < 4; i++) { const a = v.seats[i]; if (a) vehSeatPos(a, v, i); }
     vehVisual(v, dt);
   }
+  tankTick(dt);
   // 只在上車 / 下車時接管自己的模型顯示 (跳傘時由吃雞模式自己控制)
   const inV = !!(player.alive && player.veh);
-  if (inV && specHidden !== player) player.model.visible = player.seat === 0;
+  if (inV && specHidden !== player) player.model.visible = player.seat === 0 && !player.veh.K.tank;
   else if (VEH.pIn && player.alive && !player.drop && specHidden !== player) player.model.visible = false;
   VEH.pIn = inV;
   // 引擎聲:自己坐的車,或附近最近、有人開的車
@@ -245,9 +297,9 @@ function vehEnter(a, v, seat) {
 function vehExit(a) {
   const v = a.veh; if (!v) return;
   const seat = a.seat; v.seats[seat] = null; a.veh = null; a.seat = -1;
-  const c = Math.cos(v.yaw), s = Math.sin(v.yaw), side = VEH_SEATS[seat][0] < 0 ? -1 : 1, sz = VEH_SEATS[seat][1];
+  const c = Math.cos(v.yaw), s = Math.sin(v.yaw), side = v.K.seats[seat][0] < 0 ? -1 : 1, sz = v.K.seats[seat][1], ox = v.K.hx + 0.75, oz = v.K.hz + 0.95;
   let done = false;
-  for (const [lx, lz] of [[side * 1.75, sz], [-side * 1.75, sz], [side * 1.75, sz + 1.2], [0, -3.1], [0, 3.1]]) {
+  for (const [lx, lz] of [[side * ox, sz], [-side * ox, sz], [side * ox, sz + 1.2], [0, -oz], [0, oz]]) {
     const px = v.pos.x + c * lx + s * lz, pz = v.pos.z - s * lx + c * lz, y = groundAt(px, pz, v.pos.y + 1.6);
     if (y > v.pos.y - 3 && boxFree(px, pz, PR, y + 0.05, y + STAND_H)) { a.pos.set(px, y, pz); done = true; break; }
   }
@@ -267,9 +319,9 @@ function vehToggle(a) {
 }
 // 本機玩家上 / 下車的畫面處理
 function vehLocalEnter(v, seat) {
-  player.yaw = seat === 0 ? v.yaw : player.yaw; player.pitch = seat === 0 ? -0.12 : player.pitch;
+  player.yaw = seat === 0 ? v.yaw : player.yaw; player.pitch = seat === 0 ? (v.K.tank ? 0.1 : -0.12) : player.pitch; if (seat === 0 && v.K.tank) { v.aimYaw = v.tYaw; v.aimPit = v.tPit; }
   player.reloading = false;
-  HUD.hint(seat === 0 ? (TOUCH.on ? '駕駛中 — 左搖桿前後是油門 / 倒車、左右轉向 · 按「下車」離開' : '駕駛中 — W/S 油門倒車 · A/D 轉向 · 空白鍵煞車 · F 下車') : '你坐在乘客座,可以開槍 · ' + (TOUCH.on ? '按「下車」離開' : 'F 下車'), 3);
+  HUD.hint(seat === 0 && v.K.tank ? (TOUCH.on ? '坦克 — 左搖桿移動、右邊拖曳轉砲塔 · 按「開火」發射主砲' : '坦克 — W/S 前進後退 · A/D 原地轉向 · 滑鼠瞄準 · 左鍵發射主砲 · F 下車') : seat === 0 ? (TOUCH.on ? '駕駛中 — 左搖桿前後是油門 / 倒車、左右轉向 · 按「下車」離開' : '駕駛中 — W/S 油門倒車 · A/D 轉向 · 空白鍵煞車 · F 下車') : '你坐在乘客座,可以開槍 · ' + (TOUCH.on ? '按「下車」離開' : 'F 下車'), 3);
 }
 function vehLocalExit() { player.pitch = 0; }
 function vehRequest() {
@@ -285,6 +337,13 @@ function vehPlayer(p, dt) {
   let thr = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (TOUCH.mx || TOUCH.my) { thr = clamp(-TOUCH.my * 1.4, -1, 1); st = clamp(TOUCH.mx * 1.3, -1, 1); }
   v.inp = { thr, st, br: keys.Space ? 1 : 0 };
+  if (v.K.tank) {
+    tankPlayerAim(p, v);
+    if (mouse.left && !v.dead && game.time >= v.reloadT) {
+      if (NET.client) { TANK.tf++; v.reloadT = game.time + TANK_RELOAD; } else tankFire(v, p);
+    }
+    return true;
+  }
   // 視角慢慢回到車頭方向
   if (thr || Math.abs(v.spd) > 3) p.yaw += angDiff(p.yaw, v.yaw) * Math.min(1, dt * 1.2);
   return true;
@@ -295,8 +354,8 @@ function vehCamera(p) {
   const v = p.veh; if (!v || p.seat !== 0) return false;
   if (camera.fov !== 74) { camera.fov = 74; camera.updateProjectionMatrix(); setPSScale(); }
   const pit = clamp(p.pitch - 0.1, -0.9, 0.5), f = fwd(p.yaw, pit);
-  _vc.set(v.pos.x, v.pos.y + 1.9, v.pos.z); _vd.copy(f).multiplyScalar(-1);
-  const hit = rayWorld(_vc, _vd, 7.5), dist = hit ? Math.max(1.2, hit.t - 0.3) : 7.5;
+  _vc.set(v.pos.x, v.pos.y + v.K.camH, v.pos.z); _vd.copy(f).multiplyScalar(-1);
+  const hit = rayWorld(_vc, _vd, v.K.cam), dist = hit ? Math.max(1.2, hit.t - 0.3) : v.K.cam;
   camera.position.copy(_vc).addScaledVector(_vd, dist); camera.position.y += 0.6;
   camera.rotation.set(pit - 0.06, p.yaw, 0);
   return true;
@@ -308,7 +367,7 @@ function vehRay(v, o, d, lim) {
   const c = Math.cos(v.yaw), s = Math.sin(v.yaw), rx = o.x - v.pos.x, ry = o.y - v.pos.y, rz = o.z - v.pos.z;
   const ox = rx * c - rz * s, oz = rx * s + rz * c, dx = d.x * c - d.z * s, dz = d.x * s + d.z * c;
   let t0 = 0, t1 = lim;
-  for (const [oo, dd, lo, hi] of [[ox, dx, -VEH_HX, VEH_HX], [ry, d.y, 0.45, 1.38], [oz, dz, -VEH_HZ, VEH_HZ]]) {
+  const K = v.K; for (const [oo, dd, lo, hi] of [[ox, dx, -K.hx, K.hx], [ry, d.y, K.ry[0], K.ry[1]], [oz, dz, -K.hz, K.hz]]) {
     if (Math.abs(dd) < 1e-9) { if (oo < lo || oo > hi) return null; continue; }
     let a = (lo - oo) / dd, b = (hi - oo) / dd; if (a > b) [a, b] = [b, a];
     t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return null;
@@ -326,7 +385,7 @@ function vehDamage(v, dmg, att) {
   if (v.hp <= 0) vehExplode(v);
 }
 function vehBlast(p, att) {
-  for (const v of VEH.list) { const d = v.pos.distanceTo(p); if (d < 7) vehDamage(v, 90 * (1 - d / 7), att); }
+  for (const v of VEH.list) { const d = v.pos.distanceTo(p); if (d < 7) vehDamage(v, 90 * (1 - d / 7) * v.K.blast, att); }
 }
 function vehExplode(v) {
   v.dead = true; v.hp = 0;
@@ -355,19 +414,20 @@ function vehBoomFx(v) {
 // ---------------------------------------------------------------------
 function vehNet() {
   const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
-  return VEH.list.map(v => [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), Math.ceil(v.hp), v.seats.map(a => a ? a.nid : -1), v.dead ? 1 : 0]);
+  return VEH.list.map(v => [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), Math.ceil(v.hp), v.seats.map(a => a ? a.nid : -1), v.dead ? 1 : 0, v.K.tank ? 1 : 0, r3(v.tYaw), r3(v.tPit), r2(Math.max(0, v.reloadT - game.time))]);
 }
 function vehFromNet(V) {
   const seen = new Set();
   for (const r of V) {
     let v = VEH.list.find(x => x.id === r[0]);
-    if (!v) { v = vehSpawn(r[1], r[3], r[4], r[0]); v.pos.set(r[1], r[2], r[3]); }
+    if (!v) { v = vehSpawn(r[1], r[3], r[4], r[0], r[12] ? 'tank' : 'jeep'); v.pos.set(r[1], r[2], r[3]); if (r[13] != null) { v.tYaw = r[13]; v.tPit = r[14]; } }
     seen.add(v);
     const mine = r[10][0] === player.nid && player.alive;
     if (!mine || !v.owned) v.tgt = r;
     if (mine && !v.owned) { v.pos.set(r[1], r[2], r[3]); v.yaw = r[4]; v.spd = r[7]; }
     v.owned = mine;
     v.hp = r[9];
+    if (r[15] != null && !mine) v.reloadT = game.time + r[15];
     if (r[11] && !v.dead) vehBoomFx(v);
     v.seats = r[10].map(n => n >= 0 ? actors[n] || null : null);
   }
@@ -385,12 +445,13 @@ function vehFromNet(V) {
 function vehInputState() {
   const v = player.veh; if (!v || player.seat !== 0) return undefined;
   const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
-  return [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), r2(v.inp.thr)];
+  return [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), r2(v.inp.thr), r3(v.aimYaw), r3(v.aimPit), TANK.tf];
 }
 function vehApplyInput(a, vs) {
   const v = a.veh; if (!v || a.seat !== 0 || v.id !== vs[0] || v.dead) return;
   if (Math.hypot(vs[1] - v.pos.x, vs[3] - v.pos.z) > 40) return;
-  v.pos.set(vs[1], vs[2], vs[3]); v.yaw = vs[4]; v.pitch = vs[5]; v.roll = vs[6]; v.spd = clamp(vs[7], VEH_REV, VEH_MAX); v.steer = vs[8]; v.inp = { thr: vs[9] || 0, st: 0, br: 0 };
+  v.pos.set(vs[1], vs[2], vs[3]); v.yaw = vs[4]; v.pitch = vs[5]; v.roll = vs[6]; v.spd = clamp(vs[7], v.K.rev, v.K.max); v.steer = vs[8]; v.inp = { thr: vs[9] || 0, st: 0, br: 0 };
+  if (v.K.tank && vs[10] != null) { v.aimYaw = vs[10]; v.aimPit = vs[11]; if (a.tfSeen == null) a.tfSeen = vs[12]; else if (vs[12] !== a.tfSeen) { a.tfSeen = vs[12]; tankFire(v, a); } }
 }
 // ---------------------------------------------------------------------
 //  電腦隊友:真人隊友上車就跟著上車,下車就跟著下車
@@ -542,20 +603,32 @@ function vehRoute(sx, sz, tx, tz) {
 const VEH_FEEL = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5];
 function vehBotDrive(b, v, dt) {
   const t = game.time, S = brSafe();
+  if (v.K.tank) {
+    if (tankBotFight(b, v)) return;
+    if (v.hp < 90) { v.inp = { thr: 0, st: 0, br: 1 }; if (Math.abs(v.spd) < 2.5) { vehExit(b); b.vehNoT = t + 20; b.vehDest = null; b.vehPath = null; } return; }
+    if (!b.vehDest) {
+      if (t < (b.tkHold || 0)) { v.inp = { thr: 0, st: 0, br: 1 }; return; }
+      b.vehDest = typeof warTankDest === 'function' ? warTankDest(b) : null; b.vehT0 = t;
+      if (!b.vehDest) { b.tkHold = t + 5; v.inp = { thr: 0, st: 0, br: 1 }; return; }
+    }
+  }
   let dest = b.vehDest;
   // 圈縮了,目的地跑到圈外 → 改往新圈裡開
   if (!dest || Math.hypot(dest[0] - S.x, dest[1] - S.z) > S.r * 0.9) { const a = Math.random() * TAU, rr = S.r * rand(0.1, 0.4); dest = b.vehDest = [S.x + Math.cos(a) * rr, S.z + Math.sin(a) * rr]; }
   const dd = Math.hypot(dest[0] - v.pos.x, dest[1] - v.pos.z);
   const stop = why => {
     v.inp = { thr: 0, st: 0, br: 1 };
+    // 坦克:到了就停在那裡當砲台,過一陣子再換地方
+    if (v.K.tank && why !== 'stuck' && why !== 'noroute') { b.vehDest = null; b.vehPath = null; b.tkHold = t + rand(6, 14); return; }
+    if (v.K.tank) { b.vehStuckN = 0; b.vehDest = null; b.vehPath = null; b.tkHold = t + 3; return; }
     if (Math.abs(v.spd) < 2.5) { vehExit(b); b.vehNoT = t + (why === 'arrive' ? 25 : 12); b.vehDest = null; b.vehPath = null; b.vehWhy = why; }
   };
   // 等附近的隊友上車
   const mates = actors.filter(o => o !== b && o.alive && !o.downed && !o.drop && o.squad === b.squad && !o.veh && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 60);
   if (t < (b.vehWaitT || 0) && mates.length && v_free(v) && !b.targetVis) { v.inp = { thr: 0, st: 0, br: 1 }; return; }
-  if (dd < 16) return stop('arrive');
-  if (v.hp < 28) return stop('hp');
-  if (b.target && b.target.alive && b.lastSeenT > t - 1.5 && Math.hypot(b.target.pos.x - v.pos.x, b.target.pos.z - v.pos.z) < 40) return stop('fight');
+  if (dd < (v.K.tank ? 22 : 16)) return stop('arrive');
+  if (!v.K.tank && v.hp < 28) return stop('hp');
+  if (!v.K.tank && b.target && b.target.alive && b.lastSeenT > t - 1.5 && Math.hypot(b.target.pos.x - v.pos.x, b.target.pos.z - v.pos.z) < 40) return stop('fight');
   if (t - (b.vehT0 || t) > 90) return stop('long');
   // 卡住:倒車一下再換方向
   if (b.vehRevT > t) { v.inp = { thr: -1, st: b.vehRevSt, br: 0 }; return; }
@@ -591,7 +664,7 @@ function vehBotDrive(b, v, dt) {
     b.vehYaw = want; b.vehLook = turn > 1.2 ? 9 : turn > 0.6 ? 15 : 28;
   }
   const e = angDiff(v.yaw, b.vehYaw);
-  let spdW = clamp(b.vehLook * 0.8, 4, 22) * (Math.abs(e) > 0.9 ? 0.45 : Math.abs(e) > 0.45 ? 0.7 : 1);
+  let spdW = clamp(b.vehLook * 0.8, 4, v.K.max - 1) * (Math.abs(e) > 0.9 ? 0.45 : Math.abs(e) > 0.45 ? 0.7 : 1);
   if (dd < 40) spdW = Math.min(spdW, 5 + dd * 0.35);
   const thr = v.spd < spdW ? 1 : v.spd > spdW + 1.5 ? 0 : 0.35;
   v.inp = { thr, st: clamp(-e * 2.4, -1, 1), br: v.spd > spdW + 4 ? 1 : 0 };
@@ -601,11 +674,14 @@ function vehDrawMap(g, X, sc) {
   for (const v of VEH.list) {
     g.save(); g.translate(X(v.pos.x), X(v.pos.z)); g.rotate(-v.yaw);
     g.fillStyle = v.dead ? '#333' : v.seats.some(a => a && a.squad === player.squad) ? '#ffd84a' : '#d9d2bf'; g.strokeStyle = '#000'; g.lineWidth = 1;
-    const w = Math.max(4, 2 * sc), h = Math.max(7, 4.3 * sc); g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h); g.restore();
+    const w = Math.max(4, v.K.hx * 2 * sc), h = Math.max(7, v.K.hz * 2 * sc); if (v.K.tank && !v.dead) g.fillStyle = v.seats.some(a => a && a.squad === player.squad) ? '#ffd84a' : '#8c9a5a';
+    g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h);
+    if (v.K.tank) { g.rotate(-angDiff(v.yaw, v.tYaw)); g.fillStyle = '#222'; g.fillRect(-1, -h * 0.95, 2, h * 0.75); }
+    g.restore();
   }
 }
 function vehRadar(c) {
   for (const v of VEH.list) {
-    c.save(); c.translate(v.pos.x, v.pos.z); c.rotate(-v.yaw); c.fillStyle = v.dead ? 'rgba(60,60,60,.9)' : 'rgba(230,220,190,.95)'; c.fillRect(-1.1, -2.2, 2.2, 4.4); c.restore();
+    c.save(); c.translate(v.pos.x, v.pos.z); c.rotate(-v.yaw); c.fillStyle = v.dead ? 'rgba(60,60,60,.9)' : v.K.tank ? 'rgba(150,170,95,.95)' : 'rgba(230,220,190,.95)'; c.fillRect(-v.K.hx, -v.K.hz, v.K.hx * 2, v.K.hz * 2); if (v.K.tank && !v.dead) { c.rotate(-angDiff(v.yaw, v.tYaw)); c.fillRect(-0.4, -6, 0.8, 5); } c.restore();
   }
 }

@@ -150,21 +150,25 @@ function warStart() {
 function warSpawnVehicles() {
   vehClear();
   // 往外找一個空地:車身不撞東西、離別台車 6 m 以上、前方 10 m 開得出去
-  const put = (x, z, yaw) => {
-    let best = null;
+  const put = (x, z, yaw, kind = 'jeep') => {
+    let best = null; const K = VK[kind], gap = kind === 'tank' ? 9 : 6;
     for (let r = 0; r <= 30 && !best; r += 2) for (let k = 0; k < Math.max(1, r * 2); k++) {
       const a = k / Math.max(1, r * 2) * TAU, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, gy = terrainH(px, pz);
-      const fake = { pos: new V3(px, gy, pz) };
-      if (vehBlocked(fake, px, pz, yaw, gy) || VEH.list.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < 6)) continue;
-      let yy = yaw; if (vehFeel(fake, yy, 10) < 9.9) { yy = [yaw + 1.2, yaw - 1.2, yaw + Math.PI].find(y => vehFeel(fake, y, 10) >= 9.9); if (yy == null) continue; }
+      const fake = { pos: new V3(px, gy, pz), K };
+      if (vehBlocked(fake, px, pz, yaw, gy) || VEH.list.some(o => Math.hypot(o.pos.x - px, o.pos.z - pz) < (o.K.tank ? 9 : gap))) continue;
+      // 前方 10 m 每 0.5 m 檢查一次 (薄牆也抓得到),轉一圈也不能卡到
+      const clear = y => { if (vehFeel(fake, y, 10) < 9.9) return false; for (let d = 0.5; d <= 10; d += 0.5) if (vehBlocked(fake, px - Math.sin(y) * d, pz - Math.cos(y) * d, y, gy)) return false; return true; };
+      let yy = [yaw, yaw + 1.2, yaw - 1.2, yaw + Math.PI].find(clear); if (yy == null) continue;
+      if (kind === 'tank' && [0.8, 1.6, 2.4, -0.8, -1.6].some(o => vehBlocked(fake, px, pz, yy + o, gy))) continue;
       best = [px, pz, yy]; break;
     }
     if (!best) return null;
-    const v = vehSpawn(best[0], best[1], best[2]); v.home = best; return v;
+    const v = vehSpawn(best[0], best[1], best[2], undefined, kind); v.home = [...best, kind]; return v;
   };
   for (const t of ['CT', 'T']) {
     const [bx, bz] = WAR.base[t], yaw = t === 'CT' ? yawTo(1, 1) : yawTo(-1, -1);
-    for (let i = 0; i < 4; i++) put(bx + (i - 1.5) * 5.5 * Math.cos(yaw), bz - (i - 1.5) * 5.5 * Math.sin(yaw), yaw);
+    for (let i = 0; i < 2; i++) put(bx + (i - 0.5) * 10 * Math.cos(yaw) - 8 * Math.sin(yaw), bz - (i - 0.5) * 10 * Math.sin(yaw) - 8 * Math.cos(yaw), yaw, 'tank');   // 兩台坦克在前排
+    for (let i = 0; i < 3; i++) put(bx + (i - 1) * 5.5 * Math.cos(yaw), bz - (i - 1) * 5.5 * Math.sin(yaw), yaw);
   }
   for (const f of WAR.flags) put(f.x + 10, f.z + 6, rand(0, TAU));
 }
@@ -224,7 +228,7 @@ function warTick(dt) {
   if (WAR.vehT <= 0) {
     WAR.vehT = 2;
     for (const v of VEH.list.slice()) {
-      if (v.dead) { v.deadT = v.deadT || t; if (t - v.deadT > 25 && v.home) { const h = v.home; vehRemove(v); const nv = vehSpawn(h[0], h[1], h[2]); nv.home = h; } }
+      if (v.dead) { v.deadT = v.deadT || t; if (t - v.deadT > (v.K.tank ? 60 : 25) && v.home) { const h = v.home; vehRemove(v); const nv = vehSpawn(h[0], h[1], h[2], undefined, h[3]); nv.home = h; } }
     }
   }
   // 掉在地上的武器太多就清掉舊的
@@ -313,7 +317,8 @@ function warHUD() {
       const pr = Math.round(Math.abs(f.prog) * 100), side = f.prog > 0 ? 'CT' : f.prog < 0 ? 'T' : null;
       sub = f.cap === 'both' ? `<b style="color:#ffd040">${f.id} ${f.name} — 爭奪中!</b>` : f.own === p.team && Math.abs(f.prog) >= 1 ? `${f.id} ${f.name} — 已佔領` : `佔領 ${f.id} ${f.name} <b style="color:${teamCol(side)}">${pr}%</b>`;
     }
-    if (p.veh) sub += ` · ${p.seat === 0 ? '駕駛' : '乘客'} ${Math.round(Math.abs(p.veh.spd) * 3.6)} km/h · 車況 ${Math.max(0, Math.ceil(p.veh.hp))}% · F 下車`;
+    if (p.veh && p.veh.K.tank) { const v = p.veh, rl = v.reloadT - game.time; sub += ` · 坦克${p.seat === 0 ? '' : '乘客'} · 裝甲 ${Math.max(0, Math.ceil(v.hp / v.K.hp * 100))}%` + (p.seat === 0 ? ` · 主砲 ${rl > 0 ? '<b style="color:#ff9a50">裝填 ' + rl.toFixed(1) + 's</b>' : '<b style="color:#8f8">就緒</b>'}` : '') + ' · F 下車'; }
+    else if (p.veh) sub += ` · ${p.seat === 0 ? '駕駛' : '乘客'} ${Math.round(Math.abs(p.veh.spd) * 3.6)} km/h · 車況 ${Math.max(0, Math.ceil(p.veh.hp))}% · F 下車`;
     else if (vehNear(p)) sub += ' · 按 <b>F</b> 上車';
   }
   const tc = $('tCar'); if (tc) { const on = !!(p.alive && (p.veh || vehNear(p))); tc.classList.toggle('hide', !on); const lab = p.veh ? '下車<br><small>F</small>' : '上車<br><small>F</small>'; if (tc._l !== lab) { tc._l = lab; tc.innerHTML = lab; } }
@@ -353,6 +358,8 @@ function warPickFlag(b) {
   }
   return best;
 }
+// 坦克要開去的據點
+function warTankDest(b) { const f = warPickFlag(b); if (!f) return null; const a = Math.random() * TAU, r = rand(4, 14); return [f.x + Math.cos(a) * r, f.z + Math.sin(a) * r]; }
 function warNextGoal(b) {
   const f = warPickFlag(b); if (!f) return;
   const a = Math.random() * TAU, r = rand(2, WAR_CAP_R - 3);

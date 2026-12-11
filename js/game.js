@@ -266,7 +266,7 @@ function shootOnce(a, w) {
         break;
       }
       if (!res.wall) break;
-      if (res.veh) { if (k < 3) { fxImpact(res.end, res.wall.n, 'container'); if (k < 2) impactSound(res.end, 'container'); } vehDamage(res.veh, d.dmg * mul * 0.3, a); break; }
+      if (res.veh) { if (k < 3) { fxImpact(res.end, res.wall.n, 'container'); if (k < 2) impactSound(res.end, 'container'); } vehDamage(res.veh, d.dmg * mul * res.veh.K.bul, a); break; }
       const mat = res.wall.box.mat;
       if (res.wall.box.barrel) barrelHit(res.wall.box.barrel, d.dmg * mul, a);
       addDecal(res.end, res.wall.n, mat === 'crate' || mat === 'wood' ? 'holeWood' : 'hole', mat === 'barrel' || mat === 'container' ? 0.09 : d.pellets ? 0.1 : 0.15);

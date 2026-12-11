@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 7, PREFIX: 'dust15-mp-',
+  VER: 8, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -373,6 +373,7 @@ const NET = {
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
     if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
+    if (t === 'tf' || t === 'tb') { tankNetEv(d); return; }
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', `兵力 反恐小組 ${d.tk[0]} : ${d.tk[1]} 恐怖分子`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
@@ -603,7 +604,7 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: game.mode === 'br' ? vehInputState() : undefined });
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined });
     }
   },
 

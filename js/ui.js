@@ -245,7 +245,7 @@ const HUD = {
   killfeed(k, v, wid, hs, down) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : wid === 'barrel' ? '油桶爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : wid === 'tank' ? '坦克砲' : wid === 'barrel' ? '油桶爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
     el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}${down ? '<span class="hs" style="color:#ffb36a">擊倒</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
     $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); if (!down) HUD15.killfeed(k, v, wid, hs);
