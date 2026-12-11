@@ -109,6 +109,8 @@ function tankBoomFx(P, small) {
   Snd.play('explosion', { pos: P.clone(), vol: small ? 1.0 : 1.2, range: 32, curve: 1.1, rev: 0.6, air: 90 });
   boomLight.color.setHex(0xff8a3a); boomLight.position.copy(P); boomLight.intensity = small ? 6 : 8;
   const cd = camera.position.distanceTo(P); if (cd < 25) shake = Math.max(shake, (1 - cd / 25) * 0.5);
+  // 近距離爆炸:耳鳴、聲音變悶
+  if (!small && cd < 16 && player && player.alive) { Snd.deafen(1.1 - cd / 16); if (cd < 9) Snd.play('ring', { vol: (1 - cd / 9) * 0.6, rev: 0 }); }
 }
 // ---- 火箭筒 (步兵武器,第 5 格) ----
 function rpgFire(a, w) {

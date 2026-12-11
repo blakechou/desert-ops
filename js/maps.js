@@ -569,7 +569,7 @@ function loadBuiltinMap(id) {
   boxes.length = 0; boxes.push(FLOOR);
   bagMatrices.length = 0; DECOR.clear(); STATIC.clear();
   _seed = 1337;
-  NAV.nodes = []; NAV.grid = []; NAV.step = 2;
+  NAV.nodes = []; NAV.grid = []; NAV.step = def.navStep || 2;
   const before = new Set(scene.children);
   buildMap(def);
   BUILTIN_OBJS = scene.children.filter(o => !before.has(o));

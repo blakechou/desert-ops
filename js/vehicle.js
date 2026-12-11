@@ -22,8 +22,8 @@ const VEH_BOX = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 }, floor: t
 // 幾何體所有車共用 (每局重開才不會一直累積在顯示卡記憶體裡)
 const VEH_GEO = new Map();
 function vehGeo(k, make) { let g = VEH_GEO.get(k); if (!g) { g = make(); VEH_GEO.set(k, g); } return g; }
-function vehMesh(col, kind) {
-  if (kind === 'tank') return tankMesh(col);
+function vehMesh(col, kind, st) {
+  if (kind === 'tank') return tankMesh(col, st);
   const g = new THREE.Group(), body = std({ color: col, roughness: 0.62, metalness: 0.25 }), dk = std({ color: 0x1e1e1e, roughness: 0.85 });
   const mt = std({ color: 0x8f9396, roughness: 0.35, metalness: 0.7 }), seat = std({ color: 0x3a2c22, roughness: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.4 });
@@ -59,7 +59,7 @@ function vehMesh(col, kind) {
   g.userData.wheels = wheels;
   return g;
 }
-function tankMesh(col) {
+function tankMesh(col, st) {
   const g = new THREE.Group(), body = std({ color: col, roughness: 0.75, metalness: 0.3 }), dk = std({ color: 0x1c1c1a, roughness: 0.9 });
   const mt = std({ color: 0x6d706c, roughness: 0.45, metalness: 0.6 });
   const box = (w, h, d, m, x, y, z, par = g) => { const o = new THREE.Mesh(vehGeo('b' + w + ',' + h + ',' + d, () => new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); return o; };
@@ -83,26 +83,43 @@ function tankMesh(col) {
   // 砲塔 (跟著瞄準方向轉) + 砲管 (上下)
   const tur = new THREE.Group(); tur.position.set(0, 1.3, 0.3); g.add(tur);
   const tb = std({ color: new THREE.Color(col).multiplyScalar(0.82), roughness: 0.75, metalness: 0.3 });
-  box(2.1, 0.75, 2.8, tb, 0, 0.38, 0.15, tur);
-  box(1.7, 0.2, 2.2, tb, 0, 0.85, 0.25, tur);
-  box(1.0, 0.6, 0.5, tb, 0, 0.4, -1.35, tur);                          // 砲盾
-  box(1.3, 0.5, 0.8, tb, 0, 0.42, 1.8, tur);                           // 砲塔後艙
+  if (st === 'sherman') {
+    // M4 雪曼:鑄造圓砲塔、較短的 75 mm 砲、車身高
+    const tt = new THREE.Mesh(vehGeo('shTur', () => new THREE.CylinderGeometry(0.95, 1.12, 0.85, 16)), tb); tt.position.set(0, 0.45, 0.2); tt.castShadow = true; tur.add(tt);
+    const td = new THREE.Mesh(vehGeo('shTop', () => new THREE.SphereGeometry(0.96, 16, 6, 0, TAU, 0, 0.5)), tb); td.position.set(0, 0.86, 0.2); tur.add(td);
+    box(0.9, 0.55, 0.4, tb, 0, 0.42, -0.95, tur); box(1.1, 0.45, 0.6, tb, 0, 0.45, 1.2, tur);
+    box(2.4, 0.7, 4.2, body, 0, 1.55, 0.5);                            // 高車身上層
+  } else if (st === 'tiger') {
+    // 虎式:方正大砲塔、長 88 mm 砲、砲口制退器
+    box(2.4, 0.95, 2.7, tb, 0, 0.45, 0.2, tur); box(2.0, 0.12, 2.3, tb, 0, 0.98, 0.25, tur);
+    box(1.2, 0.7, 0.45, tb, 0, 0.45, -1.25, tur); box(0.6, 0.35, 0.5, mt, 0.7, 1.15, 0.9, tur);
+    box(2.7, 0.55, 5.4, body, 0, 1.5, 0.3);
+  } else {
+    box(2.1, 0.75, 2.8, tb, 0, 0.38, 0.15, tur);
+    box(1.7, 0.2, 2.2, tb, 0, 0.85, 0.25, tur);
+    box(1.0, 0.6, 0.5, tb, 0, 0.4, -1.35, tur);                          // 砲盾
+    box(1.3, 0.5, 0.8, tb, 0, 0.42, 1.8, tur);                           // 砲塔後艙
+  }
   const hatch = new THREE.Mesh(vehGeo('hatch', () => new THREE.CylinderGeometry(0.34, 0.36, 0.14, 12)), mt); hatch.position.set(0.45, 1.0, 0.5); tur.add(hatch);
   box(0.08, 0.08, 0.7, dk, -0.5, 1.08, 0.1, tur);                          // 機槍
   const gun = new THREE.Group(); gun.position.set(0, 0.4, -1.4); tur.add(gun);
-  const brl = new THREE.Mesh(vehGeo('tankGun', () => new THREE.CylinderGeometry(0.13, 0.16, 4.2, 10).rotateX(Math.PI / 2)), mt); brl.position.z = -2.1; brl.castShadow = true; gun.add(brl);
-  const mz = new THREE.Mesh(vehGeo('tankMz', () => new THREE.CylinderGeometry(0.21, 0.21, 0.45, 10).rotateX(Math.PI / 2)), dk); mz.position.z = -4.1; gun.add(mz);
+  const BL = st === 'sherman' ? 3.0 : st === 'tiger' ? 5.2 : 4.2;
+  const brl = new THREE.Mesh(vehGeo('tankGun' + BL, () => new THREE.CylinderGeometry(0.11, 0.15, BL, 10).rotateX(Math.PI / 2)), st ? body : mt); brl.position.z = -BL / 2; brl.castShadow = true; gun.add(brl);
+  const mz = new THREE.Mesh(vehGeo(st === 'tiger' ? 'tigerMz' : 'tankMz', () => st === 'tiger' ? new THREE.BoxGeometry(0.42, 0.3, 0.5) : new THREE.CylinderGeometry(0.21, 0.21, 0.45, 10).rotateX(Math.PI / 2)), dk); mz.position.z = -BL; gun.add(mz);
   g.userData.wheels = wheels; g.userData.turret = tur; g.userData.gun = gun;
   return g;
 }
 // 車身座標 ↔ 世界座標
 function vehW(v, lx, lz, out = new V3()) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw); return out.set(v.pos.x + c * lx + s * lz, v.pos.y, v.pos.z - s * lx + c * lz); }
-function vehSpawn(x, z, yaw, id, kind = 'jeep') {
+const VEH_STYLES = [null, 'sherman', 'tiger', 'willys', 'kubel'];
+const VEH_STYLE_COL = { sherman: 0x4c5430, tiger: 0x8c8155, willys: 0x4b5232, kubel: 0x6c6a58 };
+function vehSpawn(x, z, yaw, id, kind = 'jeep', st = null) {
   const K = VK[kind] || VK.jeep;
   const v = { id: id || VEH.nextId++, kind: K.kind, K, tYaw: yaw, tPit: 0, aimYaw: yaw, aimPit: 0, reloadT: 0, pos: new V3(x, 0, z), yaw, pitch: 0, roll: 0, spd: 0, steer: 0, vy: 0, hp: K.hp, seats: [null, null, null, null], dead: false, inp: { thr: 0, st: 0, br: 1 }, wr: 0, ground: true, lastAtt: null, tgt: null };
   if (id) VEH.nextId = Math.max(VEH.nextId, id + 1);
   v.pos.y = groundAt(x, z, terrainH(x, z) + 1.5);
-  v.mesh = vehMesh(K.tank ? [0x5a6236, 0x6b6248, 0x4d5a45][v.id % 3] : VEH_COLS[v.id % VEH_COLS.length], K.kind); scene.add(v.mesh);
+  v.style = st;
+  v.mesh = vehMesh(st ? VEH_STYLE_COL[st] : K.tank ? [0x5a6236, 0x6b6248, 0x4d5a45][v.id % 3] : VEH_COLS[v.id % VEH_COLS.length], K.kind, st); scene.add(v.mesh);
   VEH.list.push(v); vehGround(v, 0, true); vehVisual(v, 0);
   return v;
 }
@@ -414,13 +431,13 @@ function vehBoomFx(v) {
 // ---------------------------------------------------------------------
 function vehNet() {
   const r2 = x => Math.round(x * 100) / 100, r3 = x => Math.round(x * 1000) / 1000;
-  return VEH.list.map(v => [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), Math.ceil(v.hp), v.seats.map(a => a ? a.nid : -1), v.dead ? 1 : 0, v.K.tank ? 1 : 0, r3(v.tYaw), r3(v.tPit), r2(Math.max(0, v.reloadT - game.time))]);
+  return VEH.list.map(v => [v.id, r2(v.pos.x), r2(v.pos.y), r2(v.pos.z), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.spd), r3(v.steer), Math.ceil(v.hp), v.seats.map(a => a ? a.nid : -1), v.dead ? 1 : 0, v.K.tank ? 1 : 0, r3(v.tYaw), r3(v.tPit), r2(Math.max(0, v.reloadT - game.time)), Math.max(0, VEH_STYLES.indexOf(v.style || null))]);
 }
 function vehFromNet(V) {
   const seen = new Set();
   for (const r of V) {
     let v = VEH.list.find(x => x.id === r[0]);
-    if (!v) { v = vehSpawn(r[1], r[3], r[4], r[0], r[12] ? 'tank' : 'jeep'); v.pos.set(r[1], r[2], r[3]); if (r[13] != null) { v.tYaw = r[13]; v.tPit = r[14]; } }
+    if (!v) { v = vehSpawn(r[1], r[3], r[4], r[0], r[12] ? 'tank' : 'jeep', VEH_STYLES[r[16] | 0] || null); v.pos.set(r[1], r[2], r[3]); if (r[13] != null) { v.tYaw = r[13]; v.tPit = r[14]; } }
     seen.add(v);
     const mine = r[10][0] === player.nid && player.alive;
     if (!mine || !v.owned) v.tgt = r;

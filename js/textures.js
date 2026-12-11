@@ -507,7 +507,7 @@ function genCharAtlas(sk, team = 'CT') {
   const fabric = (spec, seed) => (u, v, x, y) => {
     let col = spec.color;
     if (spec.camo && !(uni && spec.direct)) { const p = spec.camo; col = p[0]; if (fbm(u, v, 4, 4, seed) > 0.56) col = p[1]; if (fbm(u, v, 8, 3, seed + 1) > 0.6) col = p[2]; if (fbm(u, v, 4, 4, seed + 2) < 0.37) col = p[3]; }
-    if (uni) {
+    if (uni && !spec.plain) {
       const s = uni.at(u, v, 1);
       const fold = 0.93 + 0.07 * Math.sin((v * 7 + 0.35 * Math.sin(u * TAU * 2 + seed)) * TAU), seam = (x % 64 < 1) ? 0.8 : 1;
       if (spec.direct) return s.rgb.map(cc => cc * fold * seam);

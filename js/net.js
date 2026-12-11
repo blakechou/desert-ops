@@ -356,7 +356,7 @@ const NET = {
     if (t === 'sm') { spawnSmoke(new V3(d.x, d.y, d.z)); Snd.play('smokePop', { pos: new V3(d.x, d.y, d.z), range: 10, curve: 1.4, rev: 0.2 }); this.dropGren(d.g); return; }
     if (t === 'k') { this.onKill(d); return; }
     if (t === 'hu') {
-      const att = A(d.a); HUD.damage(att, d.d);
+      const att = A(d.a); HUD.damage(att, d.d); if (game.mode === 'war') ww2Hurt(d.d);
       Snd.play(d.w === 'fall' ? 'land' : d.ar ? 'kevlar' : 'impFlesh', { vol: 0.85, rev: 0.02 });
       player.punchP += rand(0.01, 0.03) * Math.min(1, d.d / 30); player.punchY += rand(-0.02, 0.02);
       if (player.onGround) { player.vel.x *= 0.5; player.vel.z *= 0.5; }
@@ -376,7 +376,8 @@ const NET = {
     if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
     if (t === 'tf' || t === 'tb') { tankNetEv(d); return; }
     if ((t === 'as' || t === 'wsec') && warNetEv(d)) return;
-    if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', `兵力 反恐小組 ${d.tk[0]} : ${d.tk[1]} 恐怖分子`, 5, '#ffcf6a'); return; }
+    if (t === 'ww2a' && ww2NetEv(d)) return;
+    if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', `兵力 ${teamName('CT')} ${d.tk[0]} : ${d.tk[1]} ${teamName('T')}`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
@@ -427,7 +428,7 @@ const NET = {
     showHUD(true); $('deadInfo').classList.add('hide');
     if (game.mode === 'war') { brHideWorld(); warClientStart(d.wr); HUD.center('已加入戰爭模式', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, '#ffcf6a'); }
     else if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
-    else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + (player.team === 'CT' ? '反恐小組' : '恐怖分子'), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
+    else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
     if (!locked()) showPause();
   },
   onRoster(ro) { this.makeActors(ro); if (player) { player.isBot = false; player.isRemote = false; } },
@@ -468,6 +469,7 @@ const NET = {
     v.alive = false; v.hp = 0; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.planting = null; v.sched = [];
     v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs;
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
+    if (game.mode === 'war' && !v.isHostage) ww2OnKill(v, d.w, d.hs, null);
     HUD.killfeed(k, v, d.w, d.hs);
     if (v === player) onPlayerDeath(k);
   },
@@ -506,12 +508,12 @@ const NET = {
       if (a === p) {
         if (tp !== p.tp) {
           p.tp = tp; p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.yaw = yw; p.pitch = 0; p.onGround = true; p.crouch = false; p.height = STAND_H;
-          if (alive && !p.alive) { p.alive = true; p.deathT = 0; p.model.visible = false; $('deadInfo').classList.add('hide'); resetSpectator(); }
+          if (alive && !p.alive) { if (game.mode === 'war') ww2Corpse(p); p.alive = true; p.deathT = 0; p.model.visible = false; $('deadInfo').classList.add('hide'); resetSpectator(); }
         }
         if (!alive && p.alive) { p.alive = false; p.hp = 0; onPlayerDeath(null); }
         return;
       }
-      if (alive && !a.alive) { a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
+      if (alive && !a.alive) { if (game.mode === 'war') ww2Corpse(a); a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
       else if (!alive && a.alive) { a.alive = false; a.deathT = 0; }
       if (tp !== a.tp) { a.tp = tp; a.netBuf = []; }
       a.netBuf.push({ t: now, x, y, z, yw, pt }); if (a.netBuf.length > 12) a.netBuf.shift();

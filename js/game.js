@@ -95,6 +95,7 @@ function setCrouch(a, want) {
 }
 function moveActor(a, dt) {
   if (BSPW) { bspMoveActor(a, dt); return; }
+  if (CUR_MAP === 'normandy') ww2Wade(a);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
   const nxT = a.pos.x + a.vel.x * dt, nzT = a.pos.z + a.vel.z * dt;
   const near = queryBoxes(Math.min(a.pos.x, nxT) - r - 0.2, Math.min(a.pos.z, nzT) - r - 0.2, Math.max(a.pos.x, nxT) + r + 0.2, Math.max(a.pos.z, nzT) + r + 0.2).slice();
@@ -252,13 +253,18 @@ function shootOnce(a, w) {
   else if (NET.host) NET.ev({ t: 'sh', a: a.nid, y: Math.round(yaw * 1e4) / 1e4, p: Math.round(pitch * 1e4) / 1e4, w: d.id, s: w.sil ? 1 : 0 });
   const f0 = fwd(yaw, pitch), rgt = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), up = new V3().crossVectors(rgt, f0);
   const o = eyePos(a), mz = muzzleWorld(a), pellets = d.pellets || 1, hitSnd = new Set();
+  // 大地圖上子彈會下墜 (槍口初速 d.vel);電腦會依目標距離抬高槍口
+  const RNG = d.pellets ? 70 : d.range || 260, vel = islandMode() && d.vel && !d.pellets ? d.vel : 0;
+  let lift = 0; if (vel && a.isBot && a.target && a.target.pos) lift = ww2Drop(Math.hypot(a.target.pos.x - a.pos.x, a.target.pos.z - a.pos.z), vel) * rand(0.85, 1.15);
   for (let k = 0; k < pellets; k++) {
     const ang = Math.random() * TAU, rr = d.pellets ? d.spread * Math.sqrt(Math.random()) + (inacc - d.spread) * Math.random() : inacc * Math.random();
     const dir = f0.clone().addScaledVector(rgt, Math.cos(ang) * rr).addScaledVector(up, Math.sin(ang) * rr).normalize();
+    if (lift) { dir.y += lift; dir.normalize(); }
     // 子彈可依穿透等級穿過木箱、油桶、貨櫃等較薄的物體 (每穿一次傷害遞減)
     let seg0 = o, travelled = 0, mul = 1, penLeft = d.wallPen || 1, res;
     for (let hop = 0; ; hop++) {
-      res = traceShot(a, seg0, dir, (d.pellets ? 70 : 260) - travelled);
+      res = traceShot(a, seg0, dir, RNG - travelled);
+      if (vel && hop === 0) { const D = res.end.distanceTo(seg0); if (D > 45) { dir.y -= ww2Drop(D, vel); dir.normalize(); res = traceShot(a, seg0, dir, RNG); } }
       if (res.hit) {
         const h = res.hit, dmg = d.dmg * mul * Math.pow(d.rm, (travelled + h.t) / 12.7);
         applyDamage(h.actor, a, dmg, h.part, d.id, d.pen, dir, hitSnd.has(h.actor)); hitSnd.add(h.actor);
@@ -355,7 +361,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
     else Snd.play(armored ? 'kevlar' : part === 'head' && GOLD.ready ? 'headshot' : 'impFlesh', { pos: hp, vol: att === player ? 0.75 : 0.5, range: 6, curve: 1.6 });
   }
   if (v === player) {
-    HUD.damage(att, dmg);
+    HUD.damage(att, dmg); if (game.mode === 'war') ww2Hurt(dmg);
     v.punchP += rand(0.01, 0.03) * Math.min(1, dmg / 30); v.punchY += rand(-0.02, 0.02);
     if (v.onGround) { v.vel.x *= 0.5; v.vel.z *= 0.5; }
   }
@@ -392,7 +398,7 @@ function killActor(v, k, wid, hs, dir) {
   else if (v.weapons[0] && Math.random() < 0.35) dropWeapon(v, 0);
   if (v.hasKit) dropKit(v);
   if (game.mode === 'br') { if (v.armor > 30) spawnItem('armor', v.helmet ? 'helm' : 'kev', dropPos(v), throwVel(v), v); brOnKill(v, k); }
-  if (game.mode === 'war') warOnKill(v, k);
+  if (game.mode === 'war') { warOnKill(v, k); ww2OnKill(v, wid, hs, dir); }
   if (v === player) onPlayerDeath(k);
   checkRoundEnd();
 }

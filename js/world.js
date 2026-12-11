@@ -146,8 +146,8 @@ function setTerrain(def) {
   if (!def) { TERRAIN = null; return; }
   const hills = def.hills.map(([x, z, h, r]) => ({ x, z, h, r2: r * r, lim: (2 * r) * (2 * r) }));
   TERRAIN = { hills, flat: def.flat || [], maxH: hills.reduce((m, q) => m + q.h, 0) };
-  TERRAIN.palette = def.palette || null;
-  const R = Math.max(220, ...hills.map(q => Math.max(Math.abs(q.x), Math.abs(q.z)) + 20));
+  TERRAIN.palette = def.palette || null; TERRAIN.base = def.base || null;
+  const R = Math.max(220, def.extent || 0, ...hills.map(q => Math.max(Math.abs(q.x), Math.abs(q.z)) + 20));
   let mx = 0; for (let x = -R; x <= R; x += 4) for (let z = -R; z <= R; z += 4) mx = Math.max(mx, terrainH(x, z));
   TERRAIN.maxH = mx + 0.05;
 }
@@ -155,13 +155,15 @@ function terrainH(x, z) {
   const T = TERRAIN; if (!T) return 0;
   let h = 0;
   for (const q of T.hills) { const dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < q.lim) h += q.h * Math.exp(-2.2 * d2 / q.r2); }
-  if (h < 0.01) return 0;
+  // base:地圖自訂的大地形 (懸崖、河谷);山丘疊在上面,建築區只壓平山丘的部分
+  const b = T.base ? T.base(x, z) : 0;
+  if (h < 0.01) return b;
   let f = 1;
   for (const [x1, z1, x2, z2] of T.flat) {
     const ex = Math.max(x1 - x, 0, x - x2), ez = Math.max(z1 - z, 0, z - z2), d = Math.hypot(ex, ez);
-    if (d < 16) { const k = Math.max(0, (d - 2) / 14); f = Math.min(f, k * k * (3 - 2 * k)); if (!f) return 0; }
+    if (d < 16) { const k = Math.max(0, (d - 2) / 14); f = Math.min(f, k * k * (3 - 2 * k)); if (!f) return b; }
   }
-  return h * f;
+  return b + h * f;
 }
 function terrainNormal(x, z, out = new V3()) { const e = 0.5; return out.set(terrainH(x - e, z) - terrainH(x + e, z), 2 * e, terrainH(x, z - e) - terrainH(x, z + e)).normalize(); }
 // 射線與地形:以 1.5 m 步進,找到穿越點後二分
@@ -299,12 +301,12 @@ function addCar(x, z, ry) {
 }
 const bagMatrices = [];
 function addSandbags(x1, z1, x2, z2, h = 0.85) {
-  boxes.push({ min: { x: Math.min(x1, x2), y: 0, z: Math.min(z1, z2) }, max: { x: Math.max(x1, x2), y: h, z: Math.max(z1, z2) }, mat: 'burlap' });
+  const by = BLOCK_Y; boxes.push({ min: { x: Math.min(x1, x2), y: by, z: Math.min(z1, z2) }, max: { x: Math.max(x1, x2), y: by + h, z: Math.max(z1, z2) }, mat: 'burlap' });
   const alongX = Math.abs(x2 - x1) > Math.abs(z2 - z1), L = alongX ? Math.abs(x2 - x1) : Math.abs(z2 - z1), T = alongX ? Math.abs(z2 - z1) : Math.abs(x2 - x1);
   const rows = Math.round(h / 0.17), bl = 0.5, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let r = 0; r < rows; r++) for (let k = 0; ; k++) {
     const a = k * bl + (r % 2 ? bl / 2 : bl / 4) + bl / 4; if (a > L - 0.12) break;
-    const y = 0.085 + r * 0.17;
+    const y = by + 0.085 + r * 0.17;
     const p = alongX ? new V3(Math.min(x1, x2) + a, y, (z1 + z2) / 2) : new V3((x1 + x2) / 2, y, Math.min(z1, z2) + a);
     const s = alongX ? new V3(bl * 0.56, 0.1, T * 0.56) : new V3(T * 0.56, 0.1, bl * 0.56);
     e.set(srange(-0.05, 0.05), srange(-0.1, 0.1), srange(-0.05, 0.05)); q.setFromEuler(e);
@@ -318,6 +320,7 @@ function addPallet(x, z) {
   for (let i = 0; i < 6; i++) lb(g, 0.13, 0.025, 1.0, MATS.wood, -0.52 + i * 0.208, 0.1, 0);
 }
 function addRubble(n) {
+  if (!boxes.some(b => !b.floor && b.min.y === 0 && b.max.y - b.min.y >= 3)) return;
   const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), MATS.rock, n);
   const tall = boxes.filter(b => !b.floor && b.min.y === 0 && b.max.y - b.min.y >= 3);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V3(), p = new V3();
@@ -416,6 +419,7 @@ function buildFar(def = {}) {
     const bal = new THREE.CylinderGeometry(2.1, 1.5, 1.2, 12); bal.translate(x, 28, z); addStatic(bal, MATS.far);
     const dm = new THREE.ConeGeometry(1.4, 4, 12); dm.translate(x, 38, z); addStatic(dm, MATS.far);
   }
+  if (def.noMount) return;
   for (let i = 0; i < 18; i++) {
     const a = i / 18 * TAU + srange(-0.12, 0.12), r = srange(380, 480), h = srange(40, 95);
     const geo = new THREE.ConeGeometry(srange(110, 200), h, 11, 4), P = geo.attributes.position;
@@ -455,13 +459,14 @@ function buildGroundOverlay() {
 }
 
 function buildMap(def) {
-  const FS = MAP.maxX - MAP.minX > 450 ? 1700 : MAP.maxX - MAP.minX > 200 ? 1100 : 400, grass = TERRAIN && TERRAIN.palette === 'grass', fg = new THREE.PlaneGeometry(FS, FS); fg.rotateX(-Math.PI / 2);
+  const FS = Math.max(MAP.maxX - MAP.minX, MAP.maxZ - MAP.minZ) > 700 ? 3000 : MAP.maxX - MAP.minX > 450 ? 1700 : MAP.maxX - MAP.minX > 200 ? 1100 : 400, grass = TERRAIN && TERRAIN.palette === 'grass', fg = new THREE.PlaneGeometry(FS, FS); fg.rotateX(-Math.PI / 2);
   const FP = fg.attributes.position, FU = fg.attributes.uv;
   for (let i = 0; i < FP.count; i++) FU.setXY(i, FP.getX(i) / 4, -FP.getZ(i) / 4);
   let fmat = MATS.ground; if (grass) { fmat = MATS.ground.clone(); fmat.color.setRGB(0.36, 0.56, 0.22); }
   const floor = new THREE.Mesh(fg, fmat); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
   if (TERRAIN) {
-    const TS = MAP.maxX - MAP.minX + 30, N = Math.round(TS / 2), tg = new THREE.PlaneGeometry(TS, TS, N, N); tg.rotateX(-Math.PI / 2);
+    const TSX = MAP.maxX - MAP.minX + 30, TSZ = MAP.maxZ - MAP.minZ + 30, st = TSX * TSZ > 500000 ? 3 : 2, tg = new THREE.PlaneGeometry(TSX, TSZ, Math.round(TSX / st), Math.round(TSZ / st)); tg.rotateX(-Math.PI / 2);
+    tg.translate((MAP.minX + MAP.maxX) / 2, 0, (MAP.minZ + MAP.maxZ) / 2);
     const P = tg.attributes.position, U = tg.attributes.uv;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), h = terrainH(x, z); P.setY(i, h > 0.02 ? h : -0.08); U.setXY(i, x / 4, -z / 4); }
     tg.computeVertexNormals();
@@ -472,7 +477,13 @@ function buildMap(def) {
       const g = Math.min(1, Math.max(0, (h - 0.25) / 2.2)) * (0.8 + 0.2 * n), rk = Math.min(1, Math.max(0, (0.93 - Nn.getY(i)) * 9));
       let r = 1 - g * 0.5, gg = 1 - g * 0.28, bb = 1 - g * 0.66;
       // 綠地配色:低處草地 (和地面同色),越高越深綠
-      if (grass) { const g2 = h <= 0.02 ? 0 : Math.min(1, Math.max(0, (h - 0.3) / 6)); r = 0.36 - g2 * 0.12 + 0.02 * n; gg = 0.56 - g2 * 0.14 + 0.03 * n; bb = 0.22 - g2 * 0.08; r += (0.55 - r) * rk; gg += (0.53 - gg) * rk; bb += (0.48 - bb) * rk; }
+      if (TERRAIN.palette === 'normandy') {
+        // 海灘沙色 → 懸崖草坡 → 內陸綠地;陡坡露出岩土
+        const beach = Math.min(1, Math.max(0, (z - 300) / 30)) * Math.min(1, Math.max(0, (4 - h) / 2));
+        const gr = 1 - beach, g2 = Math.min(1, Math.max(0, (h - 22) / 10));
+        r = beach * 1 + gr * (0.4 - g2 * 0.08 + 0.03 * n); gg = beach * 0.97 + gr * (0.58 - g2 * 0.08 + 0.04 * n); bb = beach * 0.9 + gr * (0.26 - g2 * 0.05);
+        r += (0.62 - r) * rk; gg += (0.58 - gg) * rk; bb += (0.5 - bb) * rk;
+      } else if (grass) { const g2 = h <= 0.02 ? 0 : Math.min(1, Math.max(0, (h - 0.3) / 6)); r = 0.36 - g2 * 0.12 + 0.02 * n; gg = 0.56 - g2 * 0.14 + 0.03 * n; bb = 0.22 - g2 * 0.08; r += (0.55 - r) * rk; gg += (0.53 - gg) * rk; bb += (0.48 - bb) * rk; }
       r += (0.78 - r) * rk; gg += (0.74 - gg) * rk; bb += (0.7 - bb) * rk;
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb;
     }
