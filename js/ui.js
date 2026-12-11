@@ -651,7 +651,11 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
-  else if (game.state !== 'boot') { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } brTags(); }
+  else if (game.state !== 'boot') {
+    // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑
+    try { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } brTags(); }
+    catch (e) { if (!frame.errN || frame.errN < 5) console.error(e); frame.errN = (frame.errN || 0) + 1; }
+  }
   if (game.state !== 'boot') render();
 }
 

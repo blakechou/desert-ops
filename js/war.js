@@ -209,8 +209,19 @@ function warStart() {
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), 1, a.tp | 0]), wr: warNetStart() });
   game.state = 'live'; game.freezeEnd = game.time; game.buyEnd = game.time; game.roundEnd = WAR.endT;
   resetSpectator();
+  warWarmup();
   warIntro();
   $('deadInfo').classList.add('hide');
+}
+// 開局先把戰機、火箭彈的材質編譯好,避免第一次出現時畫面卡一下
+function warWarmup() {
+  try {
+    const jet = warJetMesh(); jet.position.set(0, -50, 0); scene.add(jet);
+    if (!RPG_GEO) { RPG_GEO = new THREE.CylinderGeometry(0.05, 0.09, 0.9, 8).rotateX(Math.PI / 2); RPG_MAT = new THREE.MeshBasicMaterial({ color: 0x5a6040 }); }
+    const rk = new THREE.Mesh(RPG_GEO, RPG_MAT); rk.position.set(0, -50, 0); scene.add(rk);
+    renderer.compile(scene, camera);
+    scene.remove(jet); scene.remove(rk);
+  } catch (e) { console.warn(e); }
 }
 function warIntro() {
   const ids = WAR.flags.map(f => f.id);
@@ -610,7 +621,7 @@ function warFlagScore(b, f, sq) {
   if (f.own === b.team && f.cap === 'both') s += 140;
   if (f.own === b.team && Math.abs(f.prog) < 1) s += 80;
   if (warRush() && b.team !== WAR.atk && f.own === b.team) s += 60;              // 守方:守住每個據點
-  for (const k in WAR.sq) { const P = WAR.sq[k]; if (+k !== sq && P.team === b.team && P.flag === f) s -= 45; }
+  for (const k in WAR.sq) { const P = WAR.sq[k]; if (P && +k !== sq && P.team === b.team && P.flag === f) s -= 45; }
   return s;
 }
 function warPickFlag(b, sq = b.squad) {
@@ -635,7 +646,7 @@ function warPlanValid(P, team) {
 function warSquadPlan(b) {
   const sq = b.squad, t = game.time;
   let P = WAR.sq[sq];
-  if (P && !warPlanValid(P, b.team)) P = WAR.sq[sq] = null;
+  if (P && !warPlanValid(P, b.team)) { delete WAR.sq[sq]; P = null; }
   const mates = actors.filter(a => a.alive && a.squad === sq && !a.isHostage);
   if (!P) {
     const f = warPickFlag(b, sq); if (!f) return null;
@@ -677,7 +688,7 @@ function warThink(b) {
   const t = game.time; if (t < (b.warChkT || 0)) return; b.warChkT = t + 1.2;
   if (b.veh || (b.curGoal && b.curGoal.board)) return;
   const P = WAR.sq[b.squad], g = b.curGoal;
-  if (P && !warPlanValid(P, b.team)) { WAR.sq[b.squad] = null; b.curGoal = null; b.path = null; b.holdUntil = 0; return; }
+  if (P && !warPlanValid(P, b.team)) { delete WAR.sq[b.squad]; b.curGoal = null; b.path = null; b.holdUntil = 0; return; }
   // 小隊從會合轉成進攻 → 立刻出發
   if (P && P.phase === 'go' && g && g.flag === P.flag && g.hold && g.hold < 5 && !P.def && Math.hypot(g.p[0] - P.flag.x, g.p[1] - P.flag.z) > WAR_CAP_R + 4) { b.curGoal = null; b.path = null; b.holdUntil = 0; return; }
   // 衝鋒時在半路丟煙霧彈遮住守方視線
@@ -732,6 +743,7 @@ function warClientStart(d) {
   WAR.mode = d.m === 'rush' ? 'rush' : 'conq'; WAR.atk = 'CT'; WAR.sector = 0; WAR.sq = {};
   warBuildFlags(); vehClear(); barrelSpawnAll(); barrelApplyState(d.bb);
   WAR.endT = d.e; WAR.winner = null; WAR.deadAt = 0; game.roundEnd = d.e;
+  warWarmup();
   warFromNet(d.w);
   if (player) { player.warCls = player.warCls || 'assault'; player.warSp = 'auto'; }
 }

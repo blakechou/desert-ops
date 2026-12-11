@@ -41,7 +41,7 @@ function tankFire(v, a) {
 }
 function tankShell(o, d, owner, veh, ghost, kind = 'tank') {
   const K = PROJ[kind] || PROJ.tank, rk = kind === 'rpg';
-  if (!TANK_SHELL_GEO) { TANK_SHELL_GEO = new THREE.BoxGeometry(0.14, 0.14, 1.6); TANK_SHELL_MAT = new THREE.MeshBasicMaterial({ color: 0xffd27a }); RPG_GEO = new THREE.CylinderGeometry(0.05, 0.09, 0.9, 8).rotateX(Math.PI / 2); RPG_MAT = new THREE.MeshBasicMaterial({ color: 0x5a6040 }); }
+  if (!TANK_SHELL_GEO) { TANK_SHELL_GEO = new THREE.BoxGeometry(0.14, 0.14, 1.6); TANK_SHELL_MAT = new THREE.MeshBasicMaterial({ color: 0xffd27a }); } if (!RPG_GEO) { RPG_GEO = new THREE.CylinderGeometry(0.05, 0.09, 0.9, 8).rotateX(Math.PI / 2); RPG_MAT = new THREE.MeshBasicMaterial({ color: 0x5a6040 }); }
   const m = new THREE.Mesh(rk ? RPG_GEO : TANK_SHELL_GEO, rk ? RPG_MAT : TANK_SHELL_MAT); m.position.copy(o); m.lookAt(o.x + d.x, o.y + d.y, o.z + d.z); scene.add(m);
   TANK.shells.push({ p: o.clone(), v: d.clone().normalize().multiplyScalar(K.spd), d: d.clone().normalize(), K, kind, owner, veh, ghost, life: K.life, mesh: m });
   // 砲口火光 + 煙 + 聲音

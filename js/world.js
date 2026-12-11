@@ -638,6 +638,29 @@ function buildNav() {
     }
   }
   NAV.gridN = NAV.nodes.length;
+  // 連通區塊:到不了的目標直接改找同一區塊裡最近的點,不必把整張圖搜過一遍
+  let cid = 0; for (const n of NAV.nodes) n.c = -1;
+  for (const n0 of NAV.nodes) {
+    if (n0.c >= 0) continue; n0.c = cid; const st = [n0];
+    while (st.length) { const a = st.pop(); for (const [j] of a.n) { const b = NAV.nodes[j]; if (b.c < 0) { b.c = cid; st.push(b); } } }
+    cid++;
+  }
+}
+// 在格子上找離 (x,z) 最近、屬於區塊 c 的節點
+function navNearInComp(x, z, c, maxR = 30) {
+  if (!NAV.gridN || NAV.gridN !== NAV.nodes.length) return null;
+  const s = NAV.step, cx = Math.round((x - (MAP.minX + 1)) / s), cz = Math.round((z - (MAP.minZ + 1)) / s);
+  for (let r = 0; r <= maxR; r++) {
+    let best = null, bd = 1e18;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+      const jx = cx + dx, jz = cz + dz; if (jx < 0 || jz < 0 || jx >= NAV.cols || jz >= NAV.rows) continue;
+      const n = NAV.grid[jz * NAV.cols + jx]; if (!n || n.c !== c) continue;
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n; }
+    }
+    if (best) return best;
+  }
+  return null;
 }
 function nearestNode(x, z, y = 0) {
   const cand = [];
@@ -675,10 +698,19 @@ function sweepFree(x1, z1, x2, z2, r, y = 0) {
 function areaFree(x, z, r, y = 0) { return boxFree(x, z, r, y + 0.47, y + 1.7); }
 // 某點最上層可站立的高度
 function topGround(x, z) { return BSPW ? bspTopGround(x, z) : groundAt(x, z, terrainH(x, z) + 2.2); }
+const FPBUF = { g: null, came: null, closed: null };
 function findPath(sx, sz, tx, tz, sy = 0, ty = null) {
-  const s = nearestNode(sx, sz, sy), t = nearestNode(tx, tz, ty == null ? topGround(tx, tz) : ty);
+  const s = nearestNode(sx, sz, sy);
+  let t = nearestNode(tx, tz, ty == null ? topGround(tx, tz) : ty);
   if (!s || !t) return [{ x: tx, z: tz }];
-  const n = NAV.nodes.length, g = new Float32Array(n).fill(1e9), came = new Int32Array(n).fill(-1), closed = new Uint8Array(n), heap = [];
+  if (s.c != null && t.c != null && s.c !== t.c) {
+    // 目標在走不到的地方 (例如被建築圍住):改走到同一區塊裡離目標最近的點
+    const alt = navNearInComp(tx, tz, s.c); if (!alt) return [{ x: tx, z: tz }];
+    t = alt; tx = alt.x; tz = alt.z;
+  }
+  const n = NAV.nodes.length;
+  if (!FPBUF.g || FPBUF.g.length !== n) { FPBUF.g = new Float32Array(n); FPBUF.came = new Int32Array(n); FPBUF.closed = new Uint8Array(n); }
+  const g = FPBUF.g.fill(1e9), came = FPBUF.came.fill(-1), closed = FPBUF.closed.fill(0), heap = [];
   const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = k * 2 + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   g[s.i] = 0; push(Math.hypot(s.x - t.x, s.z - t.z), s.i);
