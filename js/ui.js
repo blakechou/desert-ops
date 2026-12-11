@@ -242,13 +242,13 @@ const HUD = {
     this.dmgT = Math.min(1, 0.35 + dmg / 60);
     if (att && att !== player) { const ang = angDiff(player.yaw, yawTo(att.pos.x - player.pos.x, att.pos.z - player.pos.z)); $('hitArc').parentElement.style.transform = `rotate(${-ang}rad)`; this.hitT = 1.2; }
   },
-  killfeed(k, v, wid, hs) {
+  killfeed(k, v, wid, hs, down) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
-    el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
-    $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); HUD15.killfeed(k, v, wid, hs);
+    el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}${down ? '<span class="hs" style="color:#ffb36a">擊倒</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
+    $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); if (!down) HUD15.killfeed(k, v, wid, hs);
     while ($('killfeed').children.length > 6) $('killfeed').firstChild.remove();
   },
   scoreboard() {
@@ -356,21 +356,21 @@ function updatePlayer(dt) {
     if (p.planting) p.planting = null;
     if (p.slot === 4 && mouse.leftEdge && !inSite(p)) HUD.hint('必須在 A 或 B 包點內才能安裝 C4', 1.6);
   }
-  const busy = !!p.planting || bomb.defuser === p;
-  setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy);
+  const busy = !!p.planting || bomb.defuser === p || !!p.reviving || !!p.revFlag, down = !!p.downed;
+  setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy || down);
   let fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (TOUCH.mx || TOUCH.my) { fw = -TOUCH.my; st = TOUCH.mx; }
   if (frozen || busy) fw = st = 0;
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
   let wx = -sy * fw + cy * st, wz = -cy * fw - sy * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   const walking = keys.ShiftLeft || keys.ShiftRight || (TOUCH.walk && (TOUCH.mx || TOUCH.my));
-  const maxSpd = (d0 ? d0.speed || 6.3 : 6.3) * (walking ? 0.52 : 1) * (p.crouch ? 0.34 : 1) * (p.zoom && d0 && d0.zoom === 'scope' ? 0.72 : 1);
+  const maxSpd = (d0 ? d0.speed || 6.3 : 6.3) * (walking ? 0.52 : 1) * (p.crouch ? 0.34 : 1) * (down ? 0.5 : 1) * (p.zoom && d0 && d0.zoom === 'scope' ? 0.72 : 1);
   if (p.onGround) {
     const spd = Math.hypot(p.vel.x, p.vel.z);
     if (spd > 0) { const drop = Math.max(spd, 2.54) * 4 * dt, ns = Math.max(0, spd - drop) / spd; p.vel.x *= ns; p.vel.z *= ns; }
     accelerate(p, wx, wz, wl > 0 ? maxSpd : 0, 10, dt);
   } else accelerate(p, wx, wz, wl > 0 ? Math.min(maxSpd, 0.76) : 0, 10, dt);
-  if (keys.Space && p.onGround && !frozen && !busy) { p.vel.y = JUMP_V; p.onGround = false; }
+  if (keys.Space && p.onGround && !frozen && !busy && !down) { p.vel.y = JUMP_V; p.onGround = false; }
   for (const o of actors) {
     if (o === p || !o.alive) continue;
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
@@ -379,7 +379,7 @@ function updatePlayer(dt) {
   moveActor(p, dt);
   // 武器操作
   const w = curW(p);
-  if (w && !BuyUI.open && !RadioUI.open && !busy) {
+  if (w && !BuyUI.open && !RadioUI.open && !busy && !down) {
     const d = w.def;
     if (mouse.left && d.type !== 'c4') {
       if (d.auto || d.type === 'knife') fireWeapon(p);
@@ -428,6 +428,7 @@ function updatePlayer(dt) {
     else if (p.slot === 4 && inSite(p) && !p.planting) prompt = '按住左鍵安裝 C4';
     $('usePrompt').textContent = prompt;
   }
+  if (eEdge && game.mode === 'br' && (p.downed || brReviveCand(p))) eEdge = false;
   if (eEdge && NET.client) { eEdge = false; if (!nearBomb && (useItem || useHost)) NET.send({ t: 'u' }); }
   if (eEdge && useHost && p.team === 'CT') { eEdge = false; useHostage(p, useHost); }
   if (eEdge) { eEdge = false; if (!nearBomb && useItem && items.includes(useItem)) { if (useItem.kind !== 'c4' || p.team === 'T') swapPickup(p, useItem); useItem = null; } }
@@ -465,7 +466,7 @@ function updateWeaponState(a, dt) {
 }
 function animateModel(a, dt) {
   const m = a.model, u = m.userData;
-  m.position.set(a.pos.x, a.pos.y, a.pos.z);
+  m.position.set(a.pos.x, a.pos.y + (a.downed && a.alive ? 0.3 : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
   if (!a.alive) {
     a.deathT += dt; const k = Math.min(1, a.deathT / 0.55), e = k * k * (k < 1 ? 1 : 1);
@@ -475,7 +476,7 @@ function animateModel(a, dt) {
     for (const g of u.guns) g.visible = false; u.flash.visible = false;
     return;
   }
-  m.rotation.set(a.drop === 'fall' ? -1.25 : 0, a.yaw, 0);
+  m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : a.downed ? -1.38 : 0, a.yaw, 0);
   for (const g of u.guns) g.visible = true;
   const spd = Math.hypot(a.vel.x, a.vel.z);
   a.walkPhase += dt * spd * 1.7;
@@ -501,7 +502,7 @@ function animateModel(a, dt) {
 // ---------- 攝影機 / 觀戰 / 第一人稱模型 ----------
 function resetSpectator() { specTarget = null; deathCamT = 0; if (specHidden) { specHidden.model.visible = true; specHidden = null; } }
 function cycleSpec() {
-  const list = actors.filter(a => a.alive && a !== player && !a.isHostage), mates = list.filter(a => a.team === player.team), pool = mates.length ? mates : list;
+  const list = actors.filter(a => a.alive && a !== player && !a.isHostage), mates = list.filter(a => game.mode === 'br' ? a.squad === player.squad : a.team === player.team), pool = mates.length ? mates : list;
   if (specHidden) { specHidden.model.visible = true; specHidden = null; }
   if (!pool.length) { specTarget = null; return; }
   specTarget = pool[(pool.indexOf(specTarget) + 1) % pool.length];
@@ -633,17 +634,17 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !player.downed && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !player.downed && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
-  else if (game.state !== 'boot') { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } }
+  else if (game.state !== 'boot') { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } brTags(); }
   if (game.state !== 'boot') render();
 }
 
@@ -693,7 +694,7 @@ function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox
 $('startBtn').onclick = () => {
   if (NET.client) return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
-  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn');
+  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn'); game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
   try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }
@@ -722,7 +723,7 @@ $('netHost').onclick = () => NET.hostRoom();
 $('netJoin').onclick = () => NET.joinRoom($('netCode').value);
 $('netCode').onkeydown = e => { if (e.key === 'Enter') NET.joinRoom($('netCode').value); };
 $('netLeave').onclick = () => NET.leave();
-document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
+document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"], .opt[data-k="brteam"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
 // 訓練營是 2v2 小場地:選它時每隊人數自動改成 2
 { const yb = document.querySelector('.opt[data-k="map"] button[data-v="yard"]'); if (yb) yb.addEventListener('click', () => { const b = document.querySelector('.opt[data-k="size"] button[data-v="2"]'); if (b && !b.classList.contains('on')) b.click(); }); }
 // 房間視窗

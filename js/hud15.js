@@ -291,7 +291,7 @@ const HUD15 = {
     for (const a of actors) {
       if (!a.alive || a === v) continue;
       if (a.isHostage) { if (game.mode === 'cs' && !a.rescued) put(a.pos.x, a.pos.z, a.pos.y, 'rgba(110,160,255,.95)'); continue; }
-      if (a.team !== player.team) continue;
+      if (game.mode === 'br' ? a.squad !== player.squad : a.team !== player.team) continue;
       put(a.pos.x, a.pos.z, a.pos.y, bomb.carrier === a && player.team === 'T' ? 'rgba(255,60,40,.95)' : 'rgba(255,255,255,.9)');
     }
     if (player.team === 'T' && (bomb.state === 'planted' || bomb.state === 'dropped')) { const bp = bomb.state === 'planted' ? bomb.pos : bomb.item ? bomb.item.pos : null; if (bp && (bomb.state !== 'planted' || game.time % 0.6 < 0.35)) put(bp.x, bp.z, bp.y, 'rgba(255,40,30,.95)', true); }

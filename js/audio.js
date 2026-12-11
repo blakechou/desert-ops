@@ -301,8 +301,10 @@ const Snd = {
     if (!this.ready || this.ctx.state !== 'running' || !b) return;
     const c = this.ctx;
     let gain = o.vol == null ? 1 : o.vol, delay = o.delay || 0, d = 0;
+    if (o.pos && !isFinite(o.pos.x + o.pos.y + o.pos.z)) return;
     if (o.pos) {
       d = this.lp.distanceTo(o.pos);
+      if (!isFinite(d)) return;
       gain *= Math.pow(1 / (1 + d / (o.range || 10)), o.curve || 1.6);
       if (gain < 0.004) return;
       if (o.sos !== false) delay += d / 343;

@@ -132,6 +132,7 @@ function moveActor(a, dt) {
       if (b.max.x <= a.pos.x - r || b.min.x >= a.pos.x + r || b.max.z <= a.pos.z - r || b.min.z >= a.pos.z + r) continue;
       if (b.max.y <= lim && b.max.y >= ny - 0.001 && b.max.y > best) best = b.max.y;
     }
+    if (TERRAIN) { const th = terrainH(a.pos.x, a.pos.z); if (th <= lim && th > best && (th >= ny - 0.001 || (wasG && th > a.pos.y - 0.45))) best = th; }
     if (best > -Infinity) { ny = best; a.vel.y = 0; a.onGround = true; }
   } else {
     for (const b of near) {
@@ -148,6 +149,10 @@ function moveActor(a, dt) {
 }
 function hitboxes(a) {
   const x = a.pos.x, y = a.pos.y, z = a.pos.z, h = a.crouch ? 1.32 : 1.86;
+  if (a.downed) {      // 趴在地上:身體沿面向方向往前躺
+    const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), bx = (c, r, y0, y1) => { const cx = x + fx * c, cz = z + fz * c; return { min: { x: cx - r, y: y + y0, z: cz - r }, max: { x: cx + r, y: y + y1, z: cz + r } }; };
+    return [['head', bx(1.62, 0.15, 0.05, 0.38)], ['chest', bx(1.15, 0.3, 0.02, 0.42)], ['stomach', bx(0.7, 0.27, 0.02, 0.38)], ['legs', bx(0.25, 0.3, 0, 0.32)]];
+  }
   return [
     ['head', { min: { x: x - 0.14, y: y + h - 0.3, z: z - 0.14 }, max: { x: x + 0.14, y: y + h, z: z + 0.14 } }],
     ['chest', { min: { x: x - 0.26, y: y + h * 0.66, z: z - 0.24 }, max: { x: x + 0.26, y: y + h - 0.3, z: z + 0.24 } }],
@@ -328,7 +333,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (!v.alive || game.state === 'over') return;
   if (att && att !== v && !isEnemy(att, v)) return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
-  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas';
+  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed';
   if (armored) {
     const nd = dmg * pen; let ad = (dmg - nd) * 0.5;
     if (ad > v.armor) ad = v.armor;
@@ -351,7 +356,10 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   }
   if (v.isHostage && att && v.hp > 0) { addMoney(att, -150); if (v.hp > 0) hintA(att, '不要射擊人質! -$150', 1.5); }
   if (v.isBot && att && att !== v) aiOnDamaged(v, att);
-  if (v.hp <= 0) killActor(v, att, wid, part === 'head', dir);
+  if (v.hp <= 0) {
+    if (game.mode === 'br') { if (brTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
+    killActor(v, att, wid, part === 'head', dir);
+  }
 }
 function addMoney(a, n) { if (a && !a.isHostage) a.money = clamp(a.money + n, 0, MAX_MONEY); }
 function killActor(v, k, wid, hs, dir) {
@@ -426,6 +434,7 @@ function updateGrenades(dt) {
         }
       }
     }
+    if (TERRAIN) { const p = gr.pos, th = terrainH(p.x, p.z); if (p.y - 0.06 < th) { p.y = th + 0.06; gr.vel.y = Math.abs(gr.vel.y) * 0.4; gr.vel.x *= 0.7; gr.vel.z *= 0.7; } }
     gr.mesh.position.copy(gr.pos); gr.mesh.rotation.x += dt * 8; gr.mesh.rotation.z += dt * 5;
     if (gr.t <= 0) {
       scene.remove(gr.mesh); grenades.splice(i, 1);

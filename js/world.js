@@ -137,7 +137,53 @@ function mapGeo(w, h, d, cx, cy, cz, scale, ao) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
+// ======================================================================
+//  起伏地形 (吃雞地圖):數個平緩山丘相加,建築區自動壓平。坡度控制在可直接走上去的範圍
+// ======================================================================
+let TERRAIN = null, BLOCK_Y = 0;
+const TERRAIN_BOX = { min: { x: -1e4, y: -50, z: -1e4 }, max: { x: 1e4, y: 0, z: 1e4 }, floor: true, terrain: true, mat: 'sand' };
+function setTerrain(def) {
+  if (!def) { TERRAIN = null; return; }
+  const hills = def.hills.map(([x, z, h, r]) => ({ x, z, h, r2: r * r, lim: (2 * r) * (2 * r) }));
+  TERRAIN = { hills, flat: def.flat || [], maxH: hills.reduce((m, q) => m + q.h, 0) };
+  let mx = 0; for (let x = -220; x <= 220; x += 4) for (let z = -220; z <= 220; z += 4) mx = Math.max(mx, terrainH(x, z));
+  TERRAIN.maxH = mx + 0.05;
+}
+function terrainH(x, z) {
+  const T = TERRAIN; if (!T) return 0;
+  let h = 0;
+  for (const q of T.hills) { const dx = x - q.x, dz = z - q.z, d2 = dx * dx + dz * dz; if (d2 < q.lim) h += q.h * Math.exp(-2.2 * d2 / q.r2); }
+  if (h < 0.01) return 0;
+  let f = 1;
+  for (const [x1, z1, x2, z2] of T.flat) {
+    const ex = Math.max(x1 - x, 0, x - x2), ez = Math.max(z1 - z, 0, z - z2), d = Math.hypot(ex, ez);
+    if (d < 16) { const k = Math.max(0, (d - 2) / 14); f = Math.min(f, k * k * (3 - 2 * k)); if (!f) return 0; }
+  }
+  return h * f;
+}
+function terrainNormal(x, z, out = new V3()) { const e = 0.5; return out.set(terrainH(x - e, z) - terrainH(x + e, z), 2 * e, terrainH(x, z - e) - terrainH(x, z + e)).normalize(); }
+// 射線與地形:以 1.5 m 步進,找到穿越點後二分
+function terrainRay(o, d, maxT) {
+  const T = TERRAIN; if (!T) return null;
+  let t0 = 0, t1 = maxT;
+  if (Math.abs(d.y) > 1e-6) { const tm = (T.maxH - o.y) / d.y; if (d.y > 0) t1 = Math.min(t1, tm); else t0 = Math.max(t0, tm); }
+  else if (o.y > T.maxH) return null;
+  if (t0 >= t1) return null;
+  const st = 1.5; let pt = t0;
+  if (o.y + d.y * t0 < terrainH(o.x + d.x * t0, o.z + d.z * t0)) return t0 > 0 ? t0 : null;
+  for (let t = t0 + st; ; t += st) {
+    const tt = Math.min(t, t1), y = o.y + d.y * tt;
+    if (y < terrainH(o.x + d.x * tt, o.z + d.z * tt)) {
+      let a = pt, b = tt;
+      for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m < terrainH(o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+      return a;
+    }
+    if (tt >= t1) return null;
+    pt = tt;
+  }
+}
 function addBlock(x1, z1, x2, z2, h, mat = 'wall', y1 = 0, opt = {}) {
+  y1 += BLOCK_Y;
   const b = { min: { x: Math.min(x1, x2), y: y1, z: Math.min(z1, z2) }, max: { x: Math.max(x1, x2), y: y1 + h, z: Math.max(z1, z2) }, mat };
   if (!opt.noCollide) boxes.push(b);
   const w = b.max.x - b.min.x, d = b.max.z - b.min.z, cx = (b.min.x + b.max.x) / 2, cy = y1 + h / 2, cz = (b.min.z + b.max.z) / 2;
@@ -411,6 +457,24 @@ function buildMap(def) {
   const FP = fg.attributes.position, FU = fg.attributes.uv;
   for (let i = 0; i < FP.count; i++) FU.setXY(i, FP.getX(i) / 4, -FP.getZ(i) / 4);
   const floor = new THREE.Mesh(fg, MATS.ground); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
+  if (TERRAIN) {
+    const TS = MAP.maxX - MAP.minX + 30, N = Math.round(TS / 2), tg = new THREE.PlaneGeometry(TS, TS, N, N); tg.rotateX(-Math.PI / 2);
+    const P = tg.attributes.position, U = tg.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), h = terrainH(x, z); P.setY(i, h > 0.02 ? h : -0.08); U.setXY(i, x / 4, -z / 4); }
+    tg.computeVertexNormals();
+    // 依高度與坡度上色:山坡偏草綠、低處維持沙色,邊緣淡入地面
+    const col = new Float32Array(P.count * 3), Nn = tg.attributes.normal;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), z = P.getZ(i), h = P.getY(i), n = Math.sin(x * 0.37 + z * 0.11) * Math.sin(z * 0.29 - x * 0.07);
+      const g = Math.min(1, Math.max(0, (h - 0.25) / 2.2)) * (0.8 + 0.2 * n), rk = Math.min(1, Math.max(0, (0.93 - Nn.getY(i)) * 9));
+      let r = 1 - g * 0.5, gg = 1 - g * 0.28, bb = 1 - g * 0.66;
+      r += (0.78 - r) * rk; gg += (0.74 - gg) * rk; bb += (0.7 - bb) * rk;
+      col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb;
+    }
+    tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const tmat = MATS.ground.clone(); tmat.vertexColors = true;
+    const tm = new THREE.Mesh(tg, tmat); tm.receiveShadow = true; tm.renderOrder = -2; scene.add(tm);
+  }
   // ---- 建築量體 (由可行走區域的補集自動生成) ----
   const rects = buildLayout(), { w, h } = LAYOUT;
   for (const [cx, cz, ww, hh] of rects) {
@@ -458,7 +522,7 @@ function boxFree(x, z, r, y0, y1) {
 }
 function groundAt(x, z, y) {
   if (BSPW) return bspGroundAt(x, z, y);
-  let best = 0;
+  let best = TERRAIN ? terrainH(x, z) : 0;
   for (const b of queryBoxes(x, z, x, z)) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y <= y + 0.05 && b.max.y > best) best = b.max.y;
   return best;
 }
@@ -509,6 +573,10 @@ function rayWorld(o, d, maxT) {
   const test = b => { const h = rayBox(o, d, b, best ? best.t : maxT); if (h && (!best || h.t < best.t)) best = { t: h.t, ax: h.ax, sg: h.sg, box: b }; return false; };
   test(FLOOR);
   if (!gridRay(o, d, maxT, test, tE => best && best.t <= tE)) for (const b of boxes) if (!b.floor) test(b);
+  if (TERRAIN && !(best && best.box !== FLOOR && best.t < 0.01)) {
+    const tt = terrainRay(o, d, best ? best.t : maxT);
+    if (tt != null && (!best || tt < best.t)) { const p = o.x + d.x * tt, q = o.z + d.z * tt; return { t: tt, box: TERRAIN_BOX, n: terrainNormal(p, q) }; }
+  }
   if (best) best.n = new V3(best.ax === 0 ? best.sg : 0, best.ax === 1 ? best.sg : best.ax < 0 ? 1 : 0, best.ax === 2 ? best.sg : 0);
   return best;
 }
@@ -522,6 +590,7 @@ function los(x1, y1, z1, x2, y2, z2, ignoreSmoke) {
     let hit = false;
     if (!gridRay(_losO, _losD, len, b => (hit = !!rayBox(_losO, _losD, b, len)))) for (const b of boxes) if (!b.floor && rayBox(_losO, _losD, b, len)) return false;
     if (hit) return false;
+    if (TERRAIN && terrainRay(_losO, _losD, len) != null) return false;
   }
   if (!ignoreSmoke && typeof smokeBlocks === 'function' && smokeBlocks(_losO, _losD, len)) return false;
   return true;
@@ -551,7 +620,7 @@ function buildNav() {
   for (let iz = 0; iz < NAV.rows; iz++) for (let ix = 0; ix < NAV.cols; ix++) {
     const x = x0 + ix * s, z = z0 + iz * s;
     if (!isWalkCell(x, z)) continue;
-    const y = groundAt(x, z, 2.2);
+    const y = groundAt(x, z, terrainH(x, z) + 2.2);
     if (boxFree(x, z, 0.5, y + 0.47, y + 1.7)) { const n = { x, y, z, i: NAV.nodes.length, n: [] }; NAV.nodes.push(n); NAV.grid[iz * NAV.cols + ix] = n; }
   }
   const dirs = [[1, 0], [0, 1], [1, 1], [-1, 1]];
@@ -581,7 +650,7 @@ function sweepFree(x1, z1, x2, z2, r, y = 0) {
 }
 function areaFree(x, z, r, y = 0) { return boxFree(x, z, r, y + 0.47, y + 1.7); }
 // 某點最上層可站立的高度
-function topGround(x, z) { return BSPW ? bspTopGround(x, z) : groundAt(x, z, 2.2); }
+function topGround(x, z) { return BSPW ? bspTopGround(x, z) : groundAt(x, z, terrainH(x, z) + 2.2); }
 function findPath(sx, sz, tx, tz, sy = 0, ty = null) {
   const s = nearestNode(sx, sz, sy), t = nearestNode(tx, tz, ty == null ? topGround(tx, tz) : ty);
   if (!s || !t) return [{ x: tx, z: tz }];

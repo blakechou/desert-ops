@@ -150,7 +150,8 @@ function botThink(b) {
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
     if (br && d > (knifeOnly ? 14 : brEngage(b))) continue;
     if (knifeOnly && e.drop) continue;
-    if (d < bd && canSee(b, e)) { bd = d; best = e; }
+    const dp = d + (e.downed ? 25 : 0);
+    if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
   }
   if (best) {
     if (b.target !== best || !b.targetVis) {
@@ -258,6 +259,8 @@ function botArrive(b) {
 }
 function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
+  if (b.downed) { brDownedBot(b, dt); return; }
+  if (game.mode === 'br' && (game.brTeam || 1) > 1) brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }
   const frozen = game.state === 'freeze', w = curW(b), blind = t < b.blindUntil;
@@ -274,8 +277,8 @@ function updateBot(b, dt) {
     } else if (b.target && b.targetVis && b.target.alive && !blind) {
       const tg = b.target, d = Math.hypot(tg.pos.x - b.pos.x, tg.pos.z - b.pos.z);
       const ex = b.pos.x, ey = b.pos.y + b.eyeH, ez = b.pos.z, top = tg.crouch ? 1.32 : 1.86;
-      const ty = tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7);
-      const dyaw = yawTo(tg.pos.x - ex, tg.pos.z - ez), dpitch = Math.atan2(ty - ey, d);
+      const ty = tg.downed ? tg.pos.y + 0.25 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = tg.downed ? -Math.sin(tg.yaw) * 1.0 : 0, toz = tg.downed ? -Math.cos(tg.yaw) * 1.0 : 0;
+      const dyaw = yawTo(tg.pos.x + tox - ex, tg.pos.z + toz - ez), dpitch = Math.atan2(ty - ey, d);
       const settle = Math.exp(-dt * sk.settle); b.errY *= settle; b.errP *= settle;
       const goalY = dyaw + b.errY + Math.sin(t * 3.1 + b.recoilSeed) * sk.noise * 0.08, goalP = dpitch + b.errP, maxTurn = sk.turn * dt;
       b.yaw += clamp(angDiff(b.yaw, goalY), -maxTurn, maxTurn);

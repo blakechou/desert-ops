@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 4, PREFIX: 'dust15-mp-',
+  VER: 5, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -42,7 +42,7 @@ const NET = {
   settingsText() {
     const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? (b.querySelector('b') || b).textContent.replace(/\s*\(.*\)$/, '') : ''; };
     const m = optVal('mode');
-    return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : +optVal('size'), wins: m === 'br' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0 };
+    return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : +optVal('size'), wins: m === 'br' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0, bt: m === 'br' ? +optVal('brteam') || 1 : 0 };
   },
   hostList() {
     const ing = inGame();
@@ -70,7 +70,7 @@ const NET = {
       col.querySelector('.lobPick').textContent = mine === team ? '✓ 你在這一隊' : fixed ? '比賽中不能換隊' : '換到這一隊';
       col.style.cursor = fixed ? 'default' : '';
     }
-    $('lobSet').innerHTML = S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · 各自為戰,陣營只影響外觀 · 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
+    $('lobSet').innerHTML = S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · ${S.bt > 1 ? `<b>${S.bt === 2 ? '雙排' : '四排'}</b>:選同一邊顏色的玩家同一隊 ·` : '單人:各自為戰,陣營只影響外觀 ·'} 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
     const go = $('lobGo');
     if (this.host) {
       $('lobSub').textContent = ing ? '比賽進行中。新加入的朋友選好陣營就會直接進場。' : '把邀請連結傳給朋友。點左邊或右邊選陣營,空位由電腦補上,人到齊後按「開始對戰」。';
@@ -180,10 +180,10 @@ const NET = {
     this.lobbyCast();
   },
   number() { actors.forEach((a, i) => { a.nid = i; }); },
-  roster() { return actors.map(a => [a.name, a.team, a.skin, (a.isBot ? 1 : 0) | (a.isHostage ? 2 : 0) | (a.isRemote ? 4 : 0) | (a === player ? 8 : 0), a.spot || 0]); },
+  roster() { return actors.map(a => [a.name, a.team, a.skin, (a.isBot ? 1 : 0) | (a.isHostage ? 2 : 0) | (a.isRemote ? 4 : 0) | (a === player ? 8 : 0), a.spot || 0, a.squad | 0]); },
   assign(m) {
     const skin = m.skin >= 0 ? m.skin : Math.floor(Math.random() * 4);
-    let a = actors.find(b => b.isBot && !b.isHostage && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team);
+    let a = actors.find(b => b.isBot && b.reservedFor === m) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team);
     if (a) {
       scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
       a.skin = skin; a.isBot = false;
@@ -318,7 +318,7 @@ const NET = {
     this.snapT += dt; if (this.snapT < 0.05) return; this.snapT = 0;
     const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
     const A = actors.map(a => {
-      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0) | (a.drop === 'plane' ? 512 : a.drop === 'fall' ? 1024 : a.drop === 'chute' ? 2048 : 0);
+      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0) | (a.drop === 'plane' ? 512 : a.drop === 'fall' ? 1024 : a.drop === 'chute' ? 2048 : 0) | (a.downed ? 4096 : 0) | (a.reviving ? 8192 : 0);
       return [r2(a.pos.x), r2(a.pos.y), r2(a.pos.z), r3(a.yaw), r3(a.pitch), f, a.hp, w ? w.def.id : '', a.money | 0, a.kills | 0, a.deaths | 0, a.armor | 0, a.tp | 0, a.netm ? a.netm.rtt : a === player ? 0 : -1];
     });
     const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
@@ -370,6 +370,8 @@ const NET = {
     }
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
+    if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
+    if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
     if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }
     if (t === 'an') { announce(d.s); return; }
     if (t === 'ra') { const a = A(d.a); if (a) radioSay(a, d.s, !!d.v, d.d || 0, true); return; }
@@ -391,10 +393,10 @@ const NET = {
   makeActors(ro) {
     ro.forEach((r, i) => {
       let a = actors[i];
-      const [name, team, skin, f, spot] = r;
+      const [name, team, skin, f, spot, squad] = r;
       if (a && (a.team !== team || (a.skin !== skin && !(f & 2)))) { scene.remove(a.model); a.model = buildActorModel(team, skin); a.skin = skin; a.team = team; a.model.visible = a !== player; }
       if (!a) { a = makeActor(name, team, !!(f & 1), skin); a.alive = false; a.model.visible = a !== player; a.netBuf = []; a.tp = -1; actors[i] = a; }
-      a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.skill = DIFF.normal;
+      a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.squad = squad | 0; a.skill = DIFF.normal;
       if (a.isHostage) a.weapons = [null, null, null, null, null];
     });
   },
@@ -483,6 +485,7 @@ const NET = {
       a.hp = hp; a.money = mo; a.kills = ki; a.deaths = de; a.armor = ar; a.ping = ping; a.hasKit = !!(f & 128); a.helmet = !!(f & 256);
       const alive = !!(f & 1);
       if (a !== p) a.drop = f & 512 ? 'plane' : f & 1024 ? 'fall' : f & 2048 ? 'chute' : null;
+      a.downed = !!(f & 4096); a.revFlag = f & 8192 ? (a.revFlag || game.time) : 0;
       if (a === p) {
         if (tp !== p.tp) {
           p.tp = tp; p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.yaw = yw; p.pitch = 0; p.onGround = true; p.crouch = false; p.height = STAND_H;

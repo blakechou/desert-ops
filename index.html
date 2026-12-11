@@ -234,6 +234,7 @@ input[type=range]{width:150px}
 
 #gasTint{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at center,rgba(70,90,220,.08) 30%,rgba(60,70,200,.55) 100%);z-index:3}
 #brInfo{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:rgba(10,14,10,.62);color:#eee;padding:6px 16px;border-radius:8px;font:15px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none;z-index:6;white-space:nowrap}
+#brInfo .mates{display:flex;gap:10px;justify-content:center;margin-top:3px;font-size:12px}#brInfo .mates span{display:flex;align-items:center;gap:4px}#brInfo .mates i{width:9px;height:9px;border-radius:50%;display:inline-block}#brInfo .mates em{width:46px;height:5px;background:rgba(255,255,255,.2);display:inline-block;border-radius:2px;overflow:hidden}#brInfo .mates u{display:block;height:100%;background:#9fe8b0}#brInfo .mates .down{color:#ff8a6a}#brInfo .mates .down u{background:#ff6a5a}#brInfo .mates .dead{opacity:.45;text-decoration:line-through}
 #brInfo b{color:#ffd36a}#brInfo .warn,#brInfo b.warn{color:#ff8a6a}#brInfo .sub2{font-size:13px;color:#cfe8d0}
 #brMap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:rgba(8,10,8,.82);padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.18);pointer-events:none}
 #brMap canvas{display:block;width:min(78vh,78vw);height:min(78vh,78vw);border-radius:6px}
@@ -299,7 +300,7 @@ input[type=range]{width:150px}
           <button data-v="harbor"><b>港口倉庫</b><small>貨櫃堆場與碼頭</small></button>
           <button data-v="yard"><b>訓練營</b><small>2v2 小場地</small></button>
           <button data-v="bsp" id="mapBsp"><b>原版 de_dust2</b><small>需載入 CS 1.6</small></button>
-          <button data-v="island" class="brMap"><b>荒野島嶼</b><small>吃雞專用大地圖 280 × 280 m</small></button>
+          <button data-v="island" class="brMap"><b>荒野島嶼</b><small>吃雞專用大地圖 400 × 400 m・有山丘</small></button>
         </div>
         <span id="mapMsg"></span>
         <div class="mLabel">對戰設定</div>
@@ -309,6 +310,7 @@ input[type=range]{width:150px}
         <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
         <div class="row noBr"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
         <div class="row brOnly"><label class="k">參賽人數</label><div class="opt" data-k="brn"><button data-v="10">10 人</button><button data-v="16" class="on">16 人</button><button data-v="24">24 人</button></div></div>
+        <div class="row brOnly"><label class="k">組隊</label><div class="opt" data-k="brteam"><button data-v="1" class="on">單人</button><button data-v="2">雙排</button><button data-v="4">四排</button></div></div>
       </section>
       <aside class="mSide">
         <div class="mCard" id="netRow">
@@ -379,21 +381,22 @@ input[type=range]{width:150px}
 <script src="js/textures.js?v=18"></script>
 <script src="js/assets.js?v=18"></script>
 <script src="js/photo.js?v=18"></script>
-<script src="js/audio.js?v=18"></script>
-<script src="js/world.js?v=19"></script>
-<script src="js/maps.js?v=22"></script>
+<script src="js/audio.js?v=19"></script>
+<script src="js/world.js?v=20"></script>
+<script src="js/maps.js?v=23"></script>
 <script src="js/fx.js?v=18"></script>
 <script src="js/body.js?v=18"></script>
 <script src="js/models.js?v=18"></script>
-<script src="js/gold.js?v=19"></script>
-<script src="js/game.js?v=19"></script>
-<script src="js/ai.js?v=19"></script>
-<script src="js/br.js?v=2"></script>
+<script src="js/gold.js?v=20"></script>
+<script src="js/game.js?v=20"></script>
+<script src="js/ai.js?v=20"></script>
+<script src="js/br.js?v=3"></script>
+<script src="js/island.js?v=1"></script>
 <script src="js/bsp.js?v=18"></script>
-<script src="js/hud15.js?v=19"></script>
+<script src="js/hud15.js?v=20"></script>
 <script src="js/post.js?v=18"></script>
-<script src="js/net.js?v=24"></script>
-<script src="js/ui.js?v=22"></script>
+<script src="js/net.js?v=25"></script>
+<script src="js/ui.js?v=23"></script>
 <script src="js/touch.js?v=20"></script>
 </body>
 </html>
