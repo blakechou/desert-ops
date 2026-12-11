@@ -40,8 +40,9 @@ const NET = {
   lobbyShown: false,
   showLobby(on) { this.lobbyShown = on && this.active; $('lobby').classList.toggle('hide', !this.lobbyShown); if (this.lobbyShown) this.renderLobby(); },
   settingsText() {
-    const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? b.textContent.replace(/\s*\(.*\)$/, '') : ''; };
-    return { map: lab('map'), mode: optVal('mode') === 'cs' ? '人質救援' : '炸彈拆除', size: +optVal('size'), wins: +optVal('wins'), diff: lab('diff') };
+    const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? (b.querySelector('b') || b).textContent.replace(/\s*\(.*\)$/, '') : ''; };
+    const m = optVal('mode');
+    return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : +optVal('size'), wins: m === 'br' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0 };
   },
   hostList() {
     const ing = inGame();
@@ -69,7 +70,7 @@ const NET = {
       col.querySelector('.lobPick').textContent = mine === team ? '✓ 你在這一隊' : fixed ? '比賽中不能換隊' : '換到這一隊';
       col.style.cursor = fixed ? 'default' : '';
     }
-    $('lobSet').innerHTML = `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
+    $('lobSet').innerHTML = S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · 各自為戰,陣營只影響外觀 · 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
     const go = $('lobGo');
     if (this.host) {
       $('lobSub').textContent = ing ? '比賽進行中。新加入的朋友選好陣營就會直接進場。' : '把邀請連結傳給朋友。點左邊或右邊選陣營,空位由電腦補上,人到齊後按「開始對戰」。';
@@ -205,7 +206,7 @@ const NET = {
   },
   sendStart(m) {
     if (!m.actor) return;
-    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster() });
+    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, dr: m.actor.drop || null });
     m.started = true;
   },
   toBot(a, quiet) {
@@ -247,6 +248,7 @@ const NET = {
       a.yaw = +d.yw || 0; a.pitch = +d.pt || 0;
       const c = !!d.c; if (c !== a.crouch) { a.crouch = c; a.height = c ? CROUCH_H : STAND_H; }
       a.onGround = !!d.g; a.zoom = d.zm | 0; a.inp = d;
+      if (game.mode === 'br' && a.drop) { const nd = [null, 'plane', 'fall', 'chute'][d.dr | 0] || null; if (nd !== 'plane') a.drop = nd; }
       return;
     }
     if (t === 'ra') { radioSay(a, String(d.s || '').slice(0, 60), true); if (d.c) applyRadioCommand(d.c, a); return; }
@@ -305,7 +307,7 @@ const NET = {
     if (a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) { a.netStepT = (a.netStepT || 0) - dt; if (a.netStepT <= 0) { a.netStepT = 0.36; hearNoise(a, a.pos, 14); } }
     if (t > (a.spotScanT || 0)) {
       a.spotScanT = t + 0.15; const o = eyePos(a);
-      for (const e of actors) { if (!e.alive || e.team === a.team || e.isHostage || e === a) continue; if (Math.abs(angDiff(a.yaw, yawTo(e.pos.x - o.x, e.pos.z - o.z))) < 1.0 && los(o.x, o.y, o.z, e.pos.x, e.pos.y + e.height - 0.2, e.pos.z)) e.spottedUntil = t + 1.2; }
+      for (const e of actors) { if (!e.alive || !isEnemy(e, a) || e.isHostage || e === a) continue; if (Math.abs(angDiff(a.yaw, yawTo(e.pos.x - o.x, e.pos.z - o.z))) < 1.0 && los(o.x, o.y, o.z, e.pos.x, e.pos.y + e.height - 0.2, e.pos.z)) e.spottedUntil = t + 1.2; }
     }
   },
 
@@ -316,13 +318,13 @@ const NET = {
     this.snapT += dt; if (this.snapT < 0.05) return; this.snapT = 0;
     const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
     const A = actors.map(a => {
-      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0);
+      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0) | (a.drop === 'plane' ? 512 : a.drop === 'fall' ? 1024 : a.drop === 'chute' ? 2048 : 0);
       return [r2(a.pos.x), r2(a.pos.y), r2(a.pos.z), r3(a.yaw), r3(a.pitch), f, a.hp, w ? w.def.id : '', a.money | 0, a.kills | 0, a.deaths | 0, a.armor | 0, a.tp | 0, a.netm ? a.netm.rtt : a === player ? 0 : -1];
     });
     const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
     const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
     const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
-    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B };
+    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined };
     for (const m of this.members) {
       if (!m.started || !m.actor) continue;
       const a = m.actor;
@@ -366,6 +368,8 @@ const NET = {
       HUD.center((d.w === 'CT' ? '反恐小組' : '恐怖分子') + ' 獲勝!', d.r + (win ? ` — 本回合勝利 +$${d.b}` : ''), 5, d.w === 'CT' ? '#8fc3ff' : '#ff9a72');
       game.state = 'end'; BuyUI.close(); RadioUI.close(); return;
     }
+    if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
+    if (t === 'bgo') { brGameOver(); return; }
     if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }
     if (t === 'an') { announce(d.s); return; }
     if (t === 'ra') { const a = A(d.a); if (a) radioSay(a, d.s, !!d.v, d.d || 0, true); return; }
@@ -410,7 +414,8 @@ const NET = {
     camera.fov = 74; camera.updateProjectionMatrix();
     Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
     showHUD(true); $('deadInfo').classList.add('hide');
-    HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + (player.team === 'CT' ? '反恐小組' : '恐怖分子'), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72');
+    if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
+    else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + (player.team === 'CT' ? '反恐小組' : '恐怖分子'), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
     if (!locked()) showPause();
   },
   onRoster(ro) { this.makeActors(ro); if (player) { player.isBot = false; player.isRemote = false; } },
@@ -432,6 +437,11 @@ const NET = {
     p.sched = []; p.blindUntil = 0; p.accum = 0; p.nextFire = 0; p.switchEnd = 0; p.silEnd = 0; p.burstQueue = 0; p.rezoomAt = 0;
     camera.fov = 74;
     $('deadInfo').classList.add('hide');
+    if (d.br) {
+      game.state = 'live'; for (const a of actors) { a.drop = a.alive ? 'plane' : null; a.model.visible = false; a.brPlace = 0; a.kills = 0; }
+      brClientStart(d.br, 'plane'); VM.set('knife'); VM.setSil(false);
+      HUD.center('吃雞模式', '按 空白鍵 從飛機跳傘 · 落地後撿武器,待在安全區內,活到最後!', 6, '#9fe8b0'); return;
+    }
     if (actors[d.c] === p) HUD.center('第 ' + game.round + ' 回合', '你攜帶著 C4!前往 A 或 B 包點,按 5 拿出炸彈並按住左鍵安裝', FREEZE_TIME + 2, '#9cff7a');
     else if (game.mode === 'cs') HUD.center('第 ' + game.round + ' 回合', p.team === 'CT' ? '人質救援:找到人質,按 E 帶他們回 CT 重生區' : '人質救援:守住人質,別讓 CT 救走', FREEZE_TIME + 2);
     else HUD.center('第 ' + game.round + ' 回合', '購買時間 — 按 B 開啟購買選單,按 < > 購買子彈', FREEZE_TIME);
@@ -465,12 +475,14 @@ const NET = {
     game.round = s.rd; game.score.CT = s.sc[0]; game.score.T = s.sc[1];
     game.freezeEnd = s.fe; game.roundEnd = s.re; game.buyEnd = s.be; game.tSite = s.ts;
     if (prev === 'freeze' && s.st === 'live') HUD.center('', '', 0);
+    if (s.z) brZoneFromNet(s.z);
     const p = player, money0 = p.money;
     s.A.forEach((r, i) => {
       const a = actors[i]; if (!a) return;
       const [x, y, z, yw, pt, f, hp, wid, mo, ki, de, ar, tp, ping] = r;
       a.hp = hp; a.money = mo; a.kills = ki; a.deaths = de; a.armor = ar; a.ping = ping; a.hasKit = !!(f & 128); a.helmet = !!(f & 256);
       const alive = !!(f & 1);
+      if (a !== p) a.drop = f & 512 ? 'plane' : f & 1024 ? 'fall' : f & 2048 ? 'chute' : null;
       if (a === p) {
         if (tp !== p.tp) {
           p.tp = tp; p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.yaw = yw; p.pitch = 0; p.onGround = true; p.crouch = false; p.height = STAND_H;
@@ -574,7 +586,7 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu ? 1 : 0, e: keys.KeyE ? 1 : 0 });
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0 });
     }
   },
 

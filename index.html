@@ -13,6 +13,53 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Mi
 canvas#view{display:block;position:fixed;left:0;top:0;width:100%;height:100%;cursor:crosshair}
 html.touchdev,html.touchdev body{touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none}
 html.touchdev .panel{touch-action:pan-y}
+/* ===== 主選單 ===== */
+#menu{background:linear-gradient(90deg,rgba(8,7,4,.88) 0%,rgba(8,7,4,.55) 55%,rgba(8,7,4,.25) 100%)}
+.menuPanel{max-width:1120px;width:95%;padding:22px 26px 18px;background:rgba(18,18,14,.86);border:1px solid rgba(255,176,0,.28);border-radius:14px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.mHead{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;border-bottom:1px solid rgba(255,176,0,.2);padding-bottom:10px;margin-bottom:14px}
+.mHead h1{font-size:40px;margin:0}
+.mTag{color:#c9b88a;font-size:15px;letter-spacing:1px}
+.mGrid{display:grid;grid-template-columns:1.45fr 1fr;gap:20px;align-items:start}
+.mLabel{color:#ffcf6a;font-size:13px;letter-spacing:2px;margin:12px 0 7px;font-weight:bold}
+.mLabel:first-child{margin-top:0}
+.opt.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+.opt.cards button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;border-radius:9px;background:rgba(44,42,34,.85);border:1px solid #4d432a;transition:border-color .12s,background .12s}
+.opt.cards button b{font-size:16px;color:#fff;font-weight:bold}
+.opt.cards button small{font-size:12px;color:#aaa;line-height:1.35}
+.opt.cards button:hover{border-color:#a07a2a}
+.opt.cards button.on{background:linear-gradient(160deg,rgba(150,100,10,.85),rgba(80,55,8,.85));border-color:#ffb000;box-shadow:0 0 0 1px #ffb000 inset}
+.opt.cards button.on small{color:#f1deb0}
+.opt.cards[data-k="mode"] button[data-v="br"].on{background:linear-gradient(160deg,rgba(40,110,70,.9),rgba(15,55,35,.9));border-color:#7fe0a0;box-shadow:0 0 0 1px #7fe0a0 inset}
+.opt.cards.maps{grid-template-columns:repeat(3,1fr)}
+#mapMsg{display:block;color:#ff9a6a;font-size:13px;margin-top:5px}
+#mapMsg:empty{display:none}
+.mMain .row label.k{width:78px}
+.mSide{display:flex;flex-direction:column;gap:10px}
+.mCard{background:rgba(0,0,0,.28);border:1px solid rgba(255,176,0,.16);border-radius:10px;padding:10px 14px}
+.mCardH,.mCard summary{color:#ffcf6a;font-size:13px;letter-spacing:2px;font-weight:bold;margin-bottom:6px;cursor:default}
+.mCard summary{cursor:pointer;margin:0;list-style:none}
+.mCard summary::before{content:"▸ ";color:#a08850}
+.mCard[open] summary::before{content:"▾ "}
+.mCard[open] summary{margin-bottom:8px}
+.mSide .row{margin:6px 0;gap:10px}
+.mSide .row label.k{width:78px;font-size:14px}
+.mSide input[type=range]{width:150px}
+.mSide .opt button{padding:6px 11px;font-size:14px}
+.netLine{display:flex;gap:6px;margin:6px 0}
+.netLine input{flex:1;min-width:0;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit;border-radius:4px}
+#netCode{text-transform:uppercase}
+#netInfo{color:#cfc29a;font-size:13px;line-height:1.7}
+#netInfo:empty{display:none}
+.mCard .keys{grid-template-columns:repeat(2,1fr);margin-top:4px;border-top:0;padding-top:0}
+.mCard .keys b{min-width:70px}
+.mFoot{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:16px;border-top:1px solid rgba(255,176,0,.2);padding-top:12px}
+.mFoot .btn.go{margin-top:0;min-width:240px;border-radius:8px;font-size:21px}
+.mFoot #loadMsg{margin-left:0}
+.brOnly,.brMap{display:none!important}
+html.brmode .brOnly{display:flex!important}
+html.brmode .opt.cards.maps button.brMap{display:flex!important}
+html.brmode .opt.cards.maps button:not(.brMap),html.brmode .noBr{display:none!important}
+@media (max-width:860px){.mGrid{grid-template-columns:1fr}.opt.cards,.opt.cards.maps{grid-template-columns:repeat(2,1fr)}}
 /* 房間視窗 */
 #lobby{z-index:24}
 .lobPanel{position:relative;max-width:780px}
@@ -163,7 +210,6 @@ input[type=range]{width:220px;accent-color:#ffb000}
 .row{margin:5px 0;gap:7px}.row label.k{width:70px;font-size:13px}
 .opt button,.btn{padding:6px 9px;font-size:13px}
 .btn.go{font-size:17px;padding:9px 26px;margin-top:6px}
-#startBtn{position:sticky;bottom:0;z-index:2;box-shadow:0 -6px 14px rgba(0,0,0,.7)}
 #netInfo,#mapMsg{padding-left:0!important}
 input[type=range]{width:150px}
 #centerMsg{font-size:26px}#subMsg{font-size:13px;white-space:normal;width:90vw;text-align:center}
@@ -181,7 +227,20 @@ input[type=range]{width:150px}
 #deadInfo{font-size:14px;bottom:auto;top:12%;white-space:normal;max-width:80vw;text-align:center}
 #progress{bottom:auto;top:62%;width:240px}
 .lobH{font-size:20px}.lobCols{margin:8px 0}.lobCol{min-height:120px;padding:8px 10px}.lobTitle{font-size:17px;margin-bottom:6px}.lobP{font-size:14px;padding:5px 8px;margin-bottom:4px}.lobVs{font-size:16px}#lobSet{font-size:12px}.lobBtns{margin-top:8px}
+.menuPanel{padding:10px 12px}.mHead{margin-bottom:6px;padding-bottom:6px}.mHead h1{font-size:24px}.mTag{font-size:12px}.mGrid{gap:10px}
+.opt.cards button{padding:6px 9px}.opt.cards button b{font-size:14px}.opt.cards button small{font-size:11px}.mLabel{margin:8px 0 5px}
+.mFoot{margin-top:8px;padding-top:8px;position:sticky;bottom:-12px;background:rgba(18,18,14,.95)}.mFoot .btn.go{min-width:160px;font-size:17px}
 }
+
+#gasTint{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at center,rgba(70,90,220,.08) 30%,rgba(60,70,200,.55) 100%);z-index:3}
+#brInfo{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:rgba(10,14,10,.62);color:#eee;padding:6px 16px;border-radius:8px;font:15px/1.4 system-ui,sans-serif;text-align:center;pointer-events:none;z-index:6;white-space:nowrap}
+#brInfo b{color:#ffd36a}#brInfo .warn,#brInfo b.warn{color:#ff8a6a}#brInfo .sub2{font-size:13px;color:#cfe8d0}
+#brMap{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:rgba(8,10,8,.82);padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.18);pointer-events:none}
+#brMap canvas{display:block;width:min(78vh,78vw);height:min(78vh,78vw);border-radius:6px}
+#brMap .brMapTip{color:#bbb;font:12px system-ui;text-align:center;margin-top:6px}
+#brMap.mini{left:auto;top:auto;right:12px;bottom:auto;top:200px;transform:none;padding:4px;background:rgba(8,10,8,.55)}
+#brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
+@media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
 </head>
 <body>
@@ -207,6 +266,9 @@ input[type=range]{width:150px}
 <div id="chat" class="hud"></div>
 <div id="progress" class="hud hide"><span id="progLabel"></span><div class="bar"><div id="progBar"></div></div></div>
 <div id="deadInfo" class="hud hide"></div>
+<div id="gasTint" class="hud"></div>
+<div id="brInfo" class="hud hide"></div>
+<div id="brMap" class="hud hide"><canvas id="brMapC" width="640" height="640"></canvas><div class="brMapTip">M 關閉 · 藍色:毒圈 · 白色虛線:下一個安全區 · 黃線:航線</div></div>
 <div id="hpBox" class="hud hide"><span><span class="ico">✚</span><span id="hp">100</span></span><span><span class="ico">⛨</span><span id="ar">0</span></span></div>
 <div id="timerBox" class="hud hide"><span class="ico">◷</span><span id="timer">1:55</span></div>
 <div id="moneyPop" class="hud"></div>
@@ -220,35 +282,70 @@ input[type=range]{width:150px}
 
 <!-- 開始選單 -->
 <div id="menu" class="overlay">
-  <div class="panel">
-    <h1>沙漠行動 1.5<small>多地圖 · 炸彈拆除模式</small></h1>
-    <div class="sub">T 要把 C4 裝在 A 或 B 包點並守到爆炸;CT 要阻止安裝或把炸彈拆除。殲滅對方也能獲勝,先贏得指定回合數的隊伍勝出。</div>
-    <div class="row"><label class="k">遊戲模式</label><div class="opt" data-k="mode"><button data-v="de" class="on">炸彈拆除 (de_)</button><button data-v="cs">人質救援 (cs_)</button></div></div>
-    <div class="row"><label class="k">地圖</label><div class="opt" data-k="map"><button data-v="dust" class="on">沙漠2</button><button data-v="town">古城巷戰</button><button data-v="harbor">港口倉庫</button><button data-v="yard">訓練營 (2v2)</button><button data-v="bsp" id="mapBsp">原版 de_dust2</button></div><span id="mapMsg" style="color:#ff9a6a;font-size:13px;flex-basis:100%;padding-left:110px"></span></div>
-    <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (顯示地圖雷達)</button></div></div>
-    <div class="row"><label class="k">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
-    <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
-    <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
-    <div class="row"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
-    <div class="row"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
-    <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高 (精細陰影 + 泛光 + 反鋸齒)</button><button data-v="mid">中 (較流暢)</button><button data-v="low">低 (手機)</button></div></div>
-    <div class="row"><label class="k">原版素材</label><button class="btn" id="goldBtn" type="button">選擇 CS 1.6 / Half-Life 資料夾</button><button class="btn" id="goldClr" type="button">清除</button><span id="goldStat" style="color:#bba;font-size:13px">檢查中…</span><input type="file" id="goldDir" webkitdirectory directory multiple style="display:none"></div>
-    <div class="row"><label class="k">原版地圖亮度</label><input type="range" id="mapBright" min="0.6" max="2.2" step="0.05" value="1.15"><span id="mapBrightV">1.15</span></div>
-    <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
-    <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
-    <div class="row" id="netRow" style="border-top:1px solid #4a4028;padding-top:10px"><label class="k">連線對戰</label><input id="netName" maxlength="12" placeholder="你的名字" style="width:120px;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netHost" type="button">建立房間</button><input id="netCode" maxlength="6" placeholder="房間代碼" style="width:100px;text-transform:uppercase;background:#1c1b16;border:1px solid #5a4d2a;color:#eee;padding:7px 9px;font-size:15px;font-family:inherit"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button><div id="netInfo" style="flex-basis:100%;padding-left:110px;color:#cfc29a;font-size:13px;line-height:1.7"></div></div>
-    <button class="btn go" id="startBtn" disabled>開始遊戲</button><span id="loadMsg">正在生成材質與音效…</span>
-    <div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div>
-    <div id="tkeys"><b>手機操作</b>:左半邊拖曳 = 移動 (輕推是靜步) · 右半邊拖曳 = 轉視角 · <b>開火</b>按住可邊打邊瞄 · <b>瞄準</b> = 開鏡/滅音器/連發 · <b>使用</b> = 撿裝備、拆 C4 (按住)、帶人質 · 下方數字鈕切換武器 · 右上 <b>Ⅱ</b> 暫停。建議橫放手機、畫質選「低」。</div>
-    <div class="keys">
-      <div><b>W A S D</b>移動</div><div><b>滑鼠</b>瞄準</div><div><b>左鍵</b>開火</div>
-      <div><b>右鍵</b>開鏡/滅音器/連發/重擊</div><div><b>空白鍵</b>跳躍</div><div><b>C / Ctrl</b>蹲下</div>
-      <div><b>Shift</b>靜步走</div><div><b>R</b>換彈</div><div><b>B</b>購買選單</div>
-      <div><b>&lt; ( , )</b>買主武器子彈</div><div><b>&gt; ( . )</b>買副武器子彈</div><div><b>G</b>丟棄武器 / C4</div>
-      <div><b>E</b>撿裝備/拆C4/帶人質</div><div><b>5</b>拿出 C4 (按住左鍵安裝)</div><div><b>1 2 3 4</b>切換武器</div>
-      <div><b>Z X V</b>無線電指令</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
-      <div><b>N</b>夜視鏡</div><div><b>Esc</b>暫停</div><div><b>滾輪</b>切換武器</div><div><b>耳機</b>可聽出 3D 方位</div>
+  <div class="panel menuPanel">
+    <div class="mHead"><h1>沙漠行動 1.5</h1><span class="mTag">多地圖 · 連線對戰 · 吃雞模式</span></div>
+    <div class="mGrid">
+      <section class="mMain">
+        <div class="mLabel">遊戲模式</div>
+        <div class="opt cards" data-k="mode">
+          <button data-v="de" class="on"><b>炸彈拆除</b><small>T 到 A / B 包點裝 C4,CT 阻止或拆除</small></button>
+          <button data-v="cs"><b>人質救援</b><small>CT 找到人質並帶回重生區</small></button>
+          <button data-v="br"><b>吃雞模式</b><small>跳傘降落、搜刮裝備、毒圈縮小,活到最後</small></button>
+        </div>
+        <div class="mLabel">地圖</div>
+        <div class="opt cards maps" data-k="map">
+          <button data-v="dust" class="on"><b>沙漠2</b><small>經典三路</small></button>
+          <button data-v="town"><b>古城巷戰</b><small>石造小鎮、可進飯店</small></button>
+          <button data-v="harbor"><b>港口倉庫</b><small>貨櫃堆場與碼頭</small></button>
+          <button data-v="yard"><b>訓練營</b><small>2v2 小場地</small></button>
+          <button data-v="bsp" id="mapBsp"><b>原版 de_dust2</b><small>需載入 CS 1.6</small></button>
+          <button data-v="island" class="brMap"><b>荒野島嶼</b><small>吃雞專用大地圖 280 × 280 m</small></button>
+        </div>
+        <span id="mapMsg"></span>
+        <div class="mLabel">對戰設定</div>
+        <div class="row"><label class="k" id="teamLabel">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
+        <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
+        <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
+        <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
+        <div class="row noBr"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
+        <div class="row brOnly"><label class="k">參賽人數</label><div class="opt" data-k="brn"><button data-v="10">10 人</button><button data-v="16" class="on">16 人</button><button data-v="24">24 人</button></div></div>
+      </section>
+      <aside class="mSide">
+        <div class="mCard" id="netRow">
+          <div class="mCardH">連線對戰</div>
+          <div class="netLine"><input id="netName" maxlength="12" placeholder="你的名字"><button class="btn" id="netHost" type="button">建立房間</button></div>
+          <div class="netLine"><input id="netCode" maxlength="6" placeholder="房間代碼"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button></div>
+          <div id="netInfo"></div>
+        </div>
+        <div class="mCard">
+          <div class="mCardH">畫面與操作</div>
+          <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高</button><button data-v="mid">中</button><button data-v="low">低 (手機)</button></div></div>
+          <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
+          <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
+          <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
+        </div>
+        <details class="mCard">
+          <summary>原版素材 (進階)</summary>
+          <div class="row"><button class="btn" id="goldBtn" type="button">選擇 CS 1.6 / Half-Life 資料夾</button><button class="btn" id="goldClr" type="button">清除</button><input type="file" id="goldDir" webkitdirectory directory multiple style="display:none"></div>
+          <div id="goldStat" style="color:#bba;font-size:13px">檢查中…</div>
+          <div class="row"><label class="k">原版地圖亮度</label><input type="range" id="mapBright" min="0.6" max="2.2" step="0.05" value="1.15"><span id="mapBrightV">1.15</span></div>
+        </details>
+        <details class="mCard">
+          <summary>操作說明</summary>
+          <div id="tkeys"><b>手機操作</b>:左半邊拖曳 = 移動 (輕推是靜步) · 右半邊拖曳 = 轉視角 · <b>開火</b>按住可邊打邊瞄 · <b>瞄準</b> = 開鏡/滅音器/連發 · <b>使用</b> = 撿裝備、拆 C4 (按住)、帶人質 · 下方數字鈕切換武器 · 右上 <b>Ⅱ</b> 暫停。建議橫放手機、畫質選「低」。</div>
+          <div class="keys">
+            <div><b>W A S D</b>移動</div><div><b>滑鼠</b>瞄準</div><div><b>左鍵</b>開火</div>
+            <div><b>右鍵</b>開鏡/滅音器</div><div><b>空白鍵</b>跳躍 / 跳傘</div><div><b>C / Ctrl</b>蹲下</div>
+            <div><b>Shift</b>靜步走</div><div><b>R</b>換彈</div><div><b>B</b>購買選單</div>
+            <div><b>&lt; &gt;</b>買子彈</div><div><b>G</b>丟棄武器</div><div><b>E</b>撿裝備 / 拆 C4</div>
+            <div><b>M</b>大地圖 (吃雞)</div><div><b>5</b>拿出 C4</div><div><b>1 2 3 4</b>切換武器</div>
+            <div><b>Z X V</b>無線電</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
+            <div><b>N</b>夜視鏡</div><div><b>Esc</b>暫停</div><div><b>滾輪</b>切換武器</div>
+          </div>
+        </details>
+      </aside>
     </div>
+    <div class="mFoot"><div><span id="loadMsg">正在生成材質與音效…</span><div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div></div><button class="btn go" id="startBtn" disabled>開始遊戲</button></div>
   </div>
 </div>
 <div id="pause" class="overlay hide"><div class="panel" style="text-align:center;max-width:460px">
@@ -283,19 +380,20 @@ input[type=range]{width:150px}
 <script src="js/assets.js?v=18"></script>
 <script src="js/photo.js?v=18"></script>
 <script src="js/audio.js?v=18"></script>
-<script src="js/world.js?v=18"></script>
-<script src="js/maps.js?v=21"></script>
+<script src="js/world.js?v=19"></script>
+<script src="js/maps.js?v=22"></script>
 <script src="js/fx.js?v=18"></script>
 <script src="js/body.js?v=18"></script>
 <script src="js/models.js?v=18"></script>
-<script src="js/gold.js?v=18"></script>
-<script src="js/game.js?v=18"></script>
-<script src="js/ai.js?v=18"></script>
+<script src="js/gold.js?v=19"></script>
+<script src="js/game.js?v=19"></script>
+<script src="js/ai.js?v=19"></script>
+<script src="js/br.js?v=2"></script>
 <script src="js/bsp.js?v=18"></script>
 <script src="js/hud15.js?v=19"></script>
 <script src="js/post.js?v=18"></script>
-<script src="js/net.js?v=23"></script>
-<script src="js/ui.js?v=21"></script>
-<script src="js/touch.js?v=19"></script>
+<script src="js/net.js?v=24"></script>
+<script src="js/ui.js?v=22"></script>
+<script src="js/touch.js?v=20"></script>
 </body>
 </html>

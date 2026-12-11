@@ -49,7 +49,7 @@ const TOUCH = {
     btn('tAlt', () => { mouse.right = true; mouse.rightEdge = true; }, () => { mouse.right = false; }, true);
     btn('tReload', () => { if (P() && player.alive) startReload(player); });
     btn('tUse', () => { keys.KeyE = true; eEdge = true; }, () => { keys.KeyE = false; });
-    btn('tBuy', () => { if (!P()) return; RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
+    btn('tBuy', () => { if (!P()) return; if (game.mode === 'br') { brShowMap(!BR.mapOpen); return; } RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
     btn('tDrop', () => { if (!P() || !player.alive) return; const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } });
     btn('tRadio', () => { if (!P()) return; const n = RadioUI.open ? (RadioUI.open % 3) + 1 : 1; if (RadioUI.open === 3) RadioUI.close(); else RadioUI.show(n); });
     btn('tScore', () => { $('scoreboard').classList.remove('hide'); HUD.scoreboard(); }, () => { $('scoreboard').classList.add('hide'); });

@@ -57,6 +57,7 @@ function botPlan(b) {
   }
 }
 function nextBotGoal(b) {
+  if (game.mode === 'br') { brNextGoal(b); return; }
   let g = b.goals.shift();
   if (!g && game.mode === 'cs') {
     const leading = actors.some(h => h.isHostage && h.leader === b), left = hostagesLeft().filter(h => !h.leader);
@@ -83,7 +84,7 @@ function canSee(b, e) {
 function hearNoise(src, pos, radius) {
   if (NET.client) return;
   for (const b of actors) {
-    if (!b.isBot || !b.alive || b.team === src.team || (b.target && b.targetVis) || b.planting || bomb.defuser === b) continue;
+    if (!b.isBot || !b.alive || !isEnemy(b, src) || b.drop || (b.target && b.targetVis) || b.planting || bomb.defuser === b) continue;
     const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z);
     if (d < radius && Math.random() < 0.7) {
       b.alertUntil = game.time + 1.5;
@@ -142,9 +143,13 @@ function applyRadioCommand(cmd, from = player) {
 function botThink(b) {
   const t = game.time, blind = t < b.blindUntil;
   let best = null, bd = 1e9;
+  const br = game.mode === 'br', knifeOnly = br && !brHasGun(b);
+  if (br) brThink(b);
   if (!blind) for (const e of actors) {
-    if (!e.alive || e.team === b.team || e.isHostage) continue;
+    if (!e.alive || !isEnemy(b, e) || e.isHostage) continue;
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
+    if (br && d > (knifeOnly ? 14 : brEngage(b))) continue;
+    if (knifeOnly && e.drop) continue;
     if (d < bd && canSee(b, e)) { bd = d; best = e; }
   }
   if (best) {
@@ -156,11 +161,11 @@ function botThink(b) {
         const k = b.skill.noise * (1 + bd / 25);
         b.errY = rand(-1, 1) * k; b.errP = rand(-0.6, 0.6) * k;
         b.aimHead = Math.random() < b.skill.head; b.campCrouch = Math.random() < 0.35;
-        if (b.team === player.team && t > (game.spotT || 0)) { radioSay(b, 'Enemy spotted.', true, 0); game.spotT = t + 12; }
+        if (!br && b.team === player.team && t > (game.spotT || 0)) { radioSay(b, 'Enemy spotted.', true, 0); game.spotT = t + 12; }
       }
     }
     b.targetVis = true; b.lastSeen.copy(best.pos); b.lastSeenT = t;
-    if (b.team === player.team) best.spottedUntil = t + 1.2;
+    if (!br && b.team === player.team) best.spottedUntil = t + 1.2;
     // 投擲物
     if (t > b.nadeT && !b.planting && bomb.defuser !== b) {
       if (b.nades.he && bd > 8 && bd < 26 && Math.random() < 0.05) botThrow(b, best.pos.x, best.pos.y + 0.5, best.pos.z, 'he');
@@ -279,7 +284,7 @@ function updateBot(b, dt) {
       b.zoom = scoped || (aug && d > 20) ? 1 : 0;
       const aimed = Math.abs(angDiff(b.yaw, goalY)) < 0.04 + 0.4 / Math.max(d, 1) && Math.abs(b.errY) < 0.2;
       let firing = false;
-      if (t >= b.reactUntil && aimed && w && b.slot !== 3 && !(d0.type === 'shotgun' && d > 22)) {
+      if (t >= b.reactUntil && aimed && w && b.slot !== 3 && !(d0.type === 'shotgun' && d > 22) && !(d0.type === 'knife' && d > 2.2)) {
         if (d0.auto) {
           if (b.burstLeft <= 0 && t >= b.burstPause) b.burstLeft = d < 10 ? Math.floor(rand(5, 10)) : d < 25 ? Math.floor(rand(3, 6)) : Math.floor(rand(1, 3));
           if (b.burstLeft > 0) { firing = true; if (fireWeapon(b)) { b.burstLeft--; if (b.burstLeft <= 0) b.burstPause = t + rand(0.2, 0.45) * (d > 20 ? 1.5 : 1); } }
@@ -293,8 +298,10 @@ function updateBot(b, dt) {
         if (t > b.strafeT) { b.strafeDir = Math.random() < 0.5 ? -1 : 1; b.strafeT = t + rand(0.35, 1.0); }
         wx = Math.cos(b.yaw) * b.strafeDir; wz = -Math.sin(b.yaw) * b.strafeDir;
         if (d > 18) { wx += -Math.sin(b.yaw) * 0.4; wz += -Math.cos(b.yaw) * 0.4; }
+        if (d0 && d0.type === 'knife' && d > 1.2) { wx = -Math.sin(b.yaw) + wx * 0.3; wz = -Math.cos(b.yaw) + wz * 0.3; }
         if (!areaFree(b.pos.x + wx * 0.8, b.pos.z + wz * 0.8, 0.4, b.pos.y)) { b.strafeDir *= -1; b.strafeT = t + 0.5; }
       }
+      if (game.mode === 'br') { const f = brFleeDir(b); if (f) { wx = f[0]; wz = f[1]; wantCrouch = false; } }
     } else {
       b.zoom = 0;
       if (blind) { b.yaw += Math.sin(t * 2.3 + b.recoilSeed) * dt * 2; }

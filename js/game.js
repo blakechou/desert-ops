@@ -326,9 +326,9 @@ function knifeAttack(a, stab) {
 function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
   if (!v.alive || game.state === 'over') return;
-  if (att && att !== v && att.team === v.team) return;
+  if (att && att !== v && !isEnemy(att, v)) return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
-  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall';
+  const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas';
   if (armored) {
     const nd = dmg * pen; let ad = (dmg - nd) * 0.5;
     if (ad > v.armor) ad = v.armor;
@@ -338,6 +338,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   v.hp -= dmg;
   if (v.netm) NET.toA(v, { t: 'hu', d: dmg, a: att ? att.nid : -1, ar: armored ? 1 : 0, w: wid });
   const hp = new V3(v.pos.x, v.pos.y + (part === 'head' ? v.height : 1.1), v.pos.z);
+  if (wid === 'gas' && v === player) Snd.play('impFlesh', { vol: 0.35, rate: 0.7 });
   if (!noSnd && wid !== 'he' && wid !== 'knife' && wid !== 'bomb') {
     if (v === player) Snd.play(wid === 'fall' ? 'land' : armored ? 'kevlar' : 'impFlesh', { vol: 0.85, rev: 0.02 });
     else if (part === 'head' && armored) Snd.play('helmet', { pos: hp, vol: att === player ? 1.1 : 0.8, range: 8, curve: 1.4 });
@@ -365,9 +366,9 @@ function killActor(v, k, wid, hs, dir) {
   if (bomb.defuser === v) cancelDefuse();
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs;
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
-  if (k && k !== v && k.team !== v.team) {
-    k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300; k.money = Math.min(MAX_MONEY, k.money + rew);
-    popA(k, '+$' + rew);
+  if (k && k !== v && isEnemy(k, v)) {
+    k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300;
+    if (game.mode === 'br') popA(k, '淘汰 ' + v.name); else { k.money = Math.min(MAX_MONEY, k.money + rew); popA(k, '+$' + rew); }
     if (k.isBot && Math.random() < 0.35) radioSay(k, 'Enemy down.', true, 0.5);
   } else if (!k && wid === 'fall') v.kills--;
   NET.ev({ t: 'k', v: v.nid, k: k ? k.nid : -1, w: wid, hs: hs ? 1 : 0, dd: v.deathDir, dr: Math.round(v.deathRoll * 100) / 100 });
@@ -377,6 +378,7 @@ function killActor(v, k, wid, hs, dir) {
   for (const s of [0, 1, 4]) if (v.weapons[s]) dropWeapon(v, s);
   for (const n of NADES) while (v.nades[n] > 0) dropNade(v, n);
   if (v.hasKit) dropKit(v);
+  if (game.mode === 'br') { if (v.armor > 30) spawnItem('armor', v.helmet ? 'helm' : 'kev', dropPos(v), throwVel(v), v); brOnKill(v, k); }
   if (v === player) onPlayerDeath(k);
   checkRoundEnd();
 }
@@ -446,7 +448,7 @@ function explodeHE(gr) {
     const c = new V3(a.pos.x, a.pos.y + a.height * 0.6, a.pos.z), d = c.distanceTo(p);
     if (d > R) continue;
     if (!los(p.x, p.y + 0.15, p.z, c.x, c.y, c.z, true) && !los(p.x, p.y + 0.15, p.z, a.pos.x, a.pos.y + a.height - 0.1, a.pos.z, true)) continue;
-    if (gr.owner !== a && gr.owner.team === a.team) continue;
+    if (gr.owner !== a && !isEnemy(gr.owner, a)) continue;
     applyDamage(a, gr.owner, 100 * Math.pow(1 - d / R, 1.3), 'chest', 'he', 0.5, c.sub(p).normalize());
   }
   const cd = camera.position.distanceTo(p);
@@ -551,7 +553,7 @@ function bombExplode() {
 // ======================================================================
 const items = [];
 function spawnItem(kind, id, pos, vel, from, w) {
-  const mesh = itemMesh(id, w && w.sil); scene.add(mesh);
+  const mesh = brItemMesh(kind, id) || itemMesh(id, w && w.sil); scene.add(mesh);
   const it = { kind, id, w, mesh, pos: pos.clone(), vel: vel.clone(), t: game.time, from, rest: false, spin: rand(-6, 6), nid: ++NET.nid };
   mesh.rotation.y = rand(0, TAU); items.push(it); return it;
 }
@@ -578,8 +580,10 @@ function dropNade(a, type) {
   if (a.alive && a.slot === 3 && !a.weapons[3]) switchSlot(a, bestSlot(a));
 }
 function dropKit(a) { if (NET.client || !a.hasKit) return; a.hasKit = false; spawnItem('kit', 'kit', dropPos(a), throwVel(a).add(new V3(rand(-0.6, 0.6), 0, rand(-0.6, 0.6))), a); }
-function itemLabel(it) { return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
+function itemLabel(it) { if (BR_KINDS[it.kind]) return brItemLabel(it); return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
 function canTake(a, it) {
+  if (BR_KINDS[it.kind]) return brCanTake(a, it);
+  if (game.mode === 'br' && it.kind === 'weapon' && a.weapons[it.w.def.slot] && a.weapons[it.w.def.slot].def.id === it.id) return a.weapons[it.w.def.slot].res < a.weapons[it.w.def.slot].def.res;
   if (it.kind === 'weapon') return !a.weapons[it.w.def.slot];
   if (it.kind === 'nade') return a.nades[it.id] < WEAPONS[it.id].max;
   if (it.kind === 'c4') return a.team === 'T';
@@ -588,19 +592,21 @@ function canTake(a, it) {
 function removeItem(it) { scene.remove(it.mesh); const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
 function takeItem(a, it) {
   removeItem(it);
-  if (it.kind === 'weapon') { a.weapons[it.w.def.slot] = it.w; if (a.isBot && it.w.def.slot === 0 && a.slot !== 0) switchSlot(a, 0); }
+  if (BR_KINDS[it.kind]) brTake(a, it);
+  else if (it.kind === 'weapon' && a.weapons[it.w.def.slot] && a.weapons[it.w.def.slot].def.id === it.id) { const w = a.weapons[it.w.def.slot]; w.res = Math.min(w.def.res, w.res + it.w.clip + it.w.res); }
+  else if (it.kind === 'weapon') { a.weapons[it.w.def.slot] = it.w; if ((a.isBot && it.w.def.slot === 0 && a.slot !== 0) || (a.slot === 2 && (a.isBot || game.mode === 'br'))) switchSlot(a, it.w.def.slot, a.isBot); }
   else if (it.kind === 'nade') { a.nades[it.id]++; syncNades(a); }
   else if (it.kind === 'c4') { giveC4(a); aiOnBecameCarrier(a); }
   else a.hasKit = true;
-  const pkMsg = it.kind === 'c4' ? '你撿起了 C4!前往包點,按 5 拿出並按住左鍵安裝' : '撿起 ' + itemLabel(it);
+  const pkMsg = it.kind === 'weapon' && a.weapons[it.w.def.slot] !== it.w ? '補充 ' + it.w.def.name + ' 彈藥' : it.kind === 'c4' ? '你撿起了 C4!前往包點,按 5 拿出並按住左鍵安裝' : '撿起 ' + itemLabel(it);
   if (a === player) {
-    Snd.play(it.kind === 'weapon' ? 'pickup' : 'pin', { vol: 0.7 }); HUD.showWeapons();
+    Snd.play(it.kind === 'weapon' || it.kind === 'armor' ? 'pickup' : 'pin', { vol: 0.7 }); HUD.showWeapons();
     HUD.hint(pkMsg, it.kind === 'c4' ? 3 : 1.6);
   } else NET.toA(a, { t: 'pk', k: it.kind, s: pkMsg });
 }
 // E 鍵:替換手上同欄位的武器
 function swapPickup(a, it) {
-  if (it.kind === 'weapon') {
+  if (it.kind === 'weapon' && !canTake(a, it)) {
     const slot = it.w.def.slot;
     if (a.weapons[slot]) dropWeapon(a, slot);
     takeItem(a, it); switchSlot(a, slot, a.isBot); return true;
@@ -623,6 +629,7 @@ function updateItems(dt) {
     else if (it.kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
     else if (it.kind === 'nade') { it.mesh.rotation.x = Math.PI / 2; }
     it.mesh.position.copy(it.pos);
+    if (BR_KINDS[it.kind] && it.rest) it.mesh.rotation.x = it.mesh.rotation.z = 0;
     for (const a of actors) {
       if (!a.alive) continue;
       if (it.from === a && game.time - it.t < 1.5) continue;
@@ -644,7 +651,7 @@ function clearRoundObjects() {
 //  購買 (CS 1.5 規則:彈藥依口徑購買)
 // ======================================================================
 function inBuyZone(a) { if (BSPW) return bspInBuy(a); const s = SPAWN[a.team]; return Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 20; }
-function canBuyNow(a) { return a.alive && (game.state === 'freeze' || (game.state === 'live' && game.time < game.buyEnd)) && inBuyZone(a); }
+function canBuyNow(a) { return game.mode !== 'br' && a.alive && (game.state === 'freeze' || (game.state === 'live' && game.time < game.buyEnd)) && inBuyZone(a); }
 function buyAmmo(a, slot, full) {
   const w = a.weapons[slot];
   if (!w || !w.def.mag) return slot === 0 ? '沒有主武器' : '沒有副武器';
@@ -716,6 +723,11 @@ function startMatch() {
   for (const a of actors) scene.remove(a.model);
   actors = [];
   game.time = 0; game.round = 0; game.score = { CT: 0, T: 0 }; game.lossStreak = { CT: 0, T: 0 };
+  if (game.mode === 'br') {
+    const pskin = brSetupActors();
+    NET.assignAll(); VM.build(player.team, pskin); clearDecals(); brStart(); Snd.startWind(); return;
+  }
+  brHideWorld();
   const names = shuffle(BOT_NAMES.slice()), enemy = game.team === 'CT' ? 'T' : 'CT';
   const pskin = game.skin >= 0 ? game.skin : Math.floor(Math.random() * 4);
   player = makeActor(NET.active ? NET.name : '你', game.team, false, pskin); actors.push(player);
@@ -771,6 +783,7 @@ function newRound() {
 }
 function checkRoundEnd() {
   if (NET.client || (game.state !== 'live' && game.state !== 'freeze')) return;
+  if (game.mode === 'br') { brCheckEnd(); return; }
   const ct = actors.some(a => a.alive && a.team === 'CT'), tt = actors.some(a => a.alive && a.team === 'T');
   if (bomb.state === 'planted') { if (!ct) endRound('T', '反恐小組全滅', 'elim'); return; }
   if (game.mode === 'cs') {
@@ -802,6 +815,7 @@ function endRound(winner, reason, kind) {
 }
 function roundLogic() {
   const t = game.time;
+  if (game.mode === 'br') { if (game.state === 'end' && t >= game.endAt) brGameOver(); return; }
   if (game.state === 'freeze' && t >= game.freezeEnd) {
     game.state = 'live';
     const caller = pick(actors.filter(a => a.team === player.team && a.alive && a.isBot)) || player;

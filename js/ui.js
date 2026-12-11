@@ -29,7 +29,7 @@ function radioSay(a, text, voice, delay = 0, fromNet) {
   if (!a || !player) return;
   if (NET.client && !fromNet) return;
   if (NET.host) NET.ev({ t: 'ra', a: a.nid, s: text, v: voice ? 1 : 0, d: delay });
-  if (a.team !== player.team) return;
+  if (a.team !== player.team || game.mode === 'br') return;
   setTimeout(() => {
     if (!a.alive && a !== player) return;
     chat(`<span class="c${a.team}">${a.name}</span> <span class="rad">(無線電)</span>: ${text}`);
@@ -197,7 +197,7 @@ function buildRadarImage() {
     g.fillRect((b.min.x - MAP.minX + 2) * s, (b.min.z - MAP.minZ + 2) * s, (b.max.x - b.min.x) * s, (b.max.z - b.min.z) * s);
   }
   g.font = 'bold 40px Arial'; g.fillStyle = 'rgba(255,220,120,.9)';
-  for (const k of ['A', 'B']) { const p = SITES[k].plant; g.fillText(k, (p[0] - MAP.minX + 2) * s - 12, (p[1] - MAP.minZ + 2) * s + 14); }
+  for (const k of ['A', 'B']) { if (SITES[k].hide) continue; const p = SITES[k].plant; g.fillText(k, (p[0] - MAP.minX + 2) * s - 12, (p[1] - MAP.minZ + 2) * s + 14); }
   radarImg = c;
 }
 function drawRadar() {
@@ -210,7 +210,8 @@ function drawRadar() {
   c.globalAlpha = 0.8; c.drawImage(radarImg, MAP.minX - 2, MAP.minZ - 2, MAP.maxX - MAP.minX + 4, MAP.maxZ - MAP.minZ + 4); c.globalAlpha = 1;
   for (const a of actors) {
     if (!a.alive || a === v || a.isHostage) continue;
-    const mate = a.team === player.team;
+    const mate = !isEnemy(a, player) && game.mode !== 'br';
+    if (a.drop === 'plane') continue;
     if (!mate && game.time > a.spottedUntil) continue;
     c.fillStyle = mate ? (a.team === 'CT' ? '#5fb0ff' : '#ffb070') : '#ff2a1a';
     c.beginPath(); c.arc(a.pos.x, a.pos.z, 1.6, 0, TAU); c.fill();
@@ -223,6 +224,7 @@ function drawRadar() {
     const bp = bomb.state === 'carried' && bomb.carrier ? bomb.carrier.pos : bomb.state === 'dropped' && bomb.item ? bomb.item.pos : bomb.pos;
     if (bomb.state !== 'carried' || bomb.carrier !== v) { c.fillStyle = bomb.state === 'planted' ? (game.time % 0.6 < 0.3 ? '#ff3020' : '#ffd040') : '#ff9020'; c.fillRect(bp.x - 1.6, bp.z - 1.2, 3.2, 2.4); }
   }
+  brRadar(c);
   c.restore();
   c.strokeStyle = 'rgba(255,172,0,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - 2, 0, TAU); c.stroke();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4, R + 4); c.lineTo(R + 4, R + 4); c.closePath(); c.fill();
@@ -243,7 +245,7 @@ const HUD = {
   killfeed(k, v, wid, hs) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
     el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
     $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); HUD15.killfeed(k, v, wid, hs);
@@ -252,6 +254,11 @@ const HUD = {
   scoreboard() {
     const row = a => `<tr class="${a.alive ? '' : 'dead'} ${a === player ? 'me' : ''}"><td class="c${a.team}">${a.name}${a.alive ? '' : ' (陣亡)'}${bomb.carrier === a && player.team === 'T' ? ' <b style="color:#ff9020">[C4]</b>' : ''}${a.hasKit && a.team === player.team ? ' <small>[拆彈器]</small>' : ''}</td><td>${a.kills}</td><td>${a.deaths}</td><td>$${a === player || a.team === player.team ? a.money : '—'}</td><td>${a.isBot ? 'BOT' : NET.active ? NET.pingOf(a) : Math.floor(rand(20, 40))}</td></tr>`;
     const tbl = team => { const list = actors.filter(a => a.team === team).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths); return `<table><tr><th class="c${team}">${TEAM_NAME[team]} — ${game.score[team]} 勝 (${list.filter(a => a.alive).length} 存活)</th><th>擊殺</th><th>死亡</th><th>金錢</th><th>延遲</th></tr>${list.map(row).join('')}</table>`; };
+    if (game.mode === 'br') {
+      const list = actors.filter(a => !a.isHostage).sort((a, b) => (b.alive - a.alive) || ((a.brPlace || 0) - (b.brPlace || 0)) || b.kills - a.kills);
+      $('scoreboard').innerHTML = `<h2>吃雞模式 — ${MAPDEFS[game.map] ? MAPDEFS[game.map].name : ''} · 存活 ${list.filter(a => a.alive).length} / ${list.length}</h2><table><tr><th>玩家</th><th>擊殺</th><th>狀態</th><th>延遲</th></tr>${list.map(a => `<tr class="${a.alive ? '' : 'dead'} ${a === player ? 'me' : ''}"><td>${esc(a.name)}</td><td>${a.kills}</td><td>${a.alive ? (a.drop === 'plane' ? '飛機上' : a.drop ? '跳傘中' : '存活') : '第 ' + (a.brPlace || '?') + ' 名'}</td><td>${a.isBot ? 'BOT' : (a.ping | 0)}</td></tr>`).join('')}</table>`;
+      return;
+    }
     $('scoreboard').innerHTML = `<h2>沙漠2 — 第 ${game.round} 回合 · ${game.wins} 勝制 · ${game.mode === 'cs' ? '人質救援模式' : '炸彈拆除模式'}</h2>${tbl('CT')}${tbl('T')}`;
   },
   update(dt) {
@@ -334,6 +341,7 @@ function updatePlayer(dt) {
   VM.swayX = clamp(VM.swayX - mouse.dx * 0.00012, -0.03, 0.03); VM.swayY = clamp(VM.swayY + mouse.dy * 0.00012, -0.03, 0.03);
   if (!p.alive) { if (mouse.leftEdge) cycleSpec(); mouse.dx = mouse.dy = 0; mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   mouse.dx = mouse.dy = 0;
+  if (p.drop && game.mode === 'br') { brPlayerAir(p, dt); mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   const frozen = game.state === 'freeze';
   // 拆彈 (按住 E)
   const nearBomb = bomb.state === 'planted' && p.team === 'CT' && Math.hypot(p.pos.x - bomb.pos.x, p.pos.z - bomb.pos.z) < 1.7 && Math.abs(p.pos.y - bomb.pos.y) < 1.5;
@@ -396,8 +404,8 @@ function updatePlayer(dt) {
   if (scanT <= 0) {
     scanT = 0.1;
     const o = eyePos(p), f = fwd(p.yaw + p.punchY, p.pitch + p.punchP), res = traceShot(p, o, f, 120), el = $('targetName');
-    if (res.hit) { const a = res.hit.actor, mate = a.team === p.team; el.innerHTML = a.isHostage ? `<span class="cH">${a.name} ❤ ${a.hp}</span>` : `<span class="c${a.team}">${mate ? '隊友' : '敵人'}:${a.name}${mate ? ' ❤ ' + a.hp : ''}</span>`; } else el.textContent = '';
-    for (const e of actors) { if (!e.alive || e.team === p.team || e.isHostage) continue; if (Math.abs(angDiff(p.yaw, yawTo(e.pos.x - o.x, e.pos.z - o.z))) < 1.0 && los(o.x, o.y, o.z, e.pos.x, e.pos.y + e.height - 0.2, e.pos.z)) e.spottedUntil = t + 1.2; }
+    if (res.hit) { const a = res.hit.actor, mate = !isEnemy(a, p); el.innerHTML = a.isHostage ? `<span class="cH">${a.name} ❤ ${a.hp}</span>` : `<span class="c${a.team}">${mate ? '隊友' : '敵人'}:${a.name}${mate ? ' ❤ ' + a.hp : ''}</span>`; } else el.textContent = '';
+    for (const e of actors) { if (!e.alive || !isEnemy(e, p) || e.isHostage) continue; if (Math.abs(angDiff(p.yaw, yawTo(e.pos.x - o.x, e.pos.z - o.z))) < 1.0 && los(o.x, o.y, o.z, e.pos.x, e.pos.y + e.height - 0.2, e.pos.z)) e.spottedUntil = t + 1.2; }
     useItem = null; let bestS = 1e9;
     for (const it of items) {
       const dx = it.pos.x - p.pos.x, dz = it.pos.z - p.pos.z, dd = Math.hypot(dx, dz);
@@ -467,7 +475,7 @@ function animateModel(a, dt) {
     for (const g of u.guns) g.visible = false; u.flash.visible = false;
     return;
   }
-  m.rotation.set(0, a.yaw, 0);
+  m.rotation.set(a.drop === 'fall' ? -1.25 : 0, a.yaw, 0);
   for (const g of u.guns) g.visible = true;
   const spd = Math.hypot(a.vel.x, a.vel.z);
   a.walkPhase += dt * spd * 1.7;
@@ -513,6 +521,7 @@ function zoomFov(p) {
 let camWasG = true, camAirVy = 0, camDip = 0, camDipV = 0, camBobT = 0;
 function updateCamera(dt) {
   const p = player;
+  if (game.mode === 'br' && brCamera(p, dt)) return;
   if (p.alive) {
     // 落地時視角下沉、跑動時輕微起伏
     if (!camWasG && p.onGround) camDipV = clamp(-camAirVy * 0.13, 0, 1.3);
@@ -605,11 +614,12 @@ function updateGoldVM(dt, u) {
 let last = performance.now();
 function update(dt) {
   if (NET.client) NET.clientTick(dt); else roundLogic();
+  if (game.mode === 'br') brTick(dt);
   updatePlayer(dt);
   if (BSPW) bspLightTick(dt);
   updateEnv(dt); updateAtmos(dt); Snd.setEnv(ENV.indoor);
-  if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) updateBot(a, dt); else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
-  for (const a of actors) { if (a.alive) updateWeaponState(a, dt); animateModel(a, dt); }
+  if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
+  for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
   updateTracers(dt);
@@ -623,17 +633,17 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
-  else if (game.state !== 'boot') { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); }
+  else if (game.state !== 'boot') { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } }
   if (game.state !== 'boot') render();
 }
 
@@ -661,6 +671,17 @@ function renderSkinOptions() {
   (grp.querySelector(`button[data-v="${sel}"]`) || grp.firstChild).classList.add('on');
 }
 renderSkinOptions();
+// 吃雞模式:切換選單內容 (只顯示吃雞地圖、隱藏每隊人數 / 勝場)
+function syncModeMenu() {
+  const br = optVal('mode') === 'br', map = optVal('map');
+  document.documentElement.classList.toggle('brmode', br);
+  $('teamLabel').textContent = br ? '外觀陣營' : '陣營';
+  const mb = sel => document.querySelector('.opt[data-k="map"] button[data-v="' + sel + '"]');
+  if (br && !MAPDEFS[map]?.br) mb('island').click();
+  else if (!br && MAPDEFS[map]?.br) mb('dust').click();
+}
+document.querySelector('.opt[data-k="mode"]').addEventListener('click', () => setTimeout(syncModeMenu, 0));
+syncModeMenu();
 $('sens').oninput = e => { $('sensV').textContent = e.target.value; };
 $('vol').oninput = e => { $('volV').textContent = Math.round(e.target.value * 100) + '%'; Snd.setVol(+e.target.value); };
 try {
@@ -672,7 +693,7 @@ function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox
 $('startBtn').onclick = () => {
   if (NET.client) return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
-  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map');
+  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn');
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
   try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }
@@ -691,6 +712,7 @@ function backToMenu() {
   BuyUI.close(); RadioUI.close(); Snd.stopWind(); Snd.resume(); clearRoundObjects();
   $('over').classList.add('hide');
   for (const a of actors) scene.remove(a.model); actors = [];
+  brHideWorld();
   if (NET.host) NET.lobbyCast();
 }
 $('againBtn').onclick = () => { if (NET.client) return; $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
@@ -700,7 +722,7 @@ $('netHost').onclick = () => NET.hostRoom();
 $('netJoin').onclick = () => NET.joinRoom($('netCode').value);
 $('netCode').onkeydown = e => { if (e.key === 'Enter') NET.joinRoom($('netCode').value); };
 $('netLeave').onclick = () => NET.leave();
-document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
+document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
 // 訓練營是 2v2 小場地:選它時每隊人數自動改成 2
 { const yb = document.querySelector('.opt[data-k="map"] button[data-v="yard"]'); if (yb) yb.addEventListener('click', () => { const b = document.querySelector('.opt[data-k="size"] button[data-v="2"]'); if (b && !b.classList.contains('on')) b.click(); }); }
 // 房間視窗

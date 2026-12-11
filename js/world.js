@@ -356,6 +356,7 @@ function buildFar(def = {}) {
   for (let i = 0; i < 110; i++) {
     const ang = srand() * TAU, r = srange(90, 170), x = Math.cos(ang) * r, z = Math.sin(ang) * r * 1.05;
     const w = srange(8, 22), d = srange(8, 22), h = srange(10, 28);
+    if (def.noCity) break;
     if (Math.abs(x) - w / 2 < 76 && Math.abs(z) - d / 2 < 84) continue;
     if (def.seaSouth && z < -60) continue;
     const geo = mapGeo(w, h, d, x, h / 2, z, 4, false); geo.translate(x, h / 2, z); addStatic(geo, MATS.far);
@@ -378,10 +379,10 @@ function buildFar(def = {}) {
 }
 // 地面:接觸陰影 + 髒污 + 踩踏路徑
 function buildGroundOverlay() {
-  const W = 1024, H = 1024, X0 = -74, Z0 = -82, SX = 148, SZ = 164, c = makeCanvas(W, H), g = c.getContext('2d');
+  const big = MAP.maxX - MAP.minX > 200, W = big ? 2048 : 1024, H = W, X0 = MAP.minX - 3, Z0 = MAP.minZ - 3, SX = MAP.maxX - MAP.minX + 6, SZ = MAP.maxZ - MAP.minZ + 6, c = makeCanvas(W, H), g = c.getContext('2d');
   const tx = x => (x - X0) / SX * W, tz = z => (z - Z0) / SZ * H;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < (big ? 700 : 220); i++) {
     const x = srand() * W, y = srand() * H, r = srange(20, 100), a = srange(0.04, 0.12), gr = g.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, `rgba(95,72,45,${a})`); gr.addColorStop(1, 'rgba(95,72,45,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -392,9 +393,12 @@ function buildGroundOverlay() {
     r.filter(k => PTS[k]).forEach((k, i) => { const [x, z] = PTS[k]; i ? g.lineTo(tx(x), tz(z)) : g.moveTo(tx(x), tz(z)); }); g.stroke();
   }
   const grounded = boxes.filter(b => !b.floor && b.min.y < 0.05);
-  for (const [blur, e, a] of [[5, 0.2, 0.55], [16, 0.9, 0.25]]) {
-    g.filter = `blur(${blur}px)`; g.fillStyle = `rgba(0,0,0,${a})`;
-    for (const b of grounded) g.fillRect(tx(b.min.x - e), tz(b.min.z - e), (b.max.x - b.min.x + 2 * e) / SX * W, (b.max.z - b.min.z + 2 * e) / SZ * H);
+  // 先把所有量體畫在暫存畫布上,再整張模糊一次 (逐一模糊數千個方塊會讓 GPU 逾時重置)
+  const tmp = makeCanvas(W, H), tg = tmp.getContext('2d');
+  for (const [blur, e, a] of [[5 * W / 1024, 0.2, 0.55], [16 * W / 1024, 0.9, 0.25]]) {
+    tg.clearRect(0, 0, W, H); tg.fillStyle = '#000';
+    for (const b of grounded) tg.fillRect(tx(b.min.x - e), tz(b.min.z - e), (b.max.x - b.min.x + 2 * e) / SX * W, (b.max.z - b.min.z + 2 * e) / SZ * H);
+    g.filter = `blur(${blur}px)`; g.globalAlpha = a; g.drawImage(tmp, 0, 0); g.globalAlpha = 1;
   }
   g.filter = 'none';
   const geo = new THREE.PlaneGeometry(SX, SZ); geo.rotateX(-Math.PI / 2);
@@ -403,7 +407,7 @@ function buildGroundOverlay() {
 }
 
 function buildMap(def) {
-  const fg = new THREE.PlaneGeometry(400, 400); fg.rotateX(-Math.PI / 2);
+  const FS = MAP.maxX - MAP.minX > 200 ? 1100 : 400, fg = new THREE.PlaneGeometry(FS, FS); fg.rotateX(-Math.PI / 2);
   const FP = fg.attributes.position, FU = fg.attributes.uv;
   for (let i = 0; i < FP.count; i++) FU.setXY(i, FP.getX(i) / 4, -FP.getZ(i) / 4);
   const floor = new THREE.Mesh(fg, MATS.ground); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
@@ -429,6 +433,7 @@ function buildMap(def) {
 // ======================================================================
 const CG = { size: 8, x0: -88, z0: -96, nx: 22, nz: 24, cells: null, stamp: 0, out: [] };
 function buildCollisionGrid() {
+  CG.x0 = Math.floor(MAP.minX - 17); CG.z0 = Math.floor(MAP.minZ - 17); CG.nx = Math.ceil((MAP.maxX + 17 - CG.x0) / CG.size); CG.nz = Math.ceil((MAP.maxZ + 17 - CG.z0) / CG.size);
   CG.cells = Array.from({ length: CG.nx * CG.nz }, () => []);
   for (const b of boxes) {
     if (b.floor) continue;
@@ -480,13 +485,30 @@ function rayBox(o, d, b, maxT) {
   }
   return { t: tmin, ax, sg };
 }
+// 沿碰撞格走訪射線經過的格子 (2D DDA);fn(b, tExit) 回傳 true 代表停止。射線起點在格外則回傳 false
+function gridRay(o, d, maxT, fn, cellDone) {
+  const S = CG.size, x = (o.x - CG.x0) / S, z = (o.z - CG.z0) / S;
+  if (!CG.cells || x < 0 || z < 0 || x >= CG.nx || z >= CG.nz) return false;
+  let ix = Math.floor(x), iz = Math.floor(z);
+  const ax = Math.abs(d.x), az = Math.abs(d.z), sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1;
+  const tdx = ax > 1e-9 ? S / ax : Infinity, tdz = az > 1e-9 ? S / az : Infinity;
+  let tmx = ax > 1e-9 ? (d.x > 0 ? ix + 1 - x : x - ix) * S / ax : Infinity, tmz = az > 1e-9 ? (d.z > 0 ? iz + 1 - z : z - iz) * S / az : Infinity;
+  const st = ++CG.stamp;
+  for (;;) {
+    const tE = Math.min(tmx, tmz);
+    for (const b of CG.cells[iz * CG.nx + ix]) if (b._s !== st) { b._s = st; if (fn(b)) return true; }
+    if (cellDone && cellDone(tE)) return true;
+    if (tE >= maxT) return true;
+    if (tmx < tmz) { ix += sx; tmx += tdx; if (ix < 0 || ix >= CG.nx) return true; }
+    else { iz += sz; tmz += tdz; if (iz < 0 || iz >= CG.nz) return true; }
+  }
+}
 function rayWorld(o, d, maxT) {
   if (BSPW) return bspRay(o, d, maxT);
   let best = null;
-  for (const b of boxes) {
-    const h = rayBox(o, d, b, best ? best.t : maxT);
-    if (h && (!best || h.t < best.t)) best = { t: h.t, ax: h.ax, sg: h.sg, box: b };
-  }
+  const test = b => { const h = rayBox(o, d, b, best ? best.t : maxT); if (h && (!best || h.t < best.t)) best = { t: h.t, ax: h.ax, sg: h.sg, box: b }; return false; };
+  test(FLOOR);
+  if (!gridRay(o, d, maxT, test, tE => best && best.t <= tE)) for (const b of boxes) if (!b.floor) test(b);
   if (best) best.n = new V3(best.ax === 0 ? best.sg : 0, best.ax === 1 ? best.sg : best.ax < 0 ? 1 : 0, best.ax === 2 ? best.sg : 0);
   return best;
 }
@@ -496,7 +518,11 @@ function los(x1, y1, z1, x2, y2, z2, ignoreSmoke) {
   _losO.set(x1, y1, z1); _losD.set(x2 - x1, y2 - y1, z2 - z1);
   const len = _losD.length(); if (len < 1e-6) return true; _losD.divideScalar(len);
   if (BSPW) { if (!bspLos(x1, y1, z1, x2, y2, z2)) return false; }
-  else for (const b of boxes) if (!b.floor && rayBox(_losO, _losD, b, len)) return false;
+  else {
+    let hit = false;
+    if (!gridRay(_losO, _losD, len, b => (hit = !!rayBox(_losO, _losD, b, len)))) for (const b of boxes) if (!b.floor && rayBox(_losO, _losD, b, len)) return false;
+    if (hit) return false;
+  }
   if (!ignoreSmoke && typeof smokeBlocks === 'function' && smokeBlocks(_losO, _losD, len)) return false;
   return true;
 }

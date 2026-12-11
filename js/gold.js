@@ -551,7 +551,7 @@ function goldUpdateGun(u) {
 const GOLD_DEATH = ['death1', 'death2', 'death3', 'gutshot', 'back', 'forward', 'left', 'right'];
 function animateGold(a, dt) {
   const m = a.model, u = m.userData, inst = u.gold, M = inst.M;
-  m.rotation.set(0, a.yaw, 0);
+  m.rotation.set(a.drop === 'fall' ? -1.25 : 0, a.yaw, 0);
   if (!a.alive) {
     if (u.pInst) u.pInst.mesh.visible = false;
     u.flash.visible = false;
