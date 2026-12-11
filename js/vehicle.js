@@ -121,7 +121,7 @@ function vehSpawnAll() {
     for (let r = 0; r <= 14 && !ok; r += 2) for (let k = 0; k < (r ? 8 : 1) && !ok; k++) {
       const a = k / 8 * TAU, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       const tmp = { pos: new V3(px, groundAt(px, pz, terrainH(px, pz) + 1.5), pz), yaw };
-      if (!vehBlocked(tmp, px, pz, yaw) && Math.abs(px) < ISL - 8 && Math.abs(pz) < ISL - 8) ok = [px, pz];
+      if (!vehBlocked(tmp, px, pz, yaw) && px > MAP.minX + 8 && px < MAP.maxX - 8 && pz > MAP.minZ + 8 && pz < MAP.maxZ - 8) ok = [px, pz];
     }
     if (ok) vehSpawn(ok[0], ok[1], yaw);
   }

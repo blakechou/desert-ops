@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 8, PREFIX: 'dust15-mp-',
+  VER: 9, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -261,6 +261,7 @@ const NET = {
       this.sendTo(m.conn, { t: 'br', id: t === 'b' ? d.id : 'ammo', e: err || null });
       return;
     }
+    if (game.mode === 'war' && warNetIn(a, d)) return;
     if (!a.alive) return;
     if (t === 'f') {
       const w = curW(a); if (!w || !w.def.mag || w.def.id !== d.w) return;
@@ -374,6 +375,7 @@ const NET = {
     if (t === 'bgo') { brGameOver(); return; }
     if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
     if (t === 'tf' || t === 'tb') { tankNetEv(d); return; }
+    if ((t === 'as' || t === 'wsec') && warNetEv(d)) return;
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', `兵力 反恐小組 ${d.tk[0]} : ${d.tk[1]} 恐怖分子`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }

@@ -22,7 +22,7 @@ const ISL_HILLS = [
 function brSpot(x, y, z) { BR.spots.push([x, y + BLOCK_Y, z]); }
 function brReserve(x1, z1, x2, z2) { BR.res.push([x1 - 2, z1 - 2, x2 + 2, z2 + 2]); }
 function brFree(x, z, r = 2) {
-  if (Math.abs(x) > ISL - 6 || Math.abs(z) > ISL - 6) return false;
+  if (x < MAP.minX + 6 || x > MAP.maxX - 6 || z < MAP.minZ + 6 || z > MAP.maxZ - 6) return false;
   for (const [a, b, c, d] of BR.res) if (x + r > a && x - r < c && z + r > b && z - r < d) return false;
   return true;
 }

@@ -146,7 +146,9 @@ function setTerrain(def) {
   if (!def) { TERRAIN = null; return; }
   const hills = def.hills.map(([x, z, h, r]) => ({ x, z, h, r2: r * r, lim: (2 * r) * (2 * r) }));
   TERRAIN = { hills, flat: def.flat || [], maxH: hills.reduce((m, q) => m + q.h, 0) };
-  let mx = 0; for (let x = -220; x <= 220; x += 4) for (let z = -220; z <= 220; z += 4) mx = Math.max(mx, terrainH(x, z));
+  TERRAIN.palette = def.palette || null;
+  const R = Math.max(220, ...hills.map(q => Math.max(Math.abs(q.x), Math.abs(q.z)) + 20));
+  let mx = 0; for (let x = -R; x <= R; x += 4) for (let z = -R; z <= R; z += 4) mx = Math.max(mx, terrainH(x, z));
   TERRAIN.maxH = mx + 0.05;
 }
 function terrainH(x, z) {
@@ -453,10 +455,11 @@ function buildGroundOverlay() {
 }
 
 function buildMap(def) {
-  const FS = MAP.maxX - MAP.minX > 200 ? 1100 : 400, fg = new THREE.PlaneGeometry(FS, FS); fg.rotateX(-Math.PI / 2);
+  const FS = MAP.maxX - MAP.minX > 450 ? 1700 : MAP.maxX - MAP.minX > 200 ? 1100 : 400, grass = TERRAIN && TERRAIN.palette === 'grass', fg = new THREE.PlaneGeometry(FS, FS); fg.rotateX(-Math.PI / 2);
   const FP = fg.attributes.position, FU = fg.attributes.uv;
   for (let i = 0; i < FP.count; i++) FU.setXY(i, FP.getX(i) / 4, -FP.getZ(i) / 4);
-  const floor = new THREE.Mesh(fg, MATS.ground); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
+  let fmat = MATS.ground; if (grass) { fmat = MATS.ground.clone(); fmat.color.setRGB(0.36, 0.56, 0.22); }
+  const floor = new THREE.Mesh(fg, fmat); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
   if (TERRAIN) {
     const TS = MAP.maxX - MAP.minX + 30, N = Math.round(TS / 2), tg = new THREE.PlaneGeometry(TS, TS, N, N); tg.rotateX(-Math.PI / 2);
     const P = tg.attributes.position, U = tg.attributes.uv;
@@ -468,6 +471,8 @@ function buildMap(def) {
       const x = P.getX(i), z = P.getZ(i), h = P.getY(i), n = Math.sin(x * 0.37 + z * 0.11) * Math.sin(z * 0.29 - x * 0.07);
       const g = Math.min(1, Math.max(0, (h - 0.25) / 2.2)) * (0.8 + 0.2 * n), rk = Math.min(1, Math.max(0, (0.93 - Nn.getY(i)) * 9));
       let r = 1 - g * 0.5, gg = 1 - g * 0.28, bb = 1 - g * 0.66;
+      // 綠地配色:低處草地 (和地面同色),越高越深綠
+      if (grass) { const g2 = h <= 0.02 ? 0 : Math.min(1, Math.max(0, (h - 0.3) / 6)); r = 0.36 - g2 * 0.12 + 0.02 * n; gg = 0.56 - g2 * 0.14 + 0.03 * n; bb = 0.22 - g2 * 0.08; r += (0.55 - r) * rk; gg += (0.53 - gg) * rk; bb += (0.48 - bb) * rk; }
       r += (0.78 - r) * rk; gg += (0.74 - gg) * rk; bb += (0.7 - bb) * rk;
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb;
     }
@@ -632,10 +637,29 @@ function buildNav() {
       if (navEdgeOK(a, b) && navEdgeOK(b, a)) { const c = Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 2); a.n.push([b.i, c]); b.n.push([a.i, c]); }
     }
   }
+  NAV.gridN = NAV.nodes.length;
 }
 function nearestNode(x, z, y = 0) {
   const cand = [];
-  for (const n of NAV.nodes) { if (!n.n.length) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + ((n.y - y) * 3) ** 2; if (d < 64) cand.push([d, n]); }
+  if (NAV.gridN && NAV.gridN === NAV.nodes.length) {
+    // 大地圖:直接查格子,不用掃全部節點
+    const s = NAV.step, cx = Math.round((x - (MAP.minX + 1)) / s), cz = Math.round((z - (MAP.minZ + 1)) / s), R = Math.ceil(8 / s);
+    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+      const jx = cx + dx, jz = cz + dz; if (jx < 0 || jz < 0 || jx >= NAV.cols || jz >= NAV.rows) continue;
+      const n = NAV.grid[jz * NAV.cols + jx]; if (!n || !n.n.length) continue;
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2 + ((n.y - y) * 3) ** 2; if (d < 64) cand.push([d, n]);
+    }
+    if (!cand.length) for (let r = R + 1; r < Math.max(NAV.cols, NAV.rows); r++) {
+      let best = null, bd = 1e18;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const jx = cx + dx, jz = cz + dz; if (jx < 0 || jz < 0 || jx >= NAV.cols || jz >= NAV.rows) continue;
+        const n = NAV.grid[jz * NAV.cols + jx]; if (!n || !n.n.length) continue;
+        const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n; }
+      }
+      if (best) return best;
+    }
+  } else for (const n of NAV.nodes) { if (!n.n.length) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + ((n.y - y) * 3) ** 2; if (d < 64) cand.push([d, n]); }
   cand.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < Math.min(cand.length, 8); i++) if (Math.abs(cand[i][1].y - y) < 0.6 && sweepFree(x, z, cand[i][1].x, cand[i][1].z, 0.3, y)) return cand[i][1];
   if (cand.length) return cand[0][1];

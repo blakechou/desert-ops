@@ -297,6 +297,17 @@ function gunC4() {
   Cy(0.003, 0.003, 0.09, GM.red, 0.07, 0.05, 0.04); Cy(0.003, 0.003, 0.09, GM.blue, 0.073, 0.05, 0.03);
   return ud(g, { muzzle: [0, 0.08, 0], casing: null });
 }
+function gunRPG() {
+  const { g, add, B, Cz } = gunKit(), K = GM.black, S2 = GM.steel2, O = GM.olive;
+  Cz(0.045, 0.045, 1.0, O, 0, 0.06, -0.2, 16);                                  // 發射管
+  Cz(0.06, 0.05, 0.16, K, 0, 0.06, 0.32, 16);                                   // 後噴口
+  Cz(0.05, 0.05, 0.1, K, 0, 0.06, -0.12, 16);                                   // 隔熱套
+  add(new THREE.CylinderGeometry(0.075, 0.028, 0.2, 14), O, 0, 0.06, -0.8, -Math.PI / 2, 0, 0);   // 彈頭
+  add(new THREE.ConeGeometry(0.075, 0.16, 14), O, 0, 0.06, -0.98, -Math.PI / 2, 0, 0);
+  B(0.03, 0.11, 0.04, K, 0, -0.03, -0.02, 0.25); B(0.03, 0.1, 0.04, K, 0, -0.03, -0.3, 0.2);   // 握把
+  B(0.02, 0.06, 0.08, S2, 0.05, 0.11, -0.25);                                   // 瞄具
+  return ud(g, { lh: [0, -0.06, -0.3], muzzle: [0, 0.06, -1.05], eject: null, casing: null });
+}
 function gunKit2() { const { g, B } = gunKit(); B(0.13, 0.05, 0.09, GM.kit, 0, 0.025, 0); B(0.04, 0.012, 0.08, GM.steel2, 0.03, 0.055, 0); B(0.014, 0.012, 0.06, GM.red, -0.03, 0.055, 0); return ud(g, { casing: null }); }
 
 function buildGunTemplates() {
@@ -304,7 +315,7 @@ function buildGunTemplates() {
     ak47: gunAK, m4a1: gunM4, sg552: gunSG552, aug: gunAUG, mp5: gunMP5, mac10: gunMAC10, tmp: gunTMP, ump45: gunUMP, p90: gunP90,
     m3: () => gunM3(false), xm1014: () => gunM3(true), scout: gunScout, awp: gunAWP, g3sg1: () => gunAutoSniper(false), sg550: () => gunAutoSniper(true), m249: gunM249,
     glock: () => gunPistol('glock'), usp: () => gunPistol('usp'), p228: () => gunPistol('p228'), deagle: () => gunPistol('deagle'), fiveseven: () => gunPistol('fiveseven'), elites: () => gunPistol('beretta'),
-    knife: gunKnife, he: () => gunNade('he'), flash: () => gunNade('flash'), smoke: () => gunNade('smoke'), c4: gunC4, kit: gunKit2,
+    knife: gunKnife, he: () => gunNade('he'), flash: () => gunNade('flash'), smoke: () => gunNade('smoke'), c4: gunC4, kit: gunKit2, rpg: gunRPG,
   };
   for (const id in mk) { GUN_T[id] = mk[id](); for (const c of GUN_T[id].children) if (c.name === 'sil') c.visible = false; }
 }
@@ -510,7 +521,7 @@ function setActorGun(model, id, sil) {
 // ======================================================================
 //  第一人稱武器 (手臂使用玩家角色的貼圖集)
 // ======================================================================
-const VMPOS = { rifle: [0.19, -0.17, -0.43], smg: [0.18, -0.165, -0.41], sniper: [0.19, -0.175, -0.44], shotgun: [0.19, -0.172, -0.45], mg: [0.2, -0.185, -0.43], pistol: [0.16, -0.16, -0.52], knife: [0.2, -0.17, -0.37], grenade: [0.17, -0.155, -0.36], c4: [0.05, -0.2, -0.4] };
+const VMPOS = { rifle: [0.19, -0.17, -0.43], smg: [0.18, -0.165, -0.41], sniper: [0.19, -0.175, -0.44], shotgun: [0.19, -0.172, -0.45], mg: [0.2, -0.185, -0.43], pistol: [0.16, -0.16, -0.52], knife: [0.2, -0.17, -0.37], grenade: [0.17, -0.155, -0.36], c4: [0.05, -0.2, -0.4], rpg: [0.16, -0.16, -0.32] };
 const VMPOS_ID = { p90: [0.18, -0.165, -0.48], aug: [0.19, -0.17, -0.5], elites: [0.0, -0.16, -0.5], mac10: [0.17, -0.155, -0.42], tmp: [0.17, -0.155, -0.42] };
 function vmHands(id, team, si) {
   const d = WEAPONS[id], T = GUN_T[id].userData, type = d.type, P = [];

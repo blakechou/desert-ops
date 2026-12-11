@@ -78,6 +78,7 @@ const WEAPONS = {
   flash: { id: 'flash', name: 'Flashbang', slot: 3, type: 'grenade', price: 200, max: 2, rate: 1.0, speed: 6.4 },
   smoke: { id: 'smoke', name: 'Smoke Grenade', slot: 3, type: 'grenade', price: 300, max: 1, rate: 1.0, speed: 6.4 },
   c4: { id: 'c4', name: 'C4 Explosive', slot: 4, type: 'c4', price: 0, speed: 6.35 },
+  rpg: W({ id: 'rpg', name: 'RPG 火箭筒', slot: 4, type: 'rpg', price: 0, dmg: 0, rate: 1.1, mag: 1, res: 4, reload: 2.8, speed: 5.4, spread: 0.002, move: 0.03, air: 0.1, spray: 0, recoil: 0, ammo: 'rocket' }),
 };
 const NADES = ['he', 'flash', 'smoke'];
 // 換彈音效時間軸 (佔換彈時間的比例)

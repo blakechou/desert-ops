@@ -150,9 +150,10 @@ function botThink(b) {
   if (!blind) for (const e of actors) {
     if (!e.alive || !isEnemy(b, e) || e.isHostage) continue;
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
-    if ((br || war) && d > (knifeOnly ? 14 : brEngage(b))) continue;
+    const atv = war && e.veh && b.weapons[4] && b.weapons[4].def.type === 'rpg' && !b.veh;   // 工兵優先打車
+    if ((br || war) && d > (knifeOnly ? 14 : atv ? 110 : brEngage(b))) continue;
     if (knifeOnly && e.drop) continue;
-    const dp = d + (e.downed ? 25 : 0);
+    const dp = d + (e.downed ? 25 : 0) - (atv ? 45 : 0);
     if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
   }
   if (best) {
@@ -181,6 +182,7 @@ function botThink(b) {
       if (lost.alive && !b.planting && bomb.defuser !== b) setBotGoal(b, b.lastSeen.x, b.lastSeen.z); else if (!lost.alive) b.path = null;
     }
   }
+  const rpgKeep = game.mode === 'war' && warBotRPG(b);
   const w = curW(b);
   if (b.slot !== 3 && b.slot !== 4) {
     if (w && w.def.mag) {
@@ -188,7 +190,7 @@ function botThink(b) {
       else if (w.clip === 0 || (!b.target && w.clip < w.def.mag * 0.5 && w.res > 0)) startReload(b);
     } else if (b.slot === 2 && (b.weapons[0] || b.weapons[1])) switchSlot(b, bestSlot(b));
   } else if (b.slot === 3 && t > b.nextFire + 0.5) switchSlot(b, bestSlot(b));
-  else if (b.slot === 4 && !b.planting) switchSlot(b, bestSlot(b));
+  else if (b.slot === 4 && !b.planting && !rpgKeep) switchSlot(b, bestSlot(b));
   // 無線電命令
   if (b.order && !b.target) {
     if (t > b.order.until) b.order = null;
@@ -222,6 +224,15 @@ function botThink(b) {
     const moved = Math.hypot(b.pos.x - b.lastPos.x, b.pos.z - b.lastPos.z);
     if (b.path && !b.target && t > b.holdUntil && moved < 0.4 && !b.planting && bomb.defuser !== b) {
       b.stuckT++;
+      // 被停著的車擋住 (路網不知道車在哪):從車子側邊繞過去
+      const vv = islandMode() && !b.veh && VEH.list.find(v => Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z) < v.K.hz + 2.5);
+      const wp = b.path[b.pathIdx];
+      if (vv && wp && !b.vehDetour) {
+        const dx = wp.x - b.pos.x, dz = wp.z - b.pos.z, L = Math.hypot(dx, dz) || 1, px = -dz / L, pz = dx / L;
+        const side = (b.pos.x - vv.pos.x) * px + (b.pos.z - vv.pos.z) * pz >= 0 ? 1 : -1, r = vv.K.hz + 2.2;
+        b.path.splice(b.pathIdx, 0, { x: vv.pos.x + px * side * r, y: b.pos.y, z: vv.pos.z + pz * side * r });
+        b.vehDetour = t + 3; b.stuckT = 0;
+      } else if (b.vehDetour && t > b.vehDetour) b.vehDetour = 0;
       if (b.stuckT >= 2 && b.onGround) b.vel.y = JUMP_V;
       if (b.stuckT >= 3) { b.stuckT = 0; if (b.curGoal) setBotGoal(b, b.curGoal.p[0] + rand(-3, 3), b.curGoal.p[1] + rand(-3, 3)); else { const n = pick(NAV.nodes); setBotGoal(b, n.x, n.z); } }
     } else b.stuckT = 0;
@@ -281,14 +292,15 @@ function updateBot(b, dt) {
       const tg = b.target, d = Math.hypot(tg.pos.x - b.pos.x, tg.pos.z - b.pos.z);
       const ex = b.pos.x, ey = b.pos.y + b.eyeH, ez = b.pos.z, top = tg.crouch ? 1.32 : 1.86;
       const ty = tg.downed ? tg.pos.y + 0.25 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = tg.downed ? -Math.sin(tg.yaw) * 1.0 : 0, toz = tg.downed ? -Math.cos(tg.yaw) * 1.0 : 0;
-      const dyaw = yawTo(tg.pos.x + tox - ex, tg.pos.z + toz - ez), dpitch = Math.atan2(ty - ey, d);
+      let dyaw = yawTo(tg.pos.x + tox - ex, tg.pos.z + toz - ez), dpitch = Math.atan2(ty - ey, d);
+      const rpgA = w && w.def.type === 'rpg' && tg.veh ? warRpgAim(b, tg) : null; if (rpgA) { dyaw = rpgA[0]; dpitch = rpgA[1]; }
       const settle = Math.exp(-dt * sk.settle); b.errY *= settle; b.errP *= settle;
       const goalY = dyaw + b.errY + Math.sin(t * 3.1 + b.recoilSeed) * sk.noise * 0.08, goalP = dpitch + b.errP, maxTurn = sk.turn * dt;
       b.yaw += clamp(angDiff(b.yaw, goalY), -maxTurn, maxTurn);
       b.pitch += clamp(goalP - b.pitch, -maxTurn, maxTurn);
       const d0 = w && w.def, scoped = d0 && d0.zoom === 'scope', aug = d0 && d0.zoom === 'aug';
       b.zoom = scoped || (aug && d > 20) ? 1 : 0;
-      const aimed = Math.abs(angDiff(b.yaw, goalY)) < 0.04 + 0.4 / Math.max(d, 1) && Math.abs(b.errY) < 0.2;
+      const aimed = rpgA ? Math.abs(angDiff(b.yaw, goalY)) < 0.025 && Math.abs(goalP - b.pitch) < 0.03 && (!w.clip || tankClearLine(new V3(ex, ey, ez), new V3(tg.pos.x, tg.pos.y + 1.2, tg.pos.z), tg.veh)) : Math.abs(angDiff(b.yaw, goalY)) < 0.04 + 0.4 / Math.max(d, 1) && Math.abs(b.errY) < 0.2;
       let firing = false;
       if (t >= b.reactUntil && aimed && w && b.slot !== 3 && !(d0.type === 'shotgun' && d > 22) && !(d0.type === 'knife' && d > 2.2)) {
         if (d0.auto) {
@@ -308,6 +320,11 @@ function updateBot(b, dt) {
         if (!areaFree(b.pos.x + wx * 0.8, b.pos.z + wz * 0.8, 0.4, b.pos.y)) { b.strafeDir *= -1; b.strafeT = t + 0.5; }
       }
       if (game.mode === 'br') { const f = brFleeDir(b); if (f) { wx = f[0]; wz = f[1]; wantCrouch = false; } }
+      // 戰爭模式進攻中:邊打邊往據點推進,不會停在遠處對射
+      if (game.mode === 'war' && b.path && warPush(b)) {
+        const wp = b.path[b.pathIdx];
+        if (wp) { const dx = wp.x - b.pos.x, dz = wp.z - b.pos.z, dd = Math.hypot(dx, dz); if (dd < 1.2) { b.pathIdx++; if (b.pathIdx >= b.path.length) botArrive(b); } else { wx = wx * 0.35 + dx / dd; wz = wz * 0.35 + dz / dd; wantCrouch = false; } }
+      }
     } else {
       b.zoom = 0;
       if (blind) { b.yaw += Math.sin(t * 2.3 + b.recoilSeed) * dt * 2; }

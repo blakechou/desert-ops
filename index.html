@@ -64,6 +64,7 @@ html.warmode .opt.cards.maps button:not(.brMap),html.warmode .noBr{display:none!
 .opt.cards[data-k="mode"] button[data-v="war"].on{background:linear-gradient(160deg,rgba(120,80,30,.9),rgba(60,35,10,.9));border-color:#ffb860;box-shadow:0 0 0 1px #ffb860 inset}
 html.brmode .opt.cards.maps button.brMap{display:flex!important}
 html.brmode .opt.cards.maps button:not(.brMap),html.brmode .noBr{display:none!important}
+html.brmode:not(.warmode) .opt.cards.maps button.warMap{display:none!important}
 @media (max-width:860px){.mGrid{grid-template-columns:1fr}.opt.cards,.opt.cards.maps{grid-template-columns:repeat(2,1fr)}}
 /* 房間視窗 */
 #lobby{z-index:24}
@@ -107,6 +108,7 @@ html.brmode .opt.cards.maps button:not(.brMap),html.brmode .noBr{display:none!im
 #tReload{right:21vmin;bottom:38vmin;width:11vmin!important;height:11vmin!important;font-size:3vmin!important}
 #tUse{right:42vmin;bottom:8vmin;width:12vmin!important;height:12vmin!important}
 #tCar{right:42vmin;bottom:23vmin;width:12vmin!important;height:12vmin!important;background:rgba(90,120,60,.55)!important}#tCar.hide{display:none!important}
+#tAir{right:42vmin;bottom:37vmin;width:12vmin!important;height:12vmin!important;background:rgba(170,60,40,.6)!important}#tAir.hide{display:none!important}
 #tTop{position:absolute;top:1.5vmin;right:1.5vmin;display:flex;gap:1.4vmin}
 #tSlots{position:absolute;left:50%;bottom:11vmin;transform:translateX(-50%);display:flex;gap:1.4vmin}
 #touchUI .tb.s{position:static;border-radius:8px;width:auto;height:8.5vmin;padding:0 2.2vmin;font-size:3vmin;white-space:nowrap}
@@ -298,7 +300,7 @@ input[type=range]{width:150px}
           <button data-v="de" class="on"><b>炸彈拆除</b><small>T 到 A / B 包點裝 C4,CT 阻止或拆除</small></button>
           <button data-v="cs"><b>人質救援</b><small>CT 找到人質並帶回重生區</small></button>
           <button data-v="br"><b>吃雞模式</b><small>跳傘降落、搜刮裝備、毒圈縮小,活到最後</small></button>
-          <button data-v="war"><b>戰爭模式</b><small>兩軍搶佔 5 個據點、陣亡重生、開車開坦克</small></button>
+          <button data-v="war"><b>戰爭模式</b><small>大地圖搶據點、突破進攻、坦克 / 火箭筒 / 空襲</small></button>
         </div>
         <div class="mLabel">地圖</div>
         <div class="opt cards maps" data-k="map">
@@ -308,6 +310,7 @@ input[type=range]{width:150px}
           <button data-v="yard"><b>訓練營</b><small>2v2 小場地</small></button>
           <button data-v="bsp" id="mapBsp"><b>原版 de_dust2</b><small>需載入 CS 1.6</small></button>
           <button data-v="island" class="brMap"><b>荒野島嶼</b><small>吃雞專用大地圖 400 × 400 m・有山丘</small></button>
+          <button data-v="valley" class="brMap warMap"><b>山谷戰線</b><small>戰爭專用 600 × 600 m・7 個據點、綠色河谷</small></button>
         </div>
         <span id="mapMsg"></span>
         <div class="mLabel">對戰設定</div>
@@ -316,6 +319,7 @@ input[type=range]{width:150px}
         <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
         <div class="row noBr"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
+        <div class="row warOnly"><label class="k">玩法</label><div class="opt" data-k="warmode"><button data-v="conq" class="on">征服 (搶據點)</button><button data-v="rush">突破 (CT 進攻、T 防守)</button></div></div>
         <div class="row warOnly"><label class="k">每隊人數</label><div class="opt" data-k="warn"><button data-v="8">8 人</button><button data-v="12" class="on">12 人</button><button data-v="16">16 人</button></div></div>
         <div class="row brOnly"><label class="k">參賽人數</label><div class="opt" data-k="brn"><button data-v="10">10 人</button><button data-v="16" class="on">16 人</button><button data-v="24">24 人</button></div></div>
         <div class="row brOnly"><label class="k">組隊</label><div class="opt" data-k="brteam"><button data-v="1" class="on">單人</button><button data-v="2">雙排</button><button data-v="4">四排</button></div></div>
@@ -385,30 +389,31 @@ input[type=range]{width:150px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="js/core.js?v=20"></script>
+<script src="js/core.js?v=21"></script>
 <script src="js/textures.js?v=18"></script>
 <script src="js/assets.js?v=18"></script>
 <script src="js/photo.js?v=18"></script>
 <script src="js/audio.js?v=19"></script>
-<script src="js/world.js?v=21"></script>
+<script src="js/world.js?v=22"></script>
 <script src="js/maps.js?v=23"></script>
 <script src="js/fx.js?v=18"></script>
 <script src="js/body.js?v=18"></script>
-<script src="js/models.js?v=18"></script>
+<script src="js/models.js?v=19"></script>
 <script src="js/gold.js?v=21"></script>
-<script src="js/game.js?v=25"></script>
-<script src="js/ai.js?v=23"></script>
+<script src="js/game.js?v=26"></script>
+<script src="js/ai.js?v=24"></script>
 <script src="js/br.js?v=7"></script>
-<script src="js/island.js?v=2"></script>
-<script src="js/vehicle.js?v=7"></script>
-<script src="js/tank.js?v=1"></script>
+<script src="js/island.js?v=3"></script>
+<script src="js/valley.js?v=1"></script>
+<script src="js/vehicle.js?v=8"></script>
+<script src="js/tank.js?v=2"></script>
 <script src="js/barrel.js?v=2"></script>
-<script src="js/war.js?v=2"></script>
+<script src="js/war.js?v=3"></script>
 <script src="js/bsp.js?v=18"></script>
 <script src="js/hud15.js?v=20"></script>
 <script src="js/post.js?v=18"></script>
-<script src="js/net.js?v=29"></script>
-<script src="js/ui.js?v=27"></script>
-<script src="js/touch.js?v=22"></script>
+<script src="js/net.js?v=30"></script>
+<script src="js/ui.js?v=28"></script>
+<script src="js/touch.js?v=23"></script>
 </body>
 </html>

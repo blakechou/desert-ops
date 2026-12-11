@@ -23,6 +23,7 @@ const TOUCH = {
       <div class="tb" id="tReload">換彈</div>
       <div class="tb" id="tUse">使用<br><small>E</small></div>
       <div class="tb hide" id="tCar">上車<br><small>F</small></div>
+      <div class="tb hide" id="tAir">空襲</div>
       <div id="tTop"><div class="tb s" id="tBuy">購買</div><div class="tb s" id="tDrop">丟棄</div><div class="tb s" id="tRadio">無線電</div><div class="tb s" id="tScore">計分</div><div class="tb s" id="tPause">Ⅱ</div></div>
       <div id="tSlots"></div>`;
     document.body.appendChild(d); this.el = d;
@@ -51,6 +52,7 @@ const TOUCH = {
     btn('tReload', () => { if (P() && player.alive) startReload(player); });
     btn('tUse', () => { keys.KeyE = true; eEdge = true; }, () => { keys.KeyE = false; });
     btn('tCar', () => vehRequest());
+    btn('tAir', () => warAirReq());
     btn('tBuy', () => { if (!P()) return; if (islandMode()) { brShowMap(!BR.mapOpen); return; } RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
     btn('tDrop', () => { if (!P() || !player.alive) return; const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } });
     btn('tRadio', () => { if (!P()) return; const n = RadioUI.open ? (RadioUI.open % 3) + 1 : 1; if (RadioUI.open === 3) RadioUI.close(); else RadioUI.show(n); });
@@ -121,7 +123,7 @@ const TOUCH = {
     const alive = player.alive;
     this.el.classList.toggle('dead', !alive);
     if ((this.slotT -= 1) > 0) return; this.slotT = 10;
-    const names = { 0: '主武器', 1: '手槍', 2: '刀', 3: '投擲', 4: 'C4' };
+    const names = { 0: '主武器', 1: '手槍', 2: '刀', 3: '投擲', 4: player.weapons[4] && player.weapons[4].def.type === 'rpg' ? '火箭筒' : 'C4' };
     const sig = [0, 1, 2, 3, 4].map(s => player.weapons[s] ? (player.slot === s ? 'A' : 'B') + s : '').join('') + alive;
     if (sig === this.slotSig) return; this.slotSig = sig;
     $('tSlots').innerHTML = alive ? [0, 1, 2, 3, 4].filter(s => player.weapons[s]).map(s => `<div class="tb s${player.slot === s ? ' lit' : ''}" data-s="${s}">${s + 1} ${names[s]}</div>`).join('') : '';

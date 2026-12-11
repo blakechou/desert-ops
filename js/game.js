@@ -238,6 +238,7 @@ function fireWeapon(a) {
 }
 function shootOnce(a, w) {
   const d = w.def, t = game.time, isP = a === player, quiet = !!(w.sil || d.silent);
+  if (d.type === 'rpg') return rpgFire(a, w);
   if (w.clip <= 0) return false;
   w.clip--;
   if (t - a.lastShot > d.rate + 0.25) a.accum = Math.min(a.accum, 2);

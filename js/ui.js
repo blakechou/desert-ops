@@ -84,7 +84,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR') startReload(player);
   if (dig >= 1 && dig <= 5) switchSlot(player, dig - 1);
   if (e.code === 'KeyQ') switchSlot(player, player.weapons[player.lastSlot] ? player.lastSlot : bestSlot(player));
-  if (e.code === 'KeyG') { const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } }
+  if (e.code === 'KeyG') { const w = curW(player); if (w && w.def.type !== 'knife' && w.def.type !== 'rpg') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } }
   if (e.code === 'KeyE') eEdge = true;
   if (e.code === 'KeyN' && player.nvg) { player.nvgOn = !player.nvgOn; Snd.play(GOLD.ready ? (player.nvgOn ? 'nvgOn' : 'nvgOff') : 'zoom', { vol: 0.6, rev: 0, rate: GOLD.ready ? 1 : 0.7 }); }
   if (e.code === 'Space' && player.onGround && game.state !== 'freeze') Snd.play('jump', { vol: 0.35, rev: 0 });
@@ -245,7 +245,7 @@ const HUD = {
   killfeed(k, v, wid, hs, down) {
     const el = document.createElement('div');
     if (k === player || v === player) el.className = 'me';
-    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : wid === 'tank' ? '坦克砲' : wid === 'barrel' ? '油桶爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
+    const wn = wid === 'he' ? 'HE' : wid === 'bomb' ? 'C4' : wid === 'fall' ? '墜落' : wid === 'gas' ? '毒圈' : wid === 'bleed' ? '流血' : wid === 'car' ? '撞擊' : wid === 'veh' ? '車輛爆炸' : wid === 'tank' ? '坦克砲' : wid === 'rpg' ? '火箭筒' : wid === 'air' ? '空襲' : wid === 'barrel' ? '油桶爆炸' : (WEAPONS[wid] ? WEAPONS[wid].name : wid);
     const kn = k && k !== v ? `<span class="c${k.team}">${k.name}</span>` : '';
     el.innerHTML = `${kn}<span class="w">[${wn}]</span>${hs ? '<span class="hs">✛爆頭</span>' : ''}${down ? '<span class="hs" style="color:#ffb36a">擊倒</span>' : ''}<span class="c${v.team}">${v.name}</span>`;
     $('killfeed').appendChild(el); setTimeout(() => el.remove(), 7000); if (!down) HUD15.killfeed(k, v, wid, hs);
@@ -686,6 +686,7 @@ function syncModeMenu() {
   $('teamLabel').textContent = br && !war ? '外觀陣營' : '陣營';
   const mb = sel => document.querySelector('.opt[data-k="map"] button[data-v="' + sel + '"]');
   if (br && !MAPDEFS[map]?.br) mb('island').click();
+  else if (br && !war && MAPDEFS[map]?.war) mb('island').click();
   else if (!br && MAPDEFS[map]?.br) mb('dust').click();
 }
 document.querySelector('.opt[data-k="mode"]').addEventListener('click', () => setTimeout(syncModeMenu, 0));
@@ -701,7 +702,7 @@ function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox
 $('startBtn').onclick = () => {
   if (NET.client) return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
-  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.brTeam = +optVal('brteam') || 1;
+  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
   try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }
