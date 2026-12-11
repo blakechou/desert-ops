@@ -118,6 +118,8 @@ const DIFF = {
 // ======================================================================
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// 顯示卡暫時掉線 (手機切 App、記憶體不足) 時允許恢復,不要一直黑 / 白畫面
+canvas.addEventListener('webglcontextlost', e => e.preventDefault());
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;

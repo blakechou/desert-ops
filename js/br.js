@@ -31,6 +31,7 @@ const BR_LOOT = [
 const BR_LOOT_SUM = BR_LOOT.reduce((s, x) => s + x[1], 0);
 function brPickLoot() { let r = Math.random() * BR_LOOT_SUM; for (const [k, w] of BR_LOOT) { r -= w; if (r <= 0) return k; } return 'glock'; }
 const BR_MATS = {};
+const BR_GEO = {};   // 戰利品幾何體共用,撿走 / 重開不會累積
 function brItemMesh(kind, id) {
   if (!BR_KINDS[kind]) return null;
   if (!BR_MATS.vest) {
@@ -38,10 +39,10 @@ function brItemMesh(kind, id) {
     BR_MATS.med = std({ color: 0xe8e6e0, roughness: 0.5 }); BR_MATS.red = std({ color: 0xc8221c, roughness: 0.6 });
     BR_MATS.ammo = std({ color: 0x4f5a34, roughness: 0.7, metalness: 0.3 }); BR_MATS.brass = std({ color: 0xc89a3a, roughness: 0.35, metalness: 0.8 });
   }
-  const g = new THREE.Group(), box = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  const g = new THREE.Group(), box = (w, h, d, m, x = 0, y = 0, z = 0) => { const k = w + ',' + h + ',' + d; const o = new THREE.Mesh(BR_GEO[k] || (BR_GEO[k] = new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
   if (kind === 'armor') {
     box(0.5, 0.12, 0.42, BR_MATS.vest, 0, 0.06, 0); box(0.2, 0.06, 0.12, BR_MATS.vest, -0.14, 0.15, -0.14); box(0.2, 0.06, 0.12, BR_MATS.vest, 0.14, 0.15, -0.14);
-    if (id === 'helm') { const h = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 8, 0, TAU, 0, Math.PI / 2), BR_MATS.helm); h.position.set(0.32, 0.02, 0.1); h.castShadow = true; g.add(h); }
+    if (id === 'helm') { const h = new THREE.Mesh(BR_GEO.helm || (BR_GEO.helm = new THREE.SphereGeometry(0.16, 14, 8, 0, TAU, 0, Math.PI / 2)), BR_MATS.helm); h.position.set(0.32, 0.02, 0.1); h.castShadow = true; g.add(h); }
   } else if (kind === 'med') { box(0.36, 0.16, 0.26, BR_MATS.med, 0, 0.08, 0); box(0.2, 0.012, 0.06, BR_MATS.red, 0, 0.166, 0); box(0.06, 0.012, 0.2, BR_MATS.red, 0, 0.166, 0); }
   else { box(0.34, 0.2, 0.18, BR_MATS.ammo, 0, 0.1, 0); box(0.12, 0.03, 0.05, BR_MATS.brass, 0, 0.215, 0); }
   return g;

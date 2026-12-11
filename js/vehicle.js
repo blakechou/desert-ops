@@ -11,11 +11,14 @@ const VEH_COLS = [0x5d6a3c, 0x8a7a55, 0x3d5a78, 0x7a3a30, 0xb9b2a0, 0x4a4a46];
 const VEH_MAX = 25, VEH_REV = -8, VEH_HX = 1.0, VEH_HZ = 2.15;
 const VEH_BOX = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 }, floor: true, mat: 'container' };
 
+// 幾何體所有車共用 (每局重開才不會一直累積在顯示卡記憶體裡)
+const VEH_GEO = new Map();
+function vehGeo(k, make) { let g = VEH_GEO.get(k); if (!g) { g = make(); VEH_GEO.set(k, g); } return g; }
 function vehMesh(col) {
   const g = new THREE.Group(), body = std({ color: col, roughness: 0.62, metalness: 0.25 }), dk = std({ color: 0x1e1e1e, roughness: 0.85 });
   const mt = std({ color: 0x8f9396, roughness: 0.35, metalness: 0.7 }), seat = std({ color: 0x3a2c22, roughness: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.4 });
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(vehGeo('b' + w + ',' + h + ',' + d, () => new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
   box(1.9, 0.35, 4.1, body, 0, 0.75, 0);                                   // 車身下半
   box(1.9, 0.42, 1.35, body, 0, 1.12, -1.38);                              // 引擎蓋
   box(0.1, 0.45, 2.75, body, -0.9, 1.15, 0.7); box(0.1, 0.45, 2.75, body, 0.9, 1.15, 0.7);
@@ -30,19 +33,18 @@ function vehMesh(col) {
   box(2.02, 0.18, 0.2, dk, 0, 0.62, -2.12); box(2.02, 0.16, 0.18, dk, 0, 0.62, 2.12);   // 保險桿
   box(1.15, 0.3, 0.05, dk, 0, 1.08, -2.07);                                // 水箱罩
   const lm = new THREE.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xfff0b0, emissiveIntensity: 0.7 });
-  for (const x of [-0.68, 0.68]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12), lm); l.rotation.x = Math.PI / 2; l.position.set(x, 1.1, -2.08); g.add(l); }
+  for (const x of [-0.68, 0.68]) { const l = new THREE.Mesh(vehGeo('lamp', () => new THREE.CylinderGeometry(0.12, 0.12, 0.06, 12)), lm); l.rotation.x = Math.PI / 2; l.position.set(x, 1.1, -2.08); g.add(l); }
   const rl = new THREE.MeshStandardMaterial({ color: 0xa01010, emissive: 0x600000 });
-  for (const x of [-0.78, 0.78]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.04), rl); l.position.set(x, 1.2, 2.09); g.add(l); }
-  const sp = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.12, 8, 16), dk); sp.position.set(0, 1.2, 2.2); g.add(sp);
-  const sw = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), dk); sw.position.set(-0.45, 1.45, -0.5); sw.rotation.x = -1.0; g.add(sw);
+  for (const x of [-0.78, 0.78]) { const l = new THREE.Mesh(vehGeo('b0.22,0.12,0.04', () => new THREE.BoxGeometry(0.22, 0.12, 0.04)), rl); l.position.set(x, 1.2, 2.09); g.add(l); }
+  const sp = new THREE.Mesh(vehGeo('spare', () => new THREE.TorusGeometry(0.28, 0.12, 8, 16)), dk); sp.position.set(0, 1.2, 2.2); g.add(sp);
+  const sw = new THREE.Mesh(vehGeo('wheel', () => new THREE.TorusGeometry(0.17, 0.025, 6, 16)), dk); sw.position.set(-0.45, 1.45, -0.5); sw.rotation.x = -1.0; g.add(sw);
   box(0.5, 0.35, 0.5, std({ color: 0x55603a, roughness: 0.9 }), 0.55, 1.2, 1.7);   // 油桶 / 背包
-  const wheels = [], wg = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 18), hub = new THREE.CylinderGeometry(0.2, 0.2, 0.34, 8);
-  wg.rotateZ(Math.PI / 2); hub.rotateZ(Math.PI / 2);
+  const wheels = [], wg = vehGeo('tire', () => new THREE.CylinderGeometry(0.42, 0.42, 0.32, 18).rotateZ(Math.PI / 2)), hub = vehGeo('hub', () => new THREE.CylinderGeometry(0.2, 0.2, 0.34, 8).rotateZ(Math.PI / 2));
   for (const [x, z] of VEH_WHEELS) {
     const piv = new THREE.Group(); piv.position.set(x, 0.42, z); g.add(piv);
     const w = new THREE.Group(); piv.add(w);
     const t = new THREE.Mesh(wg, dk); t.castShadow = true; w.add(t); w.add(new THREE.Mesh(hub, mt));
-    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.1), mt); tread.position.y = 0.3; w.add(tread);
+    const tread = new THREE.Mesh(vehGeo('b0.34,0.08,0.1', () => new THREE.BoxGeometry(0.34, 0.08, 0.1)), mt); tread.position.y = 0.3; w.add(tread);
     wheels.push({ piv, w, front: z < 0 });
   }
   g.userData.wheels = wheels;
@@ -59,7 +61,8 @@ function vehSpawn(x, z, yaw, id) {
   return v;
 }
 function vehClear() {
-  for (const v of VEH.list) scene.remove(v.mesh);
+  // 材質每台車自己一份 (爆炸會變黑),移除時釋放;幾何體共用不釋放
+  for (const v of VEH.list) { scene.remove(v.mesh); const ms = new Set(); v.mesh.traverse(o => { if (o.material) ms.add(o.material); }); ms.forEach(m => m.dispose()); }
   VEH.list = [];
   for (const a of actors) { a.veh = null; a.seat = -1; }
   vehEngine(null);
