@@ -58,6 +58,7 @@ function botPlan(b) {
 }
 function nextBotGoal(b) {
   if (game.mode === 'br') { brNextGoal(b); return; }
+  if (game.mode === 'war') { warNextGoal(b); return; }
   let g = b.goals.shift();
   if (!g && game.mode === 'cs') {
     const leading = actors.some(h => h.isHostage && h.leader === b), left = hostagesLeft().filter(h => !h.leader);
@@ -145,10 +146,11 @@ function botThink(b) {
   let best = null, bd = 1e9;
   const br = game.mode === 'br', knifeOnly = br && !brHasGun(b);
   if (br) brThink(b);
+  const war = game.mode === 'war'; if (war) warThink(b);
   if (!blind) for (const e of actors) {
     if (!e.alive || !isEnemy(b, e) || e.isHostage) continue;
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
-    if (br && d > (knifeOnly ? 14 : brEngage(b))) continue;
+    if ((br || war) && d > (knifeOnly ? 14 : brEngage(b))) continue;
     if (knifeOnly && e.drop) continue;
     const dp = d + (e.downed ? 25 : 0);
     if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
@@ -260,7 +262,7 @@ function botArrive(b) {
 function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
   if (b.downed) { brDownedBot(b, dt); return; }
-  if (game.mode === 'br') vehBotTick(b, dt);
+  if (islandMode()) vehBotTick(b, dt);
   if (game.mode === 'br' && (game.brTeam || 1) > 1) brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }

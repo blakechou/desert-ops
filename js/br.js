@@ -333,7 +333,7 @@ function brHideWorld() {
   if (BR.planeMesh) BR.planeMesh.visible = false; if (BR.zoneMesh) BR.zoneMesh.visible = false; if (BR.nextRing) BR.nextRing.visible = false;
   for (const c of BR.chutes.values()) c.visible = false;
   for (const a of actors) if (a._tag) a._tag.visible = false;
-  vehClear(); barrelClear();
+  vehClear(); barrelClear(); if (typeof warHide === 'function') warHide();
   BR.plane = null; BR.zone = null; $('gasTint').style.opacity = 0; $('brInfo').classList.add('hide'); brShowMap(false);
 }
 // 攝影機:飛機上 / 跳傘時用第三人稱
@@ -505,7 +505,7 @@ function brHUD() {
   const html = `<div>存活 <b>${alive}</b>${S2 > 1 ? ` (${sqs} 隊)` : ''} · 擊殺 <b>${p.kills}</b> · ${zs}</div>${extra}${mates}`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
-function brShowMap(on) { BR.mapOpen = !!on && game.mode === 'br' && inGame(); $('brMap').classList.toggle('hide', !BR.mapOpen); }
+function brShowMap(on) { BR.mapOpen = !!on && islandMode() && inGame(); $('brMap').classList.toggle('hide', !BR.mapOpen); }
 function brDrawMap() {
   if (!BR.mapOpen && !(player && player.drop === 'plane' && game.mode === 'br')) { if (!BR.mapOpen) $('brMap').classList.add('hide'); return; }
   $('brMap').classList.remove('hide'); $('brMap').classList.toggle('mini', !BR.mapOpen);
@@ -523,6 +523,7 @@ function brDrawMap() {
     const pp = brPlanePos(game.time, _bv); g.fillStyle = '#ffe070'; g.beginPath(); g.arc(X(pp.x), X(pp.z), 5, 0, TAU); g.fill();
   }
   vehDrawMap(g, X, sc);
+  if (game.mode === 'war') warDrawMap(g, X, sc);
   for (const a of actors) if (a !== player && a.alive && a.squad === player.squad && game.mode === 'br') { g.fillStyle = brMateCol(a); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(a.pos.x), X(a.pos.z), 5, 0, TAU); g.fill(); g.stroke(); }
   const v = player.alive ? player : specTarget;
   if (v) {

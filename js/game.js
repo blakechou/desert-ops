@@ -335,6 +335,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
   if (!v.alive || game.state === 'over') return;
   if (att && att !== v && !isEnemy(att, v)) return;
+  if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
   const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed' && wid !== 'car' && wid !== 'veh';
   if (armored) {
@@ -380,16 +381,17 @@ function killActor(v, k, wid, hs, dir) {
   if (k && k !== v && isEnemy(k, v)) {
     k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300;
     if (game.mode === 'br') popA(k, '淘汰 ' + v.name); else { k.money = Math.min(MAX_MONEY, k.money + rew); popA(k, '+$' + rew); }
-    if (k.isBot && Math.random() < 0.35) radioSay(k, 'Enemy down.', true, 0.5);
+    if (k.isBot && Math.random() < (game.mode === 'war' ? 0.05 : 0.35)) radioSay(k, 'Enemy down.', true, 0.5);
   } else if (!k && wid === 'fall') v.kills--;
   NET.ev({ t: 'k', v: v.nid, k: k ? k.nid : -1, w: wid, hs: hs ? 1 : 0, dd: v.deathDir, dr: Math.round(v.deathRoll * 100) / 100 });
   HUD.killfeed(k, v, wid, hs);
   Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
   // 死亡掉落:主武器、手槍、所有投擲物、拆彈器、C4
-  for (const s of [0, 1, 4]) if (v.weapons[s]) dropWeapon(v, s);
-  for (const n of NADES) while (v.nades[n] > 0) dropNade(v, n);
+  if (game.mode !== 'war') { for (const s of [0, 1, 4]) if (v.weapons[s]) dropWeapon(v, s); for (const n of NADES) while (v.nades[n] > 0) dropNade(v, n); }
+  else if (v.weapons[0] && Math.random() < 0.35) dropWeapon(v, 0);
   if (v.hasKit) dropKit(v);
   if (game.mode === 'br') { if (v.armor > 30) spawnItem('armor', v.helmet ? 'helm' : 'kev', dropPos(v), throwVel(v), v); brOnKill(v, k); }
+  if (game.mode === 'war') warOnKill(v, k);
   if (v === player) onPlayerDeath(k);
   checkRoundEnd();
 }
@@ -743,6 +745,7 @@ function startMatch() {
     NET.assignAll(); VM.build(player.team, pskin); clearDecals(); brStart(); Snd.startWind(); return;
   }
   brHideWorld();
+  if (game.mode === 'war') { const pskin = warSetupActors(); NET.assignAll(); VM.build(player.team, pskin); clearDecals(); warStart(); Snd.startWind(); return; }
   const names = shuffle(BOT_NAMES.slice()), enemy = game.team === 'CT' ? 'T' : 'CT';
   const pskin = game.skin >= 0 ? game.skin : Math.floor(Math.random() * 4);
   player = makeActor(NET.active ? NET.name : '你', game.team, false, pskin); actors.push(player);
@@ -799,6 +802,7 @@ function newRound() {
 function checkRoundEnd() {
   if (NET.client || (game.state !== 'live' && game.state !== 'freeze')) return;
   if (game.mode === 'br') { brCheckEnd(); return; }
+  if (game.mode === 'war') return;
   const ct = actors.some(a => a.alive && a.team === 'CT'), tt = actors.some(a => a.alive && a.team === 'T');
   if (bomb.state === 'planted') { if (!ct) endRound('T', '反恐小組全滅', 'elim'); return; }
   if (game.mode === 'cs') {
@@ -831,6 +835,7 @@ function endRound(winner, reason, kind) {
 function roundLogic() {
   const t = game.time;
   if (game.mode === 'br') { if (game.state === 'end' && t >= game.endAt) brGameOver(); return; }
+  if (game.mode === 'war') { if (game.state === 'end' && t >= game.endAt) warGameOver(); return; }
   if (game.state === 'freeze' && t >= game.freezeEnd) {
     game.state = 'live';
     const caller = pick(actors.filter(a => a.team === player.team && a.alive && a.isBot)) || player;

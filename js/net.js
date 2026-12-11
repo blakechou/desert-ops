@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 6, PREFIX: 'dust15-mp-',
+  VER: 7, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -42,7 +42,7 @@ const NET = {
   settingsText() {
     const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? (b.querySelector('b') || b).textContent.replace(/\s*\(.*\)$/, '') : ''; };
     const m = optVal('mode');
-    return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : +optVal('size'), wins: m === 'br' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0, bt: m === 'br' ? +optVal('brteam') || 1 : 0 };
+    return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : m === 'war' ? '戰爭模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : m === 'war' ? +optVal('warn') : +optVal('size'), wins: m === 'br' || m === 'war' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0, bt: m === 'br' ? +optVal('brteam') || 1 : 0 };
   },
   hostList() {
     const ing = inGame();
@@ -206,7 +206,7 @@ const NET = {
   },
   sendStart(m) {
     if (!m.actor) return;
-    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, dr: m.actor.drop || null });
+    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, wr: game.mode === 'war' && WAR.flags.length ? warNetStart() : undefined, dr: m.actor.drop || null });
     m.started = true;
   },
   toBot(a, quiet) {
@@ -252,7 +252,7 @@ const NET = {
       if (game.mode === 'br' && a.drop) { const nd = [null, 'plane', 'fall', 'chute'][d.dr | 0] || null; if (nd !== 'plane') a.drop = nd; }
       return;
     }
-    if (t === 'vh') { if (game.mode === 'br') vehToggle(a); return; }
+    if (t === 'vh') { if (islandMode()) vehToggle(a); return; }
     if (t === 'ra') { radioSay(a, String(d.s || '').slice(0, 60), true); if (d.c) applyRadioCommand(d.c, a); return; }
     if (t === 'b' || t === 'am') {
       let err;
@@ -326,7 +326,7 @@ const NET = {
     const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
     const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
     const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
-    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: game.mode === 'br' ? vehNet() : undefined };
+    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: islandMode() ? vehNet() : undefined, W: game.mode === 'war' ? warNet() : undefined };
     for (const m of this.members) {
       if (!m.started || !m.actor) continue;
       const a = m.actor;
@@ -373,6 +373,8 @@ const NET = {
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
     if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
+    if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', `兵力 反恐小組 ${d.tk[0]} : ${d.tk[1]} 恐怖分子`, 5, '#ffcf6a'); return; }
+    if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
     if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
@@ -420,7 +422,8 @@ const NET = {
     camera.fov = 74; camera.updateProjectionMatrix();
     Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
     showHUD(true); $('deadInfo').classList.add('hide');
-    if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
+    if (game.mode === 'war') { brHideWorld(); warClientStart(d.wr); HUD.center('已加入戰爭模式', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, '#ffcf6a'); }
+    else if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
     else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + (player.team === 'CT' ? '反恐小組' : '恐怖分子'), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
     if (!locked()) showPause();
   },
@@ -443,6 +446,11 @@ const NET = {
     p.sched = []; p.blindUntil = 0; p.accum = 0; p.nextFire = 0; p.switchEnd = 0; p.silEnd = 0; p.burstQueue = 0; p.rezoomAt = 0;
     camera.fov = 74;
     $('deadInfo').classList.add('hide');
+    if (d.wr) {
+      game.state = 'live'; $('over').classList.add('hide'); for (const a of actors) a.kills = 0;
+      warClientStart(d.wr); if (player.alive) { switchSlot(player, 0, true); }
+      HUD.center('戰爭模式', '佔領據點 A–E,讓敵軍兵力歸零!F 上車 · M 地圖', 6, '#ffcf6a'); return;
+    }
     if (d.br) {
       game.state = 'live'; for (const a of actors) { a.drop = a.alive ? 'plane' : null; a.model.visible = false; a.brPlace = 0; a.kills = 0; }
       brClientStart(d.br, 'plane'); VM.set('knife'); VM.setSil(false);
@@ -483,6 +491,7 @@ const NET = {
     if (prev === 'freeze' && s.st === 'live') HUD.center('', '', 0);
     if (s.z) brZoneFromNet(s.z);
     if (s.V) vehFromNet(s.V);
+    if (s.W) warFromNet(s.W);
     const p = player, money0 = p.money;
     s.A.forEach((r, i) => {
       const a = actors[i]; if (!a) return;

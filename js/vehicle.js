@@ -273,11 +273,11 @@ function vehLocalEnter(v, seat) {
 }
 function vehLocalExit() { player.pitch = 0; }
 function vehRequest() {
-  if (game.mode !== 'br' || !inGame() || !player.alive) return;
+  if (!islandMode() || !inGame() || !player.alive) return;
   if (NET.client) { if (player.veh || vehNear(player)) NET.send({ t: 'vh' }); return; }
   vehToggle(player);
 }
-addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && game.mode === 'br' && inGame()) { vehRequest(); e.preventDefault(); } });
+addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && islandMode() && inGame()) { vehRequest(); e.preventDefault(); } });
 // 玩家在車上:駕駛輸入。回傳 true 表示是駕駛 (不能開槍、不能走)
 function vehPlayer(p, dt) {
   const v = p.veh; if (!v) return false;
