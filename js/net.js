@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 9, PREFIX: 'dust15-mp-',
+  VER: 10, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -182,7 +182,7 @@ const NET = {
   number() { actors.forEach((a, i) => { a.nid = i; }); },
   roster() { return actors.map(a => [a.name, a.team, a.skin, (a.isBot ? 1 : 0) | (a.isHostage ? 2 : 0) | (a.isRemote ? 4 : 0) | (a === player ? 8 : 0), a.spot || 0, a.squad | 0]); },
   assign(m) {
-    const skin = m.skin >= 0 ? m.skin : Math.floor(Math.random() * 4);
+    const skin = game.mode === 'war' && warWW2() ? 4 : m.skin >= 0 ? m.skin : Math.floor(Math.random() * 4);
     let a = actors.find(b => b.isBot && b.reservedFor === m) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team);
     if (a) {
       scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
