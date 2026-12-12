@@ -21,7 +21,7 @@ const ND_FLAT = [[-70, 120, 20, 196], [175, 75, 265, 150], [-215, -80, -120, 0],
 const ND_MATS = {};
 function ndMats() {
   if (ND_MATS.hedge) return;
-  ND_MATS.hedge = std({ color: 0x2c4320, roughness: 1 }); ND_MATS.bush = std({ color: 0x35522a, roughness: 1 });
+  ND_MATS.hedge = std({ color: 0x4a4430, roughness: 1 }); ND_MATS.bush = std({ color: 0x35522a, roughness: 1 });
   ND_MATS.steel = std({ color: 0x3a3835, roughness: 0.7, metalness: 0.5 }); ND_MATS.rust = std({ color: 0x5a3b26, roughness: 0.9, metalness: 0.3 });
   ND_MATS.hull = std({ color: 0x59625c, roughness: 0.7, metalness: 0.3 }); ND_MATS.wire = std({ color: 0x2a2a28, roughness: 0.8, metalness: 0.6 });
   ND_MATS.roof = std({ color: 0x3b3a3c, roughness: 0.85 }); ND_MATS.burnt = std({ color: 0x1c1b1a, roughness: 1 });
@@ -43,8 +43,9 @@ function ndHedge(x1, z1, x2, z2) {
     const cx = (sx + ex) / 2, cz = (sz + ez) / 2;
     if (!brFree(cx, cz, 3)) continue;
     const t = 0.8, X1 = ax ? sx : cx - t, X2 = ax ? ex : cx + t, Z1 = ax ? cz - t : sz, Z2 = ax ? cz + t : ez;
-    const bk = ndBlock(Math.min(X1, X2), Math.min(Z1, Z2), Math.max(X1, X2), Math.max(Z1, Z2), 2.2, 'hedge');
-    for (let k = 0; k < 3; k++) { const f = (k + 0.5) / 3, px = sx + (ex - sx) * f, pz = sz + (ez - sz) * f, s = srange(1.1, 1.6); ndM(new THREE.IcosahedronGeometry(s, 0), ND_MATS.bush, px + srange(-0.3, 0.3), bk.max.y + s * 0.35, pz + srange(-0.3, 0.3), srand(), srand(), 0); }
+    const bk = ndBlock(Math.min(X1, X2), Math.min(Z1, Z2), Math.max(X1, X2), Math.max(Z1, Z2), 0.6, 'hedge');
+    boxes.push({ min: { x: bk.min.x, y: bk.max.y - 0.1, z: bk.min.z }, max: { x: bk.max.x, y: bk.max.y + 1.9, z: bk.max.z }, mat: 'wood' });   // 灌木牆 (擋人、擋子彈)
+    foliHedge(sx, sz, ex, ez, bk.max.y - 0.2, 2.1);
     if (srand() < 0.18) brTree(cx + (ax ? 0 : 1.5), cz + (ax ? 1.5 : 0), srange(7, 11), 'oak');
   }
 }

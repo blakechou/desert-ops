@@ -116,14 +116,26 @@ function clearDecals() { for (const m of decals) scene.remove(m); decals.length 
 // ---------- 曳光彈 (以 420 m/s 飛行的短光條) ----------
 const tracers = [];
 let tracerMat = null;
+// 曳光彈:朝向鏡頭的發光長條 (HDR 顏色會被泛光放大),頭亮尾淡
+let tracerTex = null;
+const _tq = new V3(), _ts = new V3(), _tm = new V3();
+function tracerTexture() {
+  const W = 128, H = 16, c = makeCanvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / (W - 1), v = Math.abs(y / (H - 1) - 0.5) * 2, core = Math.exp(-v * v * 22), glow = Math.exp(-v * v * 3.5) * 0.45, a = Math.pow(u, 1.4) * Math.min(1, core + glow), j = (y * W + x) * 4;
+    d[j] = 255; d[j + 1] = 255 * (0.55 + 0.45 * core * u); d[j + 2] = 255 * (0.3 + 0.7 * core * core * u); d[j + 3] = 255 * a;
+  }
+  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t;
+}
 function addTracer(a, b) {
   let tr = tracers.find(t => !t.on);
   if (!tr) {
     if (tracers.length > 50) return;
-    if (!tracerMat) tracerMat = new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-    tr = { line: new THREE.Line(g, tracerMat), on: false, from: new V3(), dir: new V3(), len: 0, head: 0 };
-    tr.line.frustumCulled = false; scene.add(tr.line); tracers.push(tr);
+    if (!tracerMat) { tracerTex = tracerTexture(); tracerMat = new THREE.MeshBasicMaterial({ map: tracerTex, color: new THREE.Color(9, 2.9, 0.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false }); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 0, 1, 1]), 2)); g.setIndex([0, 2, 1, 2, 3, 1]);
+    tr = { line: new THREE.Mesh(g, tracerMat), on: false, from: new V3(), dir: new V3(), len: 0, head: 0 };
+    tr.line.frustumCulled = false; tr.line.renderOrder = 5; scene.add(tr.line); tracers.push(tr);
   }
   tr.from.copy(a); tr.dir.subVectors(b, a); tr.len = tr.dir.length(); tr.dir.divideScalar(tr.len || 1);
   tr.head = Math.min(3, tr.len * 0.15); tr.on = true; tr.line.visible = true;
@@ -131,11 +143,16 @@ function addTracer(a, b) {
 function updateTracers(dt) {
   for (const tr of tracers) {
     if (!tr.on) continue;
-    tr.head += 420 * dt;
-    const tail = Math.max(0, tr.head - 3.5);
+    tr.head += 380 * dt;
+    const tail = Math.max(0, tr.head - 6);
     if (tail >= tr.len) { tr.on = false; tr.line.visible = false; continue; }
     const h = Math.min(tr.head, tr.len), arr = tr.line.geometry.attributes.position.array, f = tr.from, d = tr.dir;
-    arr[0] = f.x + d.x * tail; arr[1] = f.y + d.y * tail; arr[2] = f.z + d.z * tail; arr[3] = f.x + d.x * h; arr[4] = f.y + d.y * h; arr[5] = f.z + d.z * h;
+    _tq.copy(f).addScaledVector(d, (tail + h) / 2); _tm.subVectors(_tq, camera.position);
+    const dist = _tm.length(), w = Math.min(0.16, 0.06 + dist * 0.0026);   // 遠的稍微粗一點才看得到
+    _ts.crossVectors(d, _tm).normalize().multiplyScalar(w);
+    const tx = f.x + d.x * tail, ty = f.y + d.y * tail, tz = f.z + d.z * tail, hx = f.x + d.x * h, hy = f.y + d.y * h, hz = f.z + d.z * h;
+    arr[0] = tx - _ts.x; arr[1] = ty - _ts.y; arr[2] = tz - _ts.z; arr[3] = tx + _ts.x; arr[4] = ty + _ts.y; arr[5] = tz + _ts.z;
+    arr[6] = hx - _ts.x; arr[7] = hy - _ts.y; arr[8] = hz - _ts.z; arr[9] = hx + _ts.x; arr[10] = hy + _ts.y; arr[11] = hz + _ts.z;
     tr.line.geometry.attributes.position.needsUpdate = true;
   }
 }

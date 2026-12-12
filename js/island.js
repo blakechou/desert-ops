@@ -139,14 +139,8 @@ function brTree(x, z, h, kind) {
   const y = terrainH(x, z) - 0.1;
   boxes.push({ min: { x: x - 0.3, y, z: z - 0.3 }, max: { x: x + 0.3, y: y + h, z: z + 0.3 }, mat: 'wood' });
   brReserve(x - 0.5, z - 0.5, x + 0.5, z + 0.5);
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = srand() * TAU; DECOR.add(g);
   kind = kind || (srand() < 0.45 ? 'pine' : srand() < 0.6 ? 'oak' : 'cypress');
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, kind === 'oak' ? h * 0.45 : 1.4, 8), XMATS.trunk); tr.position.y = (kind === 'oak' ? h * 0.45 : 1.4) / 2; g.add(tr);
-  if (kind === 'pine') {
-    for (let i = 0; i < 3; i++) { const r = (1.9 - i * 0.5) * h / 8, c = new THREE.Mesh(new THREE.ConeGeometry(r, h * 0.38, 9), ISL_MATS.pine); c.position.y = 1.2 + i * h * 0.22 + h * 0.19; g.add(c); }
-  } else if (kind === 'oak') {
-    for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.SphereGeometry(h * 0.26, 10, 8), ISL_MATS.oak); c.position.set(srange(-0.8, 0.8), h * 0.62 + srange(-0.3, 0.5), srange(-0.8, 0.8)); g.add(c); }
-  } else { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), XMATS.leaf); c.scale.set(0.95, (h - 1) / 2, 0.95); c.position.y = 1 + (h - 1) / 2; g.add(c); }
+  foliTree(x, y, z, h, kind);
 }
 // 圓柱 (冷卻塔、油槽、原木):外觀是圓柱,碰撞用十字形兩個方塊近似
 function brCyl(x, z, r, h, mat, y = 0, r2) {

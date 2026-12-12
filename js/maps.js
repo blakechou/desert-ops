@@ -66,9 +66,7 @@ function crateStack(x1, z1, x2, z2, h, s = 1.2) {
 // 柏樹
 function cypress(x, z, h = 7) {
   boxes.push({ min: { x: x - 0.3, y: 0, z: z - 0.3 }, max: { x: x + 0.3, y: h, z: z + 0.3 }, mat: 'wood' });
-  const g = new THREE.Group(); g.position.set(x, 0, z); DECOR.add(g);
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.2, 8), XMATS.trunk); t.position.y = 0.6; g.add(t);
-  const c = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), XMATS.leaf); c.scale.set(0.95, (h - 1) / 2, 0.95); c.position.y = 1 + (h - 1) / 2; g.add(c);
+  foliTree(x, BLOCK_Y || 0, z, h, 'cypress');
 }
 // 噴水池 (廣場中央)
 function fountain(x, z) {

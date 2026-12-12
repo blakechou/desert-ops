@@ -6,14 +6,23 @@ const GM = {}, GUN_T = {}, WGUN = {}, CHAR = { CT: [], T: [], H: [] };
 let flashSpriteMat = null, WGMAT = null, GLASSMAT = null;
 const Y_AXIS = new V3(0, 1, 0);
 
+// 槍械表面的細微磨損:粗糙度雜訊 + 細刮痕 (讓金屬高光有層次,不像一塊平滑塑膠)
+function gunMicroTex() {
+  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  for (let i = 0; i < S * S; i++) { const v = 150 + (Math.random() - 0.5) * 50; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  for (let i = 0; i < 140; i++) { const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU, l = 4 + Math.random() * 26; g.strokeStyle = `rgba(${Math.random() < 0.5 ? '90,90,90' : '220,220,220'},${0.25 + Math.random() * 0.35})`; g.lineWidth = 0.6 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = MAX_ANISO; return t;
+}
 function buildModelMaterials() {
+  const micro = gunMicroTex();
   Object.assign(GM, {
-    steel: std({ color: 0x2c2e31, metalness: 0.85, roughness: 0.38, envMapIntensity: 1 }),
-    steel2: std({ color: 0x46494d, metalness: 0.8, roughness: 0.46, envMapIntensity: 1 }),
-    anod: std({ color: 0x242528, metalness: 0.45, roughness: 0.48 }),
-    black: std({ color: 0x18181a, metalness: 0.1, roughness: 0.62 }),
-    polymer: std({ color: 0x1d1d1e, metalness: 0.05, roughness: 0.72 }),
-    slide: std({ color: 0x2a2b2d, metalness: 0.7, roughness: 0.34, envMapIntensity: 1 }),
+    steel: std({ color: 0x313337, metalness: 0.8, roughness: 0.5, roughnessMap: micro, envMapIntensity: 1.1 }),
+    steel2: std({ color: 0x4a4d52, metalness: 0.75, roughness: 0.55, roughnessMap: micro, envMapIntensity: 1.1 }),
+    anod: std({ color: 0x26272a, metalness: 0.4, roughness: 0.6, roughnessMap: micro }),
+    black: std({ color: 0x1b1b1d, metalness: 0.15, roughness: 0.75, roughnessMap: micro }),
+    polymer: std({ color: 0x202022, metalness: 0.05, roughness: 0.85, roughnessMap: micro }),
+    slide: std({ color: 0x2e2f32, metalness: 0.7, roughness: 0.42, roughnessMap: micro, envMapIntensity: 1.1 }),
     rubber: std({ color: 0x121212, roughness: 0.92 }),
     wood: std({ map: TEX.gunWood, roughness: 0.48, envMapIntensity: 0.7 }),
     green: std({ color: 0x4b5a3d, metalness: 0.05, roughness: 0.66 }),
@@ -49,10 +58,30 @@ function limbCyl(a, b, rA, rB, mat, seg = 8) {
 // ======================================================================
 //  槍械建構工具 (原點 = 右手握把,槍口朝 -z)
 // ======================================================================
+// 圓角方塊:每面在離邊 r 處多一圈頂點,邊上的頂點推到圓弧上並用圓弧法線 → 平滑著色下看起來是倒角圓邊,能接住高光
+const RBOX = new Map();
+function roundBox(w, h, d, r) {
+  const key = w.toFixed(4) + ',' + h.toFixed(4) + ',' + d.toFixed(4) + ',' + r.toFixed(4);
+  let g = RBOX.get(key); if (g) return g;
+  g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4);
+  const P = g.attributes.position, N = g.attributes.normal, H = [w / 2, h / 2, d / 2], v = [0, 0, 0], c = [0, 0, 0];
+  for (let i = 0; i < P.count; i++) {
+    v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i);
+    for (let k = 0; k < 3; k++) { const t = v[k], a = Math.abs(t), sg = Math.sign(t); v[k] = a < 0.1 ? 0 : a < 0.3 ? sg * (H[k] - r) : sg * H[k]; }
+    let moved = false;
+    for (let k = 0; k < 3; k++) { const lim = H[k] - r; c[k] = Math.max(-lim, Math.min(lim, v[k])); }
+    const dx = v[0] - c[0], dy = v[1] - c[1], dz = v[2] - c[2], L = Math.hypot(dx, dy, dz);
+    // 只有落在兩個以上的邊界上的頂點 (邊與角) 才推到圓弧上
+    const onB = (Math.abs(dx) > 1e-6) + (Math.abs(dy) > 1e-6) + (Math.abs(dz) > 1e-6);
+    if (onB >= 2 && L > 1e-6) { v[0] = c[0] + dx / L * r; v[1] = c[1] + dy / L * r; v[2] = c[2] + dz / L * r; N.setXYZ(i, dx / L, dy / L, dz / L); moved = true; }
+    P.setXYZ(i, v[0], v[1], v[2]);
+  }
+  RBOX.set(key, g); return g;
+}
 function gunKit() {
   const g = new THREE.Group();
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  const B = (w, h, d, m, x, y, z, rx, ry, rz) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
+  const B = (w, h, d, m, x, y, z, rx, ry, rz) => { const r = Math.min(0.006, Math.min(w, h, d) * 0.24); return add(r > 0.0008 ? roundBox(w, h, d, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz); };
   const Cz = (rb, rf, len, m, x, y, z, seg = 14) => add(new THREE.CylinderGeometry(rf, rb, len, seg), m, x, y, z, -Math.PI / 2, 0, 0);
   const Cx = (r1, r2, len, m, x, y, z, seg = 10) => add(new THREE.CylinderGeometry(r2, r1, len, seg), m, x, y, z, 0, 0, -Math.PI / 2);
   const Cy = (r1, r2, len, m, x, y, z, seg = 10) => add(new THREE.CylinderGeometry(r2, r1, len, seg), m, x, y, z);

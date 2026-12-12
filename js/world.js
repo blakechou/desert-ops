@@ -83,7 +83,23 @@ function buildSky() {
   g.putImageData(img, 0, 0);
   const et = new THREE.CanvasTexture(c); et.mapping = THREE.EquirectangularReflectionMapping; et.encoding = THREE.sRGBEncoding;
   const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(et);
-  scene.environment = rt.texture; vmScene.environment = rt.texture; pm.dispose(); et.dispose();
+  scene.environment = rt.texture; pm.dispose(); et.dispose();
+  vmScene.environment = buildStudioEnv();
+}
+// 第一人稱槍械用的「攝影棚」環境光:中性灰的房間 + 幾塊柔光燈箱,金屬面會有乾淨俐落的高光,不會整把槍反射成天空藍
+let STUDIO_ENV = null;
+function buildStudioEnv() {
+  if (STUDIO_ENV) return STUDIO_ENV;
+  const s = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1);
+  const panel = (r, g, b, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); s.add(m); };
+  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.16, 0.16, 0.17), side: THREE.BackSide })); s.add(room);
+  panel(0.07, 0.065, 0.06, 0, -3.9, 0, 14, 0.1, 14);                   // 地板偏暗暖
+  panel(6.0, 5.4, 4.6, -2.5, 3.8, 1.5, 4, 0.1, 2.5);                    // 主燈 (左上,暖)
+  panel(2.2, 2.5, 3.0, 6.8, 1.0, -1, 0.1, 3.5, 0.9);                    // 右側長條燈 (冷)
+  panel(3.0, 2.8, 2.6, -1, 1.5, -6.8, 5, 1.2, 0.1);                     // 背後輪廓光
+  panel(0.9, 0.85, 0.8, 0, 0.5, 6.8, 6, 2, 0.1);                        // 前方補光
+  const pm = new THREE.PMREMGenerator(renderer); STUDIO_ENV = pm.fromScene(s, 0.035).texture; pm.dispose();
+  return STUDIO_ENV;
 }
 
 // ======================================================================
@@ -504,7 +520,7 @@ function buildMap(def) {
   buildCollisionGrid();
   addRubble(320);
   buildFar(def);
-  bakeObject(DECOR); flushStatic();
+  bakeObject(DECOR); flushStatic(); foliFlush();
   buildGroundOverlay();
 }
 

@@ -79,7 +79,7 @@ void main(){
   vec2 sd = vUv - sunPos.xy; sd.x *= aspect; float r = length(sd);
   float g = exp(-r * r * 60.0) * 1.1 + exp(-r * 5.5) * 0.2 + exp(-abs(sd.y) * 70.0) * exp(-abs(sd.x) * 2.5) * 0.22;
   c += vec3(1.0, 0.88, 0.68) * g * sunPos.z * sunI;
-  c = aces(c * exposure / 0.6);
+  c = aces(c * exposure / 0.66);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, sat);
   c = (c - 0.5) * 1.05 + 0.5;
@@ -92,6 +92,73 @@ void main(){
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+// ---- 環境光遮蔽 (SAO):由深度重建位置與法線,在半徑內取樣,牆角、接地處、物體下方變暗 ----
+const POST_AO = `
+uniform sampler2D tDepth; uniform mat4 projInv; uniform vec2 res; uniform float rad, projScale, inten; varying vec2 vUv;
+vec3 vpos(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  float d0 = texture2D(tDepth, vUv).x;
+  if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+  vec3 P = vpos(vUv);
+  vec2 px = 1.0 / res;
+  vec3 pr = vpos(vUv + vec2(px.x, 0.0)) - P, pl = P - vpos(vUv - vec2(px.x, 0.0));
+  vec3 pu = vpos(vUv + vec2(0.0, px.y)) - P, pd = P - vpos(vUv - vec2(0.0, px.y));
+  vec3 dx = abs(pr.z) < abs(pl.z) ? pr : pl, dy = abs(pu.z) < abs(pd.z) ? pu : pd;
+  vec3 N = normalize(cross(dx, dy));
+  float ssR = rad * projScale / -P.z;          // 取樣半徑 (像素)
+  ssR = min(ssR, 90.0);
+  float ang = hash(gl_FragCoord.xy) * 6.2831853, sum = 0.0;
+  const int NS = 12;
+  for (int i = 0; i < NS; i++) {
+    float a = (float(i) + 0.5) / float(NS);
+    float th = a * 6.2831853 * 3.0 + ang;      // 三圈螺旋
+    vec2 off = vec2(cos(th), sin(th)) * a * ssR * px;
+    vec3 v = vpos(vUv + off) - P;
+    float vv = dot(v, v), vn = dot(v, N);
+    float f = max(rad * rad - vv, 0.0);
+    sum += f * f * f * max((vn - 0.035 - 0.004 * -P.z) / (0.01 + vv), 0.0);
+  }
+  float ao = max(0.0, 1.0 - sum * inten * 5.0 / (pow(rad, 6.0) * float(NS)));
+  ao = mix(ao, 1.0, smoothstep(45.0, 110.0, -P.z));   // 遠處不做
+  gl_FragColor = vec4(vec3(ao), 1.0);
+}`;
+// 保留邊緣的模糊 (深度差大就不混)
+const POST_AOBLUR = `
+uniform sampler2D tAO, tDepth; uniform vec2 dir; uniform float near, far; varying vec2 vUv;
+float lin(float d){ float z = d * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
+void main(){
+  float z0 = lin(texture2D(tDepth, vUv).x), sum = 0.0, wsum = 0.0;
+  for (int i = -3; i <= 3; i++) {
+    vec2 uv = vUv + dir * float(i) * 1.5;
+    float w = exp(-float(i * i) / 8.0) * exp(-abs(lin(texture2D(tDepth, uv).x) - z0) / (0.08 * z0 + 0.05) * 3.0);
+    sum += texture2D(tAO, uv).r * w; wsum += w;
+  }
+  gl_FragColor = vec4(vec3(sum / max(wsum, 1e-4)), 1.0);
+}`;
+// 合成:場景 × AO,順便做 FXAA (場景緩衝沒有多重取樣)
+const POST_AOMIX = `
+uniform sampler2D tScene, tAO; uniform vec2 px; uniform float useAO; varying vec2 vUv;
+float luma(vec3 c){ return dot(min(c, vec3(4.0)), vec3(0.299, 0.587, 0.114)); }
+void main(){
+  vec3 rgbM = texture2D(tScene, vUv).rgb;
+  vec3 rgbNW = texture2D(tScene, vUv + vec2(-1.0, -1.0) * px).rgb, rgbNE = texture2D(tScene, vUv + vec2(1.0, -1.0) * px).rgb;
+  vec3 rgbSW = texture2D(tScene, vUv + vec2(-1.0, 1.0) * px).rgb, rgbSE = texture2D(tScene, vUv + vec2(1.0, 1.0) * px).rgb;
+  float lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE), lM = luma(rgbM);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  vec3 c = rgbM;
+  if (lMax - lMin > max(0.04, lMax * 0.125)) {
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+    float rd = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + rd), -8.0, 8.0) * px;
+    vec3 A = 0.5 * (texture2D(tScene, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tScene, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 B = A * 0.5 + 0.25 * (texture2D(tScene, vUv - dir * 0.5).rgb + texture2D(tScene, vUv + dir * 0.5).rgb);
+    float lB = luma(B); c = (lB < lMin || lB > lMax) ? A : B;
+  }
+  float ao = useAO > 0.5 ? texture2D(tAO, vUv).r : 1.0;
+  gl_FragColor = vec4(c * ao, 1.0);
+}`;
+
 const POST = {
   ok: false, hi: true, rt: null, lv: [], scene: null, cam: null, quad: null, exposure: 1, sat: 1, m: {},
   init() {
@@ -102,6 +169,9 @@ const POST = {
     this.m.bright = mk(POST_BRIGHT, { t: { value: null }, px: { value: new THREE.Vector2() }, thr: { value: 2.3 } });
     this.m.blur = mk(POST_BLUR, { t: { value: null }, dir: { value: new THREE.Vector2() } });
     this.m.copy = mk(POST_COPY, { t: { value: null } });
+    this.m.ao = mk(POST_AO, { tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, res: { value: new THREE.Vector2() }, rad: { value: 1.0 }, projScale: { value: 500 }, inten: { value: 1.5 } });
+    this.m.aoBlur = mk(POST_AOBLUR, { tAO: { value: null }, tDepth: { value: null }, dir: { value: new THREE.Vector2() }, near: { value: 0.05 }, far: { value: 1000 } });
+    this.m.aoMix = mk(POST_AOMIX, { tScene: { value: null }, tAO: { value: null }, px: { value: new THREE.Vector2() }, useAO: { value: 1 } });
     this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() } });
     this.ok = true;
     this.resize();
@@ -114,6 +184,15 @@ const POST = {
     const tryRT = make => { const r = make(); renderer.setRenderTarget(r); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.setRenderTarget(null); if (st === gl.FRAMEBUFFER_COMPLETE) return r; r.dispose(); return null; };
     this.rt = (this.hi && tryRT(() => { const r = new THREE.WebGLMultisampleRenderTarget(w, h, opt(true)); r.samples = 4; return r; })) || tryRT(() => new THREE.WebGLRenderTarget(w, h, opt(true)));
     if (!this.rt) { const o = opt(true); o.type = THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(w, h, o); this.ldr = true; }
+    // 場景緩衝 (帶深度貼圖,給 AO 用);視角模型另外畫在有多重取樣的 this.rt 上
+    if (this.rtS) { this.rtS.dispose(); this.rtS.depthTexture && this.rtS.depthTexture.dispose(); this.aoA.dispose(); this.aoB.dispose(); }
+    this.rtS = null;
+    if (this.hi && !this.ldr) {
+      const r = new THREE.WebGLRenderTarget(w, h, opt(true)); r.depthTexture = new THREE.DepthTexture(w, h); r.depthTexture.type = THREE.FloatType;
+      this.rtS = tryRT(() => r);
+      const ao = { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+      this.aoA = new THREE.WebGLRenderTarget(Math.max(4, w >> 1), Math.max(4, h >> 1), ao); this.aoB = new THREE.WebGLRenderTarget(Math.max(4, w >> 1), Math.max(4, h >> 1), ao);
+    }
     this.lv = [];
     for (let i = 0; i < 3; i++) {
       const lw = Math.max(4, w >> (i + 2)), lh = Math.max(4, h >> (i + 2)), o = opt(false); if (this.ldr) o.type = THREE.UnsignedByteType;
@@ -127,9 +206,24 @@ const POST = {
   pass(mat, target) { this.quad.material = mat; renderer.setRenderTarget(target); renderer.render(this.scene, this.cam); },
   render(drawVM, dt) {
     const R = renderer, m = this.m;
-    R.setRenderTarget(this.rt); R.clear();
-    R.render(scene, camera);
-    if (drawVM) { R.clearDepth(); R.render(vmScene, vmCam); }
+    if (this.rtS && this.aoOn !== false) {
+      // 1. 場景 → 帶深度的緩衝  2. 半解析度 AO + 保邊模糊  3. 合成 (含 FXAA) 到 this.rt  4. 視角模型疊上去
+      R.setRenderTarget(this.rtS); R.clear(); R.render(scene, camera);
+      const A = m.ao.uniforms, aw = this.aoA.width, ah = this.aoA.height;
+      A.tDepth.value = this.rtS.depthTexture; A.projInv.value.copy(camera.projectionMatrixInverse); A.res.value.set(aw, ah);
+      A.projScale.value = ah / (2 * Math.tan(camera.fov * Math.PI / 360)) * camera.zoom;
+      this.pass(m.ao, this.aoA);
+      const B = m.aoBlur.uniforms; B.tDepth.value = this.rtS.depthTexture; B.near.value = camera.near; B.far.value = camera.far;
+      B.tAO.value = this.aoA.texture; B.dir.value.set(1 / aw, 0); this.pass(m.aoBlur, this.aoB);
+      B.tAO.value = this.aoB.texture; B.dir.value.set(0, 1 / ah); this.pass(m.aoBlur, this.aoA);
+      const X = m.aoMix.uniforms; X.tScene.value = this.rtS.texture; X.tAO.value = this.aoA.texture; X.px.value.set(1 / this.w, 1 / this.h);
+      this.pass(m.aoMix, this.rt);
+      if (drawVM) { R.setRenderTarget(this.rt); R.clearDepth(); R.render(vmScene, vmCam); }
+    } else {
+      R.setRenderTarget(this.rt); R.clear();
+      R.render(scene, camera);
+      if (drawVM) { R.clearDepth(); R.render(vmScene, vmCam); }
+    }
     const U = m.final.uniforms, playing = inGame() && player;
     if (this.hi) {
       // 泛光:亮部 → 逐級縮小並模糊

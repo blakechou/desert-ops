@@ -187,8 +187,8 @@ scene.add(muzzleLight);
 const boomLight = new THREE.PointLight(0xff8a3a, 0, 40, 2);
 scene.add(boomLight);
 
-vmScene.add(new THREE.HemisphereLight(0xdfe8f5, 0x8a6e4c, 0.75));
-const vmSun = new THREE.DirectionalLight(0xfff0dc, 1.7);
+vmScene.add(new THREE.HemisphereLight(0xe8e6e2, 0x6e5a44, 0.55));
+const vmSun = new THREE.DirectionalLight(0xfff0dc, 2.0);
 vmSun.position.set(-0.6, 1.2, 0.6);
 vmScene.add(vmSun);
 const vmFill = new THREE.DirectionalLight(0xc8d8ff, 0.35);
