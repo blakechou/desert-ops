@@ -122,11 +122,21 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('pointerlockerror', () => HUD.hint('無法鎖定滑鼠,請再點一次畫面', 2));
 addEventListener('beforeunload', e => { if (inGame()) { e.preventDefault(); e.returnValue = ''; } });
-addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight, false); POST.resize();
-  camera.aspect = vmCam.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
+// 畫面尺寸:手機轉向 / 進入全螢幕時 resize 事件常常比實際尺寸早到 (iOS 尤其),
+// 所以每一格都比對畫布實際顯示的大小,不一致就重設,避免畫面被拉伸或壓扁
+let viewW = 0, viewH = 0;
+function fitView(force) {
+  const c = renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
+  if (!force && w === viewW && h === viewH) return;
+  viewW = w; viewH = h;
+  renderer.setSize(w, h, false); POST.resize();
+  camera.aspect = vmCam.aspect = w / h; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   setPSScale();
-});
+}
+addEventListener('resize', () => fitView(true));
+addEventListener('orientationchange', () => { for (const t of [100, 300, 700]) setTimeout(() => fitView(true), t); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => fitView(true));
+document.addEventListener('fullscreenchange', () => setTimeout(() => fitView(true), 50));
 
 // ---------- 購買 ----------
 function ammoKey(slot) {
@@ -709,6 +719,7 @@ function render() {
 let frameDt = 0.016;
 function frame(now) {
   requestAnimationFrame(frame);
+  fitView();
   const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
   else if (game.state !== 'boot') {
