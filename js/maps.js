@@ -534,7 +534,7 @@ function applyMapData(def) {
 }
 // 照片材質的目標平均反照率 (sRGB):避免太亮的照片在強烈陽光下過曝
 const ALBEDO = { wall: 0.55, wall2: 0.55, ground: 0.5, concrete: 0.48, container: 0.42, crate: 0.5 };
-let THEME_ALB = {};
+let THEME_ALB = {}, CUR_THEME = null;
 function setMatTex(mat, t, slot) {
   if (!mat || !t) return;
   mat.map = t.map; mat.normalMap = t.normalMap || null; mat.roughnessMap = t.roughnessMap || null; mat.needsUpdate = true;
@@ -544,12 +544,17 @@ function setMatTex(mat, t, slot) {
 }
 function applyTheme(th) {
   THEME_ALB = th.albedo || {};
+  CUR_THEME = th;
   for (const slot in th.tex) {
-    const t = (typeof photoTex === 'function' && photoTex(th.tex[slot], slot)) || TEX[slot];
-    setMatTex(MATS[slot], t, slot);
-    if (slot === 'concrete' && MATS.trim) setMatTex(MATS.trim, t, slot);
-    if (slot === 'wall' && MATS.far) setMatTex(MATS.far, { map: t.map, mean: t.mean }, slot);
-    if (slot === 'ground' && MATS.rock) setMatTex(MATS.rock, { map: t.map, mean: t.mean }, slot);
+    const apply = t => {
+      setMatTex(MATS[slot], t, slot);
+      if (slot === 'concrete' && MATS.trim) setMatTex(MATS.trim, t, slot);
+      if (slot === 'wall' && MATS.far) setMatTex(MATS.far, { map: t.map, mean: t.mean }, slot);
+      if (slot === 'ground' && MATS.rock) setMatTex(MATS.rock, { map: t.map, mean: t.mean }, slot);
+    };
+    // 先用 Poly Haven 掃描材質;還在下載就先套照片材質,下載完再換上
+    const ph = typeof phTex === 'function' ? phTex(th.tex[slot], t => { if (CUR_THEME === th) apply(t); }) : null;
+    apply(ph || (typeof photoTex === 'function' && photoTex(th.tex[slot], slot)) || TEX[slot]);
   }
   sun.color.set(th.sun); sun.intensity = th.sunI;
   hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2];

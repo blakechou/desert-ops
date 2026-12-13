@@ -318,21 +318,37 @@ function shootOnce(a, w) {
   hearNoise(a, a.pos, quiet ? 9 : d.type === 'sniper' ? 70 : 45);
   return true;
 }
+// 小刀:按下時先播「舉刀 → 劈下 / 收刀 → 刺出」的動作,刀刃真正掃到的那一刻才判定命中
+const KNIFE_Q = [], KNIFE_HIT = { slash: 0.14, stab: 0.32 };
 function knifeAttack(a, stab) {
   const d = WEAPONS.knife; a.nextFire = game.time + (stab ? d.rate2 : d.rate);
   if (NET.client && a === player) NET.send({ t: 'kn', s: stab ? 1 : 0, y: a.yaw, p: a.pitch });
   else if (NET.host) NET.ev({ t: 'kn', a: a.nid, s: stab ? 1 : 0, y: a.yaw, p: a.pitch });
-  const o = eyePos(a), f = fwd(a.yaw, a.pitch), res = traceShot(a, o, f, d.range), isP = a === player;
+  a.knifeAt = game.time; a.knifeStab = stab; a.knifeDir = stab ? 1 : -(a.knifeDir || -1); a.animShot = game.time;
+  if (a === player) { VM.knifeStart(stab, a.knifeDir); VM.anim(stab ? 'stab' : 'slash'); }
+  KNIFE_Q.push({ a, stab, t: game.time + (stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
+}
+function knifeTick() {
+  for (let i = KNIFE_Q.length - 1; i >= 0; i--) {
+    const k = KNIFE_Q[i]; if (game.time < k.t) continue;
+    KNIFE_Q.splice(i, 1);
+    const w = k.a.alive ? curW(k.a) : null; if (!w || w.def.type !== 'knife') continue;
+    knifeHit(k.a, k.stab, k);
+  }
+}
+function knifeHit(a, stab, k) {
+  const d = WEAPONS.knife, isP = a === player, yaw = isP ? a.yaw : k.y, pitch = isP ? a.pitch : k.p;
+  const o = eyePos(a), f = fwd(yaw, pitch), res = traceShot(a, o, f, d.range);
   const sp = isP ? {} : { pos: a.pos.clone(), range: 5, curve: 2 };
   if (res.hit) {
     let dmg = stab ? d.dmg2 : d.dmg;
     const v = res.hit.actor; if (Math.abs(angDiff(v.yaw, a.yaw)) < 0.9) dmg *= stab ? 3 : 1.5;
-    applyDamage(v, a, dmg, 'chest', 'knife', 0.85, f); fxBlood(res.end, f);
+    applyDamage(v, a, dmg, 'chest', 'knife', 0.85, f); fxBlood(res.end, f); fxBlood(res.end, f);
     Snd.play('stab', Object.assign({ vol: 0.9 }, sp));
+    if (isP) { VM.knifeImpact(stab); shake = Math.max(shake, stab ? 0.32 : 0.2); }
   } else if (res.wall && res.wall.t < d.range) { addDecal(res.end, res.wall.n, 'hole', 0.06); Snd.play('knifeWall', Object.assign({ vol: 0.7 }, sp)); }
   else Snd.play('slash', Object.assign({ vol: 0.6 }, sp));
-  if (isP) { VM.swing = 1; VM.anim(stab ? 'stab' : 'slash'); }
-  a.animShot = game.time;
+  if (isP && res.wall && res.wall.t < d.range && !res.hit) VM.knifeImpact(stab, true);
 }
 
 // ======================================================================
@@ -859,8 +875,8 @@ function gameOver() {
   $('overTitle').textContent = w === player.team ? '你的隊伍贏得比賽!' : '你的隊伍輸了比賽';
   $('overTitle').style.color = w === player.team ? '#7fe07f' : '#ff7a6a';
   $('overSub').innerHTML = `比分 <span class="cCT">反恐小組 ${game.score.CT}</span> : <span class="cT">${game.score.T} 恐怖分子</span><br>你的戰績:擊殺 ${player.kills} / 死亡 ${player.deaths}`;
-  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一局 (所有人)' : '再來一局';
-  $('over').classList.remove('hide');
+  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一次 (所有人)' : '再來一次';
+  $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 

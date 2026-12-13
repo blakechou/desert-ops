@@ -466,8 +466,8 @@ function brGameOver() {
   $('overTitle').style.color = win ? '#ffd36a' : '#ff9a72';
   const top = actors.filter(a => !a.isHostage).sort((a, b) => (a.brPlace || 99) - (b.brPlace || 99) || b.kills - a.kills).slice(0, 5);
   $('overSub').innerHTML = `你的戰績:擊殺 ${me.kills} · 名次 ${place} / ${nsq}${(game.brTeam || 1) > 1 ? ' 隊' : ''}<br><span style="font-size:14px;color:#bbb">${top.map(a => `#${a.brPlace || '?'} ${esc(a.name)} (${a.kills} 殺)`).join(' · ')}</span>`;
-  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一局 (所有人)' : '再來一局';
-  $('over').classList.remove('hide');
+  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一次 (所有人)' : '再來一次';
+  $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
   if (document.pointerLockElement) document.exitPointerLock();
 }
 

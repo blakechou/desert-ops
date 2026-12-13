@@ -45,6 +45,10 @@ function buildModelMaterials() {
     red: std({ color: 0xb02020, roughness: 0.6 }), blue: std({ color: 0x2040b0, roughness: 0.6 }),
     kit: std({ color: 0x2f3a2a, roughness: 0.8 }),
   });
+  // 掃描材質:鋼件 → 金屬刮痕,木托 → 木紋
+  for (const k of ['steel', 'steel2', 'slide', 'anod']) gunTriMat(GM[k], 'metal');
+  for (const k of ['black', 'polymer']) gunTriMat(GM[k], 'poly');
+  GM.wood.color.set(0xffffff); gunTriMat(GM.wood, 'wood');
   flashSpriteMat = new THREE.SpriteMaterial({ map: TEX.flash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
   WGMAT = std({ vertexColors: true, roughness: 0.5, metalness: 0.45, envMapIntensity: 0.9 });
   GLASSMAT = std({ color: 0x111418, metalness: 0.9, roughness: 0.1, envMapIntensity: 1.4 });
@@ -730,6 +734,11 @@ function buildVM(id, team, si) {
   g.userData = { base, mz, mzs, eject: T.eject ? v3a(T.eject) : null, casing: T.casing || null, f1, f2, inner, gun, gun2, sil, pump, dual: !!d.dual, alt: 0 };
   return g;
 }
+// [時間, 位移 x y z, 旋轉 x y z]  (視角空間:x 右、y 上、-z 前)
+const KNIFE_SLASH_R = [[0, 0, 0, 0, 0, 0, 0], [0.09, 0.06, 0.17, 0.02, 0.55, -0.3, 0.85], [0.15, -0.06, 0.2, -0.2, 0.15, 0.45, -0.25], [0.22, -0.26, 0.0, -0.14, -0.2, 0.95, -0.85], [0.3, -0.3, -0.08, -0.08, -0.25, 1.05, -0.95], [0.44, 0, 0, 0, 0, 0, 0]];
+const KNIFE_SLASH_L = [[0, 0, 0, 0, 0, 0, 0], [0.09, -0.2, 0.15, 0.02, 0.5, 0.5, -0.7], [0.15, -0.04, 0.19, -0.2, 0.15, -0.2, 0.25], [0.22, 0.12, 0.0, -0.13, -0.15, -0.75, 0.75], [0.3, 0.16, -0.08, -0.07, -0.2, -0.85, 0.85], [0.44, 0, 0, 0, 0, 0, 0]];
+const KNIFE_STAB = [[0, 0, 0, 0, 0, 0, 0], [0.24, 0.06, 0.02, 0.16, -0.75, 0.05, 0.1], [0.34, -0.1, 0.1, -0.34, -1.1, 0.22, 0.0], [0.5, -0.1, 0.09, -0.31, -1.1, 0.22, 0.45], [0.64, -0.05, 0.05, -0.18, -0.7, 0.12, 0.25], [0.95, 0, 0, 0, 0, 0, 0]];
+const _knP = [0, 0, 0, 0, 0, 0];
 const VM = {
   root: new THREE.Group(), models: {}, cur: null, curId: null, kick: 0, bob: 0, swayX: 0, swayY: 0, drawT: 1, flashT: 0, swing: 0, throwT: 0, silT: 0, pumpT: 0, shellT: 0, casings: [], casGeo: null,
   build(team, si) {
@@ -745,7 +754,20 @@ const VM = {
       for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(this.casGeo.rifle, GM.brass); m.visible = false; vmScene.add(m); this.casings.push({ m, v: new V3(), w: new V3(), life: 0 }); }
     }
   },
-  set(id) { for (const k in this.models) this.models[k].visible = false; this.cur = this.models[id] || null; this.curId = id; if (this.cur) this.cur.visible = true; this.drawT = 0; if (this.gold) GVM.play(this.cur.userData, 'draw'); },
+  // ---- 小刀關鍵影格動作 (加在視角模型的位置 / 旋轉上) ----
+  kn: null,
+  knifeStart(stab, dir) { this.kn = { stab, dir, t: 0, slow: 0 }; },
+  knifeImpact(stab, wall) { if (this.kn) this.kn.slow = wall ? 0.12 : stab ? 0.11 : 0.07; },
+  knifePose(out) {
+    const k = this.kn; out.fill(0); if (!k) return out;
+    const K = k.stab ? KNIFE_STAB : k.dir > 0 ? KNIFE_SLASH_R : KNIFE_SLASH_L, end = K[K.length - 1][0];
+    if (k.t >= end) { this.kn = null; return out; }
+    let i = 0; while (i < K.length - 2 && k.t > K[i + 1][0]) i++;
+    const A = K[i], B = K[i + 1], f = sst(0, 1, (k.t - A[0]) / (B[0] - A[0]));
+    for (let j = 0; j < 6; j++) out[j] = A[j + 1] + (B[j + 1] - A[j + 1]) * f;
+    return out;
+  },
+  set(id) { this.kn = null; for (const k in this.models) this.models[k].visible = false; this.cur = this.models[id] || null; this.curId = id; if (this.cur) this.cur.visible = true; this.drawT = 0; if (this.gold) GVM.play(this.cur.userData, 'draw'); },
   get gold() { return !!(this.cur && this.cur.userData.gold); },
   anim(act, loop) { if (this.gold) GVM.play(this.cur.userData, act, loop); },
   setSil(on) { const u = this.cur && this.cur.userData; if (u && u.gold) { u.silOn = on; return; } if (u && u.sil) u.sil.visible = on; },

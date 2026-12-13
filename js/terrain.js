@@ -178,3 +178,68 @@ function grassTick() {
   }
   G.mesh.count = k; G.mesh.instanceMatrix.needsUpdate = true;
 }
+
+// ======================================================================
+//  建築 / 地面材質:照片材質換成 Poly Haven 掃描材質 (真正的法線與粗糙度貼圖)
+//  · 換地圖時才下載該地圖需要的那幾組,下載好之前先用原本的材質
+// ======================================================================
+const PH_MAP = {
+  wall_plaster: 'plastered_wall', wall_sandstone: 'sandstone_blocks_05', wall_town: 'rustic_stone_wall_02', wall_brick: 'red_brick_03',
+  wall_block: 'rough_block_wall', wall_metal: 'corrugated_iron', ground_asphalt: 'asphalt_02', concrete: 'concrete_wall_003',
+  ground_cobble: 'cobblestone_floor_04', ground_sand: 'coast_sand_01',
+};
+// 每 4 公尺 UV 重複幾次 (依實際材質的尺寸)
+const PH_REP = { plastered_wall: 1.4, sandstone_blocks_05: 1.5, rustic_stone_wall_02: 1.4, red_brick_03: 1.8, rough_block_wall: 1.6, corrugated_iron: 2, asphalt_02: 1, concrete_wall_003: 1.3, cobblestone_floor_04: 1.8, coast_sand_01: 1 };
+const PH_HAS_ROUGH = new Set(Object.keys(PH_REP).concat(['metal_plate', 'fine_grained_wood']).filter(k => k !== 'coast_sand_01'));
+PH.sets = {}; PH.wait = {};
+PH.img1 = (key) => new Promise(res => { if (PH.img[key]) return res(PH.img[key]); const im = new Image(); im.onload = () => { PH.img[key] = im; res(im); }; im.onerror = () => res(null); im.src = 'assets/ph/' + key + '.jpg'; });
+PH.loadSet = id => {
+  if (PH.wait[id]) return PH.wait[id];
+  const ks = ['diff', 'nor'].concat(PH_HAS_ROUGH.has(id) ? ['rough'] : []);
+  return (PH.wait[id] = Promise.all(ks.map(k => PH.img1(id + '_' + k))).then(r => r[0] && r[1] ? id : null));
+};
+function phMean(im) {
+  const c = makeCanvas(16, 16), g = c.getContext('2d'); g.drawImage(im, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data; let s = 0;
+  for (let i = 0; i < 256; i++) s += (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+  return s / 256;
+}
+function phBuild(id) {
+  if (PH.sets[id]) return PH.sets[id];
+  const rep = PH_REP[id] || 1, out = { map: PH.t(id, 'diff'), normalMap: PH.t(id, 'nor'), roughnessMap: PH_HAS_ROUGH.has(id) ? PH.t(id, 'rough') : null, mean: phMean(PH.img[id + '_diff']) };
+  for (const t of [out.map, out.normalMap, out.roughnessMap]) if (t) t.repeat.set(rep, rep);
+  return (PH.sets[id] = out);
+}
+// 有就直接回傳;還沒下載就開始下載,好了之後呼叫 ready
+function phTex(key, ready) {
+  const id = PH_MAP[key]; if (!id || location.protocol === 'file:') return null;
+  if (PH.sets[id]) return PH.sets[id];
+  if (PH.img[id + '_diff'] && PH.img[id + '_nor'] && (!PH_HAS_ROUGH.has(id) || PH.img[id + '_rough'])) return phBuild(id);
+  PH.loadSet(id).then(ok => { if (ok && ready) ready(phBuild(id)); });
+  return null;
+}
+
+// ======================================================================
+//  槍械:鋼件與木托用三向投影貼上掃描的金屬刮痕 / 木紋 (不受原本零件 UV 影響)
+// ======================================================================
+const GUN_TRI_VS = ['varying vec3 vOP; varying vec3 vON;', '#include <begin_vertex>\n vOP = position; vON = normal;'];
+function gunTriMat(m, kind) {
+  if (location.protocol === 'file:') return;
+  const id = kind === 'wood' ? 'fine_grained_wood' : 'metal_plate';
+  const U = { tTD: { value: null }, tTR: { value: null }, tS: { value: kind === 'wood' ? 2.2 : 3.0 }, tK: { value: kind === 'wood' ? 1 : kind === 'poly' ? 0.4 : 0.85 } };
+  PH.loadSet(id).then(ok => { if (!ok) return; U.tTD.value = PH.t(id, 'diff'); U.tTR.value = PH.t(id, 'rough'); m.userData.tri = true; m.needsUpdate = true; });
+  m.onBeforeCompile = sh => {
+    if (!m.userData.tri) return;
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = GUN_TRI_VS[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', GUN_TRI_VS[1]);
+    sh.fragmentShader = 'uniform sampler2D tTD, tTR; uniform float tS, tK; varying vec3 vOP; varying vec3 vON;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 tbw = pow(abs(normalize(vON)), vec3(4.0)); tbw /= (tbw.x + tbw.y + tbw.z);
+        vec2 tu0 = vOP.zy * tS, tu1 = vOP.zx * tS, tu2 = vOP.xy * tS;
+        vec3 tcol = pow(texture2D(tTD, tu0).rgb, vec3(2.2)) * tbw.x + pow(texture2D(tTD, tu1).rgb, vec3(2.2)) * tbw.y + pow(texture2D(tTD, tu2).rgb, vec3(2.2)) * tbw.z;
+        float trou = texture2D(tTR, tu0).r * tbw.x + texture2D(tTR, tu1).r * tbw.y + texture2D(tTR, tu2).r * tbw.z;
+        ${kind === 'wood' ? 'diffuseColor.rgb = tcol * vec3(0.95, 0.62, 0.42) * 1.25;' : 'diffuseColor.rgb *= mix(vec3(1.0), clamp(tcol / max(0.05, dot(tcol, vec3(0.333))), 0.6, 1.5) * (0.75 + 0.5 * dot(tcol, vec3(0.333)) / 0.35), tK);'}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.55 + trou * 0.9, tK), 0.08, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'gunTri' + kind + (m.userData.tri ? 1 : 0);
+}

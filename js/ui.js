@@ -500,6 +500,12 @@ function animateModel(a, dt) {
   if (u.flash.visible) { u.flash.material.rotation = Math.random() * TAU; u.flash.position.copy(a.alt ? u.muzzle2 : u.muzzle).add(new V3(0, 0, -0.06)); }
   if (a.reloading) u.arms.rotation.x = -0.5;
   if (a.planting || bomb.defuser === a) u.arms.rotation.x = -0.9;
+  // 第三人稱小刀:揮砍時上身扭轉、手臂橫掃;突刺時先後拉再往前送
+  { const kt = game.time - (a.knifeAt || -9), w = curW(a);
+    if (kt < 0.9 && w && w.def.type === 'knife') {
+      if (a.knifeStab) { const k = kt < 0.3 ? -sst(0, 0.3, kt) : kt < 0.4 ? -1 + 2.2 * sst(0.3, 0.4, kt) : 1.2 * (1 - sst(0.5, 0.9, kt)); u.arms.rotation.x += k * 0.5; u.spine.rotation.x -= Math.max(0, k) * 0.12; }
+      else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
+    } }
 }
 
 // ---------- 攝影機 / 觀戰 / 第一人稱模型 ----------
@@ -585,6 +591,13 @@ function updateVM(dt) {
   const draw = 1 - VM.drawT, breathe = Math.sin(t * 1.6) * 0.0015, kickMul = u.dual ? 0.6 : 1;
   VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - Math.abs(Math.sin(VM.bob)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul);
   VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 - rl * 0.7 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + rl * 0.35 + sil * 0.3);
+  if (VM.kn) {
+    // 命中時短暫頓一下 (刀卡進去的感覺),之後照常收刀
+    const kn = VM.kn; if (kn.slow > 0) { kn.slow -= dt; kn.t += dt * 0.15; } else kn.t += dt;
+    const P = VM.knifePose(_knP);
+    VM.root.position.x += P[0]; VM.root.position.y += P[1]; VM.root.position.z += P[2];
+    VM.root.rotation.x += P[3]; VM.root.rotation.y += P[4]; VM.root.rotation.z += P[5];
+  }
   if (u.pump) u.pump.position.z = Math.sin(clamp(VM.pumpT / 0.35, 0, 1) * Math.PI) * 0.07;
   VM.flashT -= dt;
   const on = VM.flashT > 0 && u.curFlash;
@@ -627,7 +640,7 @@ function update(dt) {
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
-  ww2Tick(dt); FOLI.time.value += dt; grassTick();
+  ww2Tick(dt); FOLI.time.value += dt; grassTick(); knifeTick();
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
@@ -729,6 +742,7 @@ function backToMenu() {
   brHideWorld();
   if (NET.host) NET.lobbyCast();
 }
+$('overMenuBtn').onclick = () => { if (NET.client) NET.leave(); backToMenu(); };
 $('againBtn').onclick = () => { if (NET.client) return; $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
 // ---------- 連線對戰 ----------
 try { $('netName').value = localStorage.getItem('dust15name') || ''; } catch (e) { /* 忽略 */ }
