@@ -474,9 +474,17 @@ function vehApplyInput(a, vs) {
 //  電腦隊友:真人隊友上車就跟著上車,下車就跟著下車
 // ---------------------------------------------------------------------
 // 隊長:隊上的真人優先,否則第一個還站著的電腦
+// (每格算一次所有小隊的隊長,100v100 時不用每個電腦都掃一遍全部人)
+const VEH_LD = { t: -1, n: 0, m: new Map() };
 function vehLeader(b) {
-  const m = actors.filter(o => o.alive && !o.downed && !o.drop && !o.isHostage && o.squad === b.squad);
-  return m.find(o => !o.isBot) || m[0] || null;
+  if (VEH_LD.t !== game.time || VEH_LD.n !== actors.length) {
+    VEH_LD.t = game.time; VEH_LD.n = actors.length; VEH_LD.m.clear();
+    for (const o of actors) {
+      if (!o.alive || o.downed || o.drop || o.isHostage) continue;
+      const c = VEH_LD.m.get(o.squad); if (!c || (c.isBot && !o.isBot)) VEH_LD.m.set(o.squad, o);
+    }
+  }
+  return VEH_LD.m.get(b.squad) || null;
 }
 function vehBotTick(b, dt) {
   const t = game.time, ld = vehLeader(b);

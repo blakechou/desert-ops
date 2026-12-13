@@ -274,7 +274,7 @@ function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
   if (b.downed) { brDownedBot(b, dt); return; }
   if (islandMode()) vehBotTick(b, dt);
-  if (game.mode === 'br' && (game.brTeam || 1) > 1) brBotSquadTick(b);
+  if ((game.mode === 'br' && (game.brTeam || 1) > 1) || game.mode === 'war') brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }
   const frozen = game.state === 'freeze', w = curW(b), blind = t < b.blindUntil;

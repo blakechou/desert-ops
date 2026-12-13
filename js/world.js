@@ -761,12 +761,13 @@ function findPath(sx, sz, tx, tz, sy = 0, ty = null) {
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = k * 2 + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
   g[s.i] = 0; push(Math.hypot(s.x - t.x, s.z - t.z), s.i);
   let found = false;
+  const pen = NAV.pen && NAV.penFor === NAV.nodes ? NAV.pen : null;     // 地圖自訂的通行懲罰 (例如鐵絲網)
   while (heap.length) {
     const [, i] = pop(); if (closed[i]) continue; closed[i] = 1;
     if (i === t.i) { found = true; break; }
     for (const [j, c] of NAV.nodes[i].n) {
       if (closed[j]) continue;
-      const ng = g[i] + c;
+      const ng = g[i] + c + (pen ? pen[j] : 0);
       if (ng < g[j]) { g[j] = ng; came[j] = i; const b = NAV.nodes[j]; push(ng + Math.hypot(b.x - t.x, b.z - t.z), j); }
     }
   }

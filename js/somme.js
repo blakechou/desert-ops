@@ -257,6 +257,7 @@ MAPDEFS.somme = {
       for (const [x, z, R, dep] of SM.craters) if (R > 2.6 && smRng() < 0.45) { const y = terrainH(x, z) + dep * 0.28; list.push(smMat4(x, y, z, 0, 0, 0, R * 0.5, 1, R * 0.5)); }
       list.push(smMat4(0, terrainH(0, 0) + 1.2, 0, 0, 0, 0, 6.5, 1, 6.5));
       smInst(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), wm, list, false); }
+    warCoverSomme();
     flushBags();
     // 煙硝:燃燒中的彈坑與殘骸冒黑煙,低空飄著硝煙
     SM.fires = [];
@@ -433,7 +434,18 @@ function smHazeTick(dt) {
     }
   }
 }
-function smStart() { SM.airT = rand(25, 40); SM.shellT = rand(8, 14); for (const m of SM.mines) { m.trig = 0; m.reT = 0; m.on = true; } smMineMatrices(); }
+// 鐵絲網:尋路時加成本 (盡量垂直穿過或走缺口)、目標點不要落在網裡
+const smInWire = (x, z) => { const az = Math.abs(z); return az > SM_WIRE[0] - 1.6 && az < SM_WIRE[1] + 1.6 && SM_WIRE.some(w => Math.abs(az - w) < 1.4) && !smWireGap(x); };
+function smWirePen() {
+  if (!NAV.nodes || NAV.penFor === NAV.nodes) return;
+  NAV.pen = new Float32Array(NAV.nodes.length); NAV.penFor = NAV.nodes;
+  NAV.nodes.forEach((n, i) => { if (smInWire(n.x, n.z)) NAV.pen[i] = 7; });
+}
+function smGoalFix(p) {
+  if (!p || !smInWire(p[0], p[1])) return;
+  const s = Math.sign(p[1]); p[1] = s * (SM_WIRE[1] + 3.2);
+}
+function smStart() { smWirePen(); SM.airT = rand(25, 40); SM.shellT = rand(8, 14); for (const m of SM.mines) { m.trig = 0; m.reT = 0; m.on = true; } smMineMatrices(); }
 // 客人收到主機的事件
 function smNetEv(d) {
   const m = SM.mines[d.i]; if (!m) return true;
@@ -477,8 +489,11 @@ function smMoveMod(a) {
   let k = 1;
   if (a.onGround) { const dh = terrainH(a.pos.x + vx / sp * 0.45, a.pos.z + vz / sp * 0.45) - terrainH(a.pos.x, a.pos.z); if (dh > 0.28) k = 0.55; }
   const az = Math.abs(a.pos.z);
-  if (az > SM_WIRE[0] - 1.3 && az < SM_WIRE[1] + 1.3 && SM_WIRE.some(w => Math.abs(az - w) < 1.1) && !smWireGap(a.pos.x)) k = Math.min(k, 0.32);
   if (k < 1) { a.vel.x *= k; a.vel.z *= k; }
+  // 鐵絲網:穿越時限速 (不再每格累乘減速,避免整排士兵卡在網裡)
+  if (az > SM_WIRE[0] - 1.3 && az < SM_WIRE[1] + 1.3 && SM_WIRE.some(w => Math.abs(az - w) < 1.1) && !smWireGap(a.pos.x)) {
+    const s2 = Math.hypot(a.vel.x, a.vel.z), cap = 2.1; if (s2 > cap) { a.vel.x *= cap / s2; a.vel.z *= cap / s2; }
+  }
 }
 // 一戰雙翼機 (空襲用)
 let SM_PLANE_M = null;

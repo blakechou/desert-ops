@@ -388,7 +388,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (v.isHostage && att && v.hp > 0) { addMoney(att, -150); if (v.hp > 0) hintA(att, '不要射擊人質! -$150', 1.5); }
   if (v.isBot && att && att !== v) aiOnDamaged(v, att);
   if (v.hp <= 0) {
-    if (game.mode === 'br') { if (brTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
+    if (game.mode === 'br' || game.mode === 'war') { if (game.mode === 'br' ? brTryDown(v, att, wid, part === 'head') : warTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
     killActor(v, att, wid, part === 'head', dir);
   }
 }

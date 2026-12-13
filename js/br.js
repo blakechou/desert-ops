@@ -589,15 +589,15 @@ function brTryDown(v, att, wid, hs) {
 function brDownFx(v, att, wid, hs) {
   v.downed = true; v.zoom = 0; v.reloading = false;
   HUD.killfeed(att, v, wid, hs, true);
-  if (v === player) { HUD.center('你倒地了!', '爬向隊友,讓他們按住 E 把你救起來', 3, '#ff9a72'); if (typeof VM !== 'undefined' && VM.group) VM.group.visible = false; }
-  else if (v.squad === player.squad) HUD.hint(v.name + ' 倒地了!靠近他按住 E 救援', 3);
+  if (v === player) { HUD.center('你倒地了!', game.mode === 'war' ? `${WAR_DOWN_T} 秒內爬向隊友,讓他們按住 E 把你救起來` : '爬向隊友,讓他們按住 E 把你救起來', 3, '#ff9a72'); if (typeof VM !== 'undefined' && VM.group) VM.group.visible = false; }
+  else if (game.mode === 'war' ? v.team === player.team && Math.hypot(v.pos.x - player.pos.x, v.pos.z - player.pos.z) < 40 : v.squad === player.squad) HUD.hint(v.name + ' 倒地了!靠近他按住 E 救援', 3);
   else if (att === player) HUD.hint('擊倒 ' + v.name, 1.5);
   Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.6, range: 6, curve: 1.8 });
 }
 function brReviveCand(r) {
-  if (game.mode !== 'br' || !r.alive || r.downed) return null;
+  if ((game.mode !== 'br' && game.mode !== 'war') || !r.alive || r.downed || r.veh || r.gun) return null;
   let best = null, bd = 1.8;
-  for (const o of actors) if (o !== r && o.alive && o.downed && o.squad === r.squad && (!o.revivedBy || o.revivedBy === r)) {
+  for (const o of actors) if (o !== r && o.alive && o.downed && brMate(o, r) && (!o.revivedBy || o.revivedBy === r)) {
     const d = Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z); if (d < bd && Math.abs(o.pos.y - r.pos.y) < 1.5) { bd = d; best = o; }
   }
   return best;
@@ -611,11 +611,11 @@ function brReviveTick() {
     const cur = r.reviving && r.reviving.v;
     if (cur && (!want || !cur.alive || !cur.downed || Math.hypot(cur.pos.x - r.pos.x, cur.pos.z - r.pos.z) > 2.2)) brStopRevive(r);
     if (!r.reviving && want) { const v = brReviveCand(r); if (v) { r.reviving = { v, t0: t }; v.revivedBy = r; if (r.reloading) r.reloading = false; r.zoom = 0; } }
-    if (r.reviving && t - r.reviving.t0 >= BR_REVIVE) { const v = r.reviving.v; brStopRevive(r); brRevive(v, r); }
+    if (r.reviving && t - r.reviving.t0 >= brRevT(r)) { const v = r.reviving.v; brStopRevive(r); brRevive(v, r); }
   }
 }
 function brRevive(v, r) {
-  v.downed = false; v.hp = 30; v.revivedBy = null; v.downBy = null; setCrouch(v, false);
+  v.downed = false; v.hp = game.mode === 'war' ? WAR_REV_HP : 30; v.revivedBy = null; v.downBy = null; v.downEnd = 0; setCrouch(v, false);
   if (v.isBot) { v.path = null; v.curGoal = null; v.goals = []; v.holdUntil = 0; }
   NET.ev({ t: 'rv', v: v.nid, r: r ? r.nid : -1 });
   brReviveFx(v, r);
@@ -631,7 +631,8 @@ function brReviveFx(v, r) {
 function brDownedBot(b, dt) {
   const t = game.time; setCrouch(b, true); b.zoom = 0; b.target = null; b.targetVis = false;
   let m = null, md = 1e9;
-  for (const o of actors) if (o !== b && o.alive && !o.downed && o.squad === b.squad && !o.drop) { const d = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); if (d < md) { md = d; m = o; } }
+  for (const o of actors) if (o !== b && o.alive && !o.downed && brMate(o, b) && !o.drop) { const d = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); if (d < md) { md = d; m = o; } }
+  if (game.mode === 'war' && md > 40) m = null;
   let wx = 0, wz = 0;
   if (m && !b.revivedBy && md > 1.3) {
     if (!b.path || t > (b.dnPathT || 0)) { b.dnPathT = t + 2; setBotGoal(b, m.pos.x, m.pos.z); }
