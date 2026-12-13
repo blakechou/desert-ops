@@ -74,9 +74,26 @@ function fxImpact(p, n, mat) {
   for (let i = 0; i < 7; i++) { const v = rv3(2.2).addScaledVector(n, rand(1, 3.5)); v.y += 1; PS.chunk.spawn(p, v, chunk, rand(0.5, 0.9), 0.025, 0.02, 1, 1, 0.4); }
   if (!wood && mat !== 'burlap') for (let i = 0; i < (metal ? 8 : 3); i++) { const v = rv3(2.5).addScaledVector(n, rand(2, 5)); PS.add.spawn(p, v, [1, 0.78, 0.4], rand(0.08, 0.22), 0.05, 0.015, 1, 0.5, 1); }
 }
-function fxBlood(p, d) {
-  for (let i = 0; i < 3; i++) { const v = rv3(0.4).addScaledVector(d, rand(0.4, 1.5)); PS.soft.spawn(p, v, [0.42, 0.02, 0.02], rand(0.3, 0.5), 0.08, rand(0.3, 0.5), 0.75, 0.05, 3); }
-  for (let i = 0; i < 10; i++) { const v = rv3(1.2).addScaledVector(d, rand(0.5, 3)); v.y += rand(0, 1.5); PS.chunk.spawn(p, v, [0.35, 0.01, 0.01], rand(0.4, 0.8), 0.022, 0.018, 1, 1, 0.3); }
+function fxBlood(p, d, k = 1) {
+  // 血霧 (往子彈方向噴開) + 噴濺的血滴 (出口方向一道、入口反彈一些)
+  for (let i = 0; i < 5 * k; i++) { const v = rv3(0.5).addScaledVector(d, rand(0.6, 2.2)); v.y += rand(0, 0.4); PS.soft.spawn(p, v, [rand(0.36, 0.48), 0.01, 0.01], rand(0.35, 0.7), 0.1, rand(0.45, 0.8), 0.85, 0.08, 3); }
+  for (let i = 0; i < 16 * k; i++) { const v = rv3(0.9).addScaledVector(d, rand(1.5, 5.5)); v.y += rand(0.2, 1.6); PS.chunk.spawn(p, v, [rand(0.3, 0.45), 0.005, 0.005], rand(0.5, 0.9), rand(0.02, 0.035), 0.015, 1, 1, 0.25); }
+  for (let i = 0; i < 5 * k; i++) { const v = rv3(1.2).addScaledVector(d, -rand(0.5, 2)); v.y += rand(0.3, 1.4); PS.chunk.spawn(p, v, [0.38, 0.01, 0.01], rand(0.4, 0.7), 0.025, 0.015, 1, 1, 0.3); }
+}
+// 爆頭:頭部炸開 (大片血霧、碎塊、地上一灘血)
+function fxHeadBurst(p, d) {
+  fxBlood(p, d, 2);
+  for (let i = 0; i < 10; i++) { const v = rv3(1.6).addScaledVector(d, rand(0.5, 2.5)); v.y += rand(0.3, 1.2); PS.soft.spawn(p, v, [rand(0.32, 0.45), 0.02, 0.015], rand(0.7, 1.3), 0.18, rand(0.9, 1.6), 0.8, 0.12, 2.2, rand(-1, 1)); }
+  for (let i = 0; i < 26; i++) {
+    const v = rv3(3.2).addScaledVector(d, rand(1, 5)); v.y = Math.abs(v.y) * 0.8 + rand(1, 3.5);
+    const r = Math.random(), c = r < 0.15 ? [0.85, 0.8, 0.72] : r < 0.4 ? [0.55, 0.18, 0.2] : [0.3, 0.01, 0.01];   // 少量骨片、粉色組織、深色血
+    PS.chunk.spawn(p, v, c, rand(0.7, 1.4), rand(0.03, 0.06), rand(0.02, 0.04), 1, 1, 0.15);
+  }
+  if (typeof addDecal === 'function' && typeof rayWorld === 'function') {
+    const down = rayWorld(p, new V3(0, -1, 0), 3);
+    if (down) addDecal(p.clone().setY(p.y - down.t + 0.02), down.n, 'blood', rand(0.9, 1.4));
+    const back = rayWorld(p, d, 3); if (back) addDecal(p.clone().addScaledVector(d, back.t), back.n, 'blood', rand(0.7, 1.1));
+  }
 }
 function fxMuzzleSmoke(p, d) {
   const v = _fv.copy(d).multiplyScalar(rand(0.6, 1.4)); v.y += 0.25;

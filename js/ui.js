@@ -328,9 +328,9 @@ const HUD = {
     if (showCh) {
       const sp = w && w.def.mag ? spreadOf(p, w.def, w) : 0.012;
       const focal = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-      const target = Math.max(3, Math.tan(sp) * focal);
+      const target = Math.max(2, Math.tan(sp) * focal * 0.85);
       this.ch += (target - this.ch) * Math.min(1, dt * (target > this.ch ? 30 : 9));
-      const gap = Math.round(this.ch), L = Math.round(clamp(innerHeight / 90, 6, 16));
+      const gap = Math.round(this.ch), L = Math.round(clamp(innerHeight / 130, 4, 11));
       const st = (id, x, y, ww, hh) => { const s = $(id).style; s.left = x + 'px'; s.top = y + 'px'; s.width = ww + 'px'; s.height = hh + 'px'; };
       st('chL', -gap - L, -1, L, 2); st('chR', gap, -1, L, 2); st('chT', -1, -gap - L, 2, L); st('chB', -1, gap, 2, L);
     }
@@ -497,8 +497,16 @@ function actorShadow(a, on) {
   const u = a.model.userData; if (!u._sh) { u._sh = []; a.model.traverse(o => { if (o.isMesh && o.castShadow) u._sh.push(o); }); }
   for (const o of u._sh) o.castShadow = on;
 }
+// 爆頭:把頭部骨頭縮到看不見 (頭盔、臉一起消失),重生時恢復
+function headBurst(v, dir) {
+  const u = (v.model && v.model.userData) || {};
+  const d = dir ? new V3(dir.x, 0, dir.z).normalize() : new V3(-Math.sin(v.yaw), 0, -Math.cos(v.yaw)).multiplyScalar(-1);
+  fxHeadBurst(new V3(v.pos.x, v.pos.y + (v.crouch ? 1.15 : 1.62), v.pos.z), d);
+  if (u.head && !u.gold) { v.headGone = true; u.head.scale.setScalar(0.001); }
+}
 function animateModel(a, dt) {
   const m = a.model, u = m.userData;
+  if (a.headGone && a.alive) { a.headGone = false; if (u.head) u.head.scale.setScalar(1); }
   m.position.set(a.pos.x, a.pos.y + (a.downed && a.alive ? 0.3 : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
   if (!a.alive) { animDeath(a, u, m, dt); return; }

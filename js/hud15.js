@@ -255,7 +255,7 @@ const HUD15 = {
     this.chAcc += dt; while (this.chAcc > 0.01) { this.chAcc -= 0.01; this.chDist -= this.chDist * 0.013 + 0.1; this.chAlpha = Math.min(255, this.chAlpha + 2); }
     if (dist > this.chDist) this.chDist = dist;
     const W = this.cv.width, H = this.cv.height, baseW = W <= 640 ? 1024 : W <= 1024 ? 800 : 640, k = W / baseW;
-    const bar = Math.floor(((this.chDist - dist) * 0.5 + 5) * k), gap = this.chDist * k;
+    const bar = Math.floor(((this.chDist - dist) * 0.5 + 5) * k * 0.75), gap = this.chDist * k * 0.85;
     const g = this.g, x0 = Math.floor(W / 2), y0 = Math.floor(H / 2), c = HUDCOL.ch, lw = Math.max(1, Math.round(k * 0.5));
     g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${c.join(',')},${this.chAlpha / 255})`;
     g.fillRect(Math.round(x0 - gap - bar + 1), y0, bar, lw); g.fillRect(Math.round(x0 + gap), y0, bar, lw);

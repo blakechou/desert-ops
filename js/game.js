@@ -404,6 +404,7 @@ function killActor(v, k, wid, hs, dir) {
   v.alive = false; v.hp = 0; v.deaths++; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.sched = []; v.planting = null;
   if (bomb.defuser === v) cancelDefuse();
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
+  if (hs && !v.isHostage) headBurst(v, dir);
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {
     k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300;
