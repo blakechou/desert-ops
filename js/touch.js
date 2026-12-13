@@ -7,7 +7,7 @@ const TOUCH = {
   on: matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && !matchMedia('(pointer: fine)').matches) || /[?&]touch=1/.test(location.search),
   active: false,          // 正在操作 (取代滑鼠鎖定)
   mx: 0, my: 0, walk: false,
-  joy: null, looks: new Map(), lookK: 3.2, crouchOn: false, el: null, slotT: 0, slotSig: '',
+  joy: null, looks: new Map(), tSens: 1, assistOn: true, fric: 1, crouchOn: false, el: null, slotT: 0, slotSig: '',
   playing() { return this.on && this.active; },
 
   init() {
@@ -17,6 +17,7 @@ const TOUCH = {
     d.innerHTML = `
       <div id="tJoyBase"><div id="tJoyKnob"></div></div>
       <div class="tb big" id="tFire">開火</div>
+      <div class="tb" id="tFireL">開火</div>
       <div class="tb" id="tJump">跳</div>
       <div class="tb" id="tCrouch">蹲</div>
       <div class="tb" id="tAlt">瞄準</div>
@@ -35,13 +36,14 @@ const TOUCH = {
     // 按鈕
     const btn = (id, dn, up, look) => {
       const b = $(id);
-      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (er) { /* 忽略 */ } if (look) this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY }); Snd.resume(); dn(); });
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (er) { /* 忽略 */ } if (look) this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0 }); Snd.resume(); dn(); });
       const end = e => { e.stopPropagation(); b.classList.remove('on'); this.looks.delete(e.pointerId); if (up) up(); };
       b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
       if (look) b.addEventListener('pointermove', e => { e.stopPropagation(); this.lookMove(e); });
     };
     const P = () => player && inGame();
     btn('tFire', () => { mouse.left = true; mouse.leftEdge = true; }, () => { mouse.left = false; triggerHeld = false; }, true);
+    btn('tFireL', () => { mouse.left = true; mouse.leftEdge = true; }, () => { mouse.left = false; triggerHeld = false; });
     btn('tJump', () => {
       if (!P()) return;
       if (!player.alive) { specFirst = !specFirst; HUD.hint(specFirst ? '第一人稱觀戰' : '第三人稱觀戰', 1.2); return; }
@@ -61,6 +63,14 @@ const TOUCH = {
     $('tSlots').addEventListener('pointerdown', e => {
       const b = e.target.closest('[data-s]'); e.preventDefault(); e.stopPropagation(); if (!b || !P() || !player.alive) return;
       switchSlot(player, +b.dataset.s); HUD.showWeapons();
+    });
+    // 觸控靈敏度 / 瞄準輔助設定 (存在本機)
+    try { const c = JSON.parse(localStorage.getItem('touchAim') || '{}'); if (c.s) this.tSens = c.s; if (c.a != null) this.assistOn = c.a; } catch (er) { /* 忽略 */ }
+    const ts = $('tsens'), save = () => { try { localStorage.setItem('touchAim', JSON.stringify({ s: this.tSens, a: this.assistOn })); } catch (er) { /* 忽略 */ } };
+    if (ts) { ts.value = this.tSens; $('tsensV').textContent = this.tSens.toFixed(2); ts.oninput = () => { this.tSens = +ts.value; $('tsensV').textContent = this.tSens.toFixed(2); save(); }; }
+    document.querySelectorAll('.opt[data-k="aimast"] button').forEach(b => {
+      b.classList.toggle('on', (b.dataset.v === '1') === this.assistOn);
+      b.addEventListener('click', () => { this.assistOn = b.dataset.v === '1'; save(); });
     });
     // 選單上的觸控字體與畫質預設
     const q = document.querySelector('.opt[data-k="quality"] button[data-v="low"]'); if (q) q.click();
@@ -91,7 +101,7 @@ const TOUCH = {
     if (e.clientX < innerWidth * 0.42 && !this.joy) {
       this.joy = { id: e.pointerId, x: e.clientX, y: e.clientY };
       const b = $('tJoyBase'); b.style.display = 'block'; b.style.left = e.clientX + 'px'; b.style.top = e.clientY + 'px'; $('tJoyKnob').style.transform = 'translate(-50%,-50%)';
-    } else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    } else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0 });
   },
   move(e) {
     if (this.joy && e.pointerId === this.joy.id) {
@@ -105,10 +115,40 @@ const TOUCH = {
     }
     this.lookMove(e);
   },
+  // 右側滑動瞄準:以螢幕高度換算角度 (不受解析度影響),
+  // 慢慢滑 = 精細微調、快速甩 = 大角度轉身;準心壓在敵人身上時自動減速,比較好停在目標上
   lookMove(e) {
     const l = this.looks.get(e.pointerId); if (!l || !this.active) return;
-    mouse.dx += (e.clientX - l.x) * this.lookK; mouse.dy += (e.clientY - l.y) * this.lookK;
-    l.x = e.clientX; l.y = e.clientY;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null, list = evs && evs.length ? evs : [e];
+    const H = Math.max(240, Math.min(innerWidth, innerHeight)), unit = 1 / (game.sens * 0.022);
+    for (const ev of list) {
+      const dx = ev.clientX - l.x, dy = ev.clientY - l.y; l.x = ev.clientX; l.y = ev.clientY;
+      const dt = Math.max(4, Math.min(80, ev.timeStamp - l.t)); l.t = ev.timeStamp;
+      if (!dx && !dy) continue;
+      const v = Math.hypot(dx, dy) / H / (dt / 1000);              // 每秒滑過幾個螢幕高
+      l.v += (v - l.v) * 0.35;
+      const acc = Math.min(1.75, 0.32 + l.v * 0.45);                 // 0.32 (精細) → 1.75 (甩槍)
+      const k = 125 * this.tSens * acc * (this.assistOn ? this.fric : 1) / H * unit;   // 像素 → 度 → 滑鼠單位
+      mouse.dx += dx * k; mouse.dy += dy * k * 0.9;
+    }
+  },
+  // 瞄準輔助:找準心附近、看得到的敵人,壓在身上時降低靈敏度
+  assistTick() {
+    let f = 1;
+    if (this.assistOn && player && player.alive && !player.veh) {
+      const e0 = eyePos(player), d0 = fwd(player.yaw, player.pitch);
+      let best = null, bs = 1;
+      for (const a of actors) {
+        if (!a.alive || !isEnemy(player, a)) continue;
+        const dx = a.pos.x - e0.x, dy = a.pos.y + (a.crouch ? 0.9 : 1.25) - e0.y, dz = a.pos.z - e0.z, d = Math.hypot(dx, dy, dz);
+        if (d > 90 || d < 0.5) continue;
+        const c = (dx * d0.x + dy * d0.y + dz * d0.z) / d; if (c < 0.9) continue;
+        const ang = Math.acos(Math.min(1, c)), rad = Math.atan(0.75 / d) + 0.012;   // 身體寬度 + 一點容差
+        const s = ang / rad; if (s < bs) { bs = s; best = a; }
+      }
+      if (best && los(e0.x, e0.y, e0.z, best.pos.x, best.pos.y + 1.2, best.pos.z)) f = 0.42 + 0.58 * bs * bs;
+    }
+    this.fric += (f - this.fric) * 0.4;
   },
   up(e) {
     if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.mx = this.my = 0; this.walk = false; $('tJoyBase').style.display = 'none'; }
@@ -120,6 +160,7 @@ const TOUCH = {
     const show = this.active && inGame() && !game.paused;
     if (show !== !this.el.classList.contains('hide')) { this.el.classList.toggle('hide', !show); if (!show) this.release(); }
     if (!show || !player) return;
+    this.assistTick();
     const alive = player.alive;
     this.el.classList.toggle('dead', !alive);
     if ((this.slotT -= 1) > 0) return; this.slotT = 10;

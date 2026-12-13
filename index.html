@@ -102,6 +102,8 @@ html.brmode:not(.warmode) .opt.cards.maps button.warMap{display:none!important}
 #touchUI .tb.lit{border-color:#ffd36a;background:rgba(120,80,0,.55);color:#fff}
 #touchUI .tb.big{width:21vmin;height:21vmin;font-size:4.6vmin;border-width:3px;background:rgba(150,30,10,.35);border-color:rgba(255,110,70,.7)}
 #tFire{right:4vmin;bottom:17vmin}
+#tFireL{left:5vmin;bottom:44vmin;width:15vmin!important;height:15vmin!important;background:rgba(150,30,10,.3)!important;border-color:rgba(255,110,70,.6)!important}
+.touchOnly{display:none!important}html.touchdev .touchOnly{display:flex!important}
 #tAlt{right:7vmin;bottom:41vmin;width:12vmin!important;height:12vmin!important}
 #tJump{right:27vmin;bottom:6vmin}
 #tCrouch{right:28vmin;bottom:22vmin;width:12vmin!important;height:12vmin!important}
@@ -338,6 +340,8 @@ input[type=range]{width:150px}
           <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高</button><button data-v="mid">中</button><button data-v="low">低 (手機)</button></div></div>
           <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
           <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
+          <div class="row touchOnly"><label class="k">觸控瞄準靈敏度</label><input type="range" id="tsens" min="0.3" max="2.5" step="0.05" value="1"><span id="tsensV">1.00</span></div>
+          <div class="row touchOnly"><label class="k">瞄準輔助</label><div class="opt" data-k="aimast"><button data-v="1" class="on">開 (準心壓到敵人會減速)</button><button data-v="0">關</button></div></div>
           <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
         </div>
         <details class="mCard">
@@ -422,6 +426,6 @@ input[type=range]{width:150px}
 <script src="js/post.js?v=20"></script>
 <script src="js/net.js?v=33"></script>
 <script src="js/ui.js?v=36"></script>
-<script src="js/touch.js?v=23"></script>
+<script src="js/touch.js?v=24"></script>
 </body>
 </html>
