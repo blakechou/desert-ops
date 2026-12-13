@@ -96,7 +96,7 @@ function warMedTick() {
       if (Math.hypot(a.pos.x - p.x, a.pos.z - p.z) > 1.3 || Math.abs(a.pos.y - p.y) > 1.8) continue;
       a.hp = Math.min(100, a.hp + 50);
       hintA(a, '醫療包 +50 ❤', 1.2);
-      if (p.by && p.by !== a && actors.includes(p.by)) popA(p.by, '治療 ' + a.name);
+      if (p.by && p.by !== a && actors.includes(p.by)) { popA(p.by, '治療 ' + a.name); p.by.heals = (p.by.heals | 0) + 1; }
       Snd.play('pickup', { pos: new V3(p.x, p.y, p.z), vol: 0.7, range: 8 });
       warMedRemove(p); break;
     }
@@ -265,7 +265,7 @@ function warPlaneDown(st, by) {
     NET.ev({ t: 'gpd', x: r2n(st.x), z: r2n(st.z) });
     const msg = (by ? by.name : '高射砲') + ' 擊落了一架' + (st.team ? teamName(st.team) : '敵方') + '轟炸機!';
     HUD.hint(msg, 3); NET.ev({ t: 'hi', s: msg, d: 3 });
-    if (by && actors.includes(by)) popA(by, '擊落敵機!');
+    if (by && actors.includes(by)) { popA(by, '擊落敵機!'); by.planes = (by.planes | 0) + 1; }
   }
 }
 function warWreckTick(dt) {
@@ -519,3 +519,70 @@ function ndCraterH(x, z) {
   }
   return h;
 }
+
+// ---------------------------------------------------------------------
+//  勳章與戰績紀錄 (戰爭模式結束時頒發;生涯紀錄存在這台裝置上)
+// ---------------------------------------------------------------------
+const WAR_MEDALS = [
+  { id: 'k5', n: '銅星勳章', d: '單場擊殺 5 人', ic: '★', c: '#c98a4a', ok: a => a.kills >= 5 && a.kills < 10 },
+  { id: 'k10', n: '銀星勳章', d: '單場擊殺 10 人', ic: '★', c: '#cfd6dc', ok: a => a.kills >= 10 && a.kills < 20 },
+  { id: 'k20', n: '金星勳章', d: '單場擊殺 20 人', ic: '★', c: '#ffd24a', ok: a => a.kills >= 20 && a.kills < 35 },
+  { id: 'k35', n: '戰神勳章', d: '單場擊殺 35 人', ic: '✦', c: '#ff7a4a', ok: a => a.kills >= 35 },
+  { id: 'r3', n: '英勇救護勳章', d: '救起 3 名隊友', ic: '✚', c: '#7fe08a', ok: a => (a.revives | 0) >= 3 && (a.revives | 0) < 8 },
+  { id: 'r8', n: '白衣天使勳章', d: '救起 8 名隊友', ic: '✚', c: '#ffffff', ok: a => (a.revives | 0) >= 8 },
+  { id: 'h5', n: '醫療十字章', d: '醫療包治療 5 次', ic: '✚', c: '#ff6a6a', ok: a => (a.heals | 0) >= 5 },
+  { id: 'aa', n: '防空勳章', d: '用高射砲擊落敵機', ic: '✈', c: '#8fc3ff', ok: a => (a.planes | 0) >= 1 },
+  { id: 'dc', n: '斬首勳章', d: '擊斃敵方指揮官', ic: '☠', c: '#ff4a4a', ok: a => !!a.decap },
+  { id: 'nd', n: '不死之身', d: '擊殺 5 人以上且沒有陣亡', ic: '♛', c: '#ffcf6a', ok: a => a.kills >= 5 && !a.deaths },
+  { id: 'mvp', n: '最佳戰士', d: '全場擊殺最多', ic: '♚', c: '#ffd24a', ok: (a, top) => a === top.k && a.kills > 0 },
+  { id: 'med', n: '最佳醫護', d: '全場救起最多隊友', ic: '♥', c: '#7fe08a', ok: (a, top) => a === top.r && (a.revives | 0) > 0 },
+];
+function warTopOf() {
+  const L = actors.filter(a => !a.isHostage);
+  const by = f => L.reduce((b, a) => (f(a) > f(b) ? a : b), L[0]);
+  return { k: by(a => a.kills), r: by(a => a.revives | 0) };
+}
+function warMedalsOf(a, top) { return WAR_MEDALS.filter(m => m.ok(a, top || warTopOf())); }
+const medalHTML = (m, big) => `<span title="${m.d}" style="display:inline-flex;flex-direction:column;align-items:center;width:${big ? 92 : 70}px;margin:4px;vertical-align:top">` +
+  `<span style="width:${big ? 46 : 32}px;height:${big ? 46 : 32}px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:${big ? 24 : 17}px;color:#1a1408;background:radial-gradient(circle at 35% 30%,#fff 0,${m.c} 45%,#3a2a10 120%);border:2px solid ${m.c};box-shadow:0 0 10px ${m.c}88">${m.ic}</span>` +
+  `<span style="font-size:${big ? 13 : 11}px;margin-top:3px;color:${m.c};line-height:1.15">${m.n}</span>${big ? `<span style="font-size:11px;color:#aaa;line-height:1.15">${m.d}</span>` : ''}</span>`;
+function warRecLoad() { try { return JSON.parse(localStorage.getItem('warRecord') || '{}') || {}; } catch (e) { return {}; } }
+// 寫進生涯紀錄;回傳 { rec, newBest }
+function warRecSave(win, medals) {
+  const r = warRecLoad(), p = player;
+  r.games = (r.games | 0) + 1; r.wins = (r.wins | 0) + (win ? 1 : 0);
+  r.kills = (r.kills | 0) + (p.kills | 0); r.deaths = (r.deaths | 0) + (p.deaths | 0);
+  r.revives = (r.revives | 0) + (p.revives | 0); r.heals = (r.heals | 0) + (p.heals | 0);
+  const newBest = (p.kills | 0) > (r.best | 0); if (newBest) { r.best = p.kills | 0; r.bestMap = MAPDEFS[CUR_MAP] ? MAPDEFS[CUR_MAP].name : CUR_MAP; }
+  r.medals = r.medals || {}; for (const m of medals) r.medals[m.id] = (r.medals[m.id] | 0) + 1;
+  try { localStorage.setItem('warRecord', JSON.stringify(r)); } catch (e) { /* 忽略 */ }
+  warRecMenu();
+  return { rec: r, newBest };
+}
+// 結束畫面:勳章、本場統計、全場排行、生涯紀錄
+function warOverHTML(line, win) {
+  const p = player, top = warTopOf(), mine = warMedalsOf(p, top);
+  let saved = WAR.recSaved; if (!saved) saved = WAR.recSaved = warRecSave(win, mine);
+  const r = saved.rec;
+  const st = `擊殺 <b>${p.kills | 0}</b> · 死亡 ${p.deaths | 0} · 救起隊友 <b>${p.revives | 0}</b>` + (p.heals ? ` · 治療 ${p.heals}` : '') + (p.planes ? ` · 擊落敵機 ${p.planes}` : '');
+  const med = mine.length ? `<div style="margin:8px 0 2px">${mine.map(m => medalHTML(m, true)).join('')}</div>` : '<div style="font-size:13px;color:#999;margin:6px 0">這場沒有拿到勳章 — 擊殺 5 人或救起 3 名隊友就能獲得</div>';
+  const others = actors.filter(a => a !== p && !a.isHostage).map(a => [a, warMedalsOf(a, top)]).filter(x => x[1].length).sort((x, y) => y[1].length - x[1].length || y[0].kills - x[0].kills).slice(0, 4);
+  const oth = others.length ? `<div style="font-size:13px;color:#bbb;margin-top:6px">${others.map(([a, ms]) => `<span class="c${a.team}">${esc(a.name)}</span> ${ms.map(m => `<span style="color:${m.c}" title="${m.n}">${m.ic}</span>`).join('')}`).join(' · ')}</div>` : '';
+  const kTop = actors.filter(a => !a.isHostage).sort((a, b) => b.kills - a.kills).slice(0, 5).map(a => `${esc(a.name)} ${a.kills}`).join(' · ');
+  const rTop = actors.filter(a => (a.revives | 0) > 0).sort((a, b) => b.revives - a.revives).slice(0, 3).map(a => `${esc(a.name)} ${a.revives}`).join(' · ');
+  const car = `<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.06);font-size:13px;color:#ddd;line-height:1.6">` +
+    `<b style="color:#ffcf6a">生涯戰績</b> ${saved.newBest ? '<b style="color:#7fe07f">★ 新的單場擊殺紀錄!</b>' : ''}<br>` +
+    `出戰 ${r.games} 場 · 勝 ${r.wins | 0} · 總擊殺 <b>${r.kills | 0}</b> · K/D ${(r.kills / Math.max(1, r.deaths)).toFixed(2)} · 救起 ${r.revives | 0}<br>單場最多擊殺 <b>${r.best | 0}</b>${r.bestMap ? ` (${esc(r.bestMap)})` : ''} · 累計勳章 ${Object.values(r.medals || {}).reduce((s, v) => s + v, 0)} 枚</div>`;
+  return `${line}<div style="margin-top:8px;font-size:15px">${st}</div>${med}${oth}` +
+    `<div style="font-size:13px;color:#bbb;margin-top:8px">擊殺排行:${kTop}${rTop ? '<br>救援排行:' + rTop : ''}</div>${car}`;
+}
+// 主選單:戰績紀錄
+function warRecMenu() {
+  const el = document.getElementById('warRec'); if (!el) return;
+  const r = warRecLoad();
+  if (!r.games) { el.textContent = '還沒有紀錄 — 打一場戰爭模式吧'; return; }
+  const ms = WAR_MEDALS.filter(m => r.medals && r.medals[m.id]);
+  el.innerHTML = `${r.games} 場 · 勝 ${r.wins | 0} · 總擊殺 <b>${r.kills | 0}</b> · 單場最多 <b>${r.best | 0}</b> · 救起 ${r.revives | 0}` +
+    (ms.length ? `<br>${ms.map(m => `<span title="${m.n}:${m.d}" style="color:${m.c}">${m.ic}${r.medals[m.id] > 1 ? '×' + r.medals[m.id] : ''}</span>`).join(' ')}` : '');
+}
+setTimeout(warRecMenu, 0);

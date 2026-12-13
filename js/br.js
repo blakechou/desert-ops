@@ -624,6 +624,7 @@ function brRevive(v, r) {
   brReviveFx(v, r);
 }
 function brReviveFx(v, r) {
+  if (r) r.revives = (r.revives | 0) + 1;
   v.downed = false; v.revFlag = 0;
   if (v === player) HUD.center('', '你被 ' + (r ? r.name : '隊友') + ' 救起來了!', 2.5, '#9fe8b0');
   else if (r === player) HUD.hint('已救起 ' + v.name, 2);

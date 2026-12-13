@@ -251,7 +251,8 @@ function warStart() {
     for (const i of M.start.CT) { WAR.flags[i].own = 'CT'; WAR.flags[i].prog = 1; }
     for (const i of M.start.T) { WAR.flags[i].own = 'T'; WAR.flags[i].prog = -1; }
   }
-  for (const a of actors) { a.kills = 0; a.deaths = 0; a.alive = false; a.warSp = 'auto'; a.isLeader = false; a.warGuard = false; warSpawn(a); }
+  WAR.recSaved = null;
+  for (const a of actors) { a.kills = 0; a.deaths = 0; a.revives = 0; a.heals = 0; a.planes = 0; a.decap = false; a.alive = false; a.warSp = 'auto'; a.isLeader = false; a.warGuard = false; warSpawn(a); }
   if (warLeader()) { warPickLeaders(); WAR.tk = { CT: 100, T: 100 }; if (typeof smStart === 'function') smStart(); }
   if (M.noVeh) vehClear(); else warSpawnVehicles();
   barrelSpawnAll(); warPlusStart();
@@ -442,7 +443,7 @@ function warOnKill(v, k) {
   warPlusOnKill(v);
   if (v.veh) vehExit(v);
   if (warLeader()) {
-    if (v.isLeader && game.state === 'live') { WAR.tk[v.team] = 0; WAR.leaderKill = `${teamName(v.team)}指揮官 ${v.name} 被${k && k !== v ? ' ' + k.name + ' ' : ''}擊斃`; warFinish(v.team === 'CT' ? 'T' : 'CT'); return; }
+    if (v.isLeader && game.state === 'live') { if (k && k !== v && k.team !== v.team) k.decap = true; WAR.tk[v.team] = 0; WAR.leaderKill = `${teamName(v.team)}指揮官 ${v.name} 被${k && k !== v ? ' ' + k.name + ' ' : ''}擊斃`; warFinish(v.team === 'CT' ? 'T' : 'CT'); return; }
     v.warRespT = game.time + WAR_RESP; if (v === player) WAR.deadAt = game.time; return;
   }
   if (!v.isHostage && WAR.tk[v.team] != null && (!warRush() || v.team === WAR.atk)) WAR.tk[v.team] = Math.max(0, WAR.tk[v.team] - 1);
@@ -468,9 +469,9 @@ function warShowOver(w) {
   const win = w === player.team;
   $('overTitle').textContent = !w ? '雙方平手' : win ? '你的軍隊贏得戰爭!' : '你的軍隊戰敗了';
   $('overTitle').style.color = !w ? '#fff' : win ? '#7fe07f' : '#ff7a6a';
-  const top = actors.filter(a => !a.isHostage).sort((a, b) => b.kills - a.kills).slice(0, 5);
   const line = warLeader() ? esc(WAR.leaderKill || '時間到') : warRush() ? `突破 — 攻下 ${Math.min(WAR.sector, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區` : `兵力 <span class="cCT">${teamName('CT')} ${WAR.tk.CT}</span> : <span class="cT">${WAR.tk.T} ${teamName('T')}</span>`;
-  $('overSub').innerHTML = `${line}<br>你的戰績:擊殺 ${player.kills} / 死亡 ${player.deaths}<br><span style="font-size:14px;color:#bbb">${top.map(a => `${esc(a.name)} ${a.kills} 殺`).join(' · ')}</span>`;
+  $('overSub').innerHTML = warOverHTML(line, win);
+  $('over').querySelector('.panel').style.maxWidth = '720px';
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一次 (所有人)' : '再來一次';
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
   const dp = $('warDeploy'); if (dp) dp.classList.add('hide');
@@ -868,6 +869,7 @@ function warFromNet(W) {
 }
 function warClientStart(d) {
   if (!d) return;
+  WAR.recSaved = null; for (const a of actors) { a.revives = 0; a.heals = 0; a.planes = 0; a.decap = false; }
   WAR.mode = d.m === 'rush' || d.m === 'leader' ? d.m : 'conq'; WAR.atk = 'CT'; WAR.sector = 0; WAR.sq = {}; WAR.leaderKill = '';
   for (const a of actors) a.isLeader = !!(d.L && d.L.includes(a.nid));
   if (warLeader() && typeof smStart === 'function') smStart();
