@@ -345,6 +345,12 @@ function updateBot(b, dt) {
       }
     }
   }
+  // 首領戰的指揮官:不離開掩體
+  if (b.isLeader && game.mode === 'war' && WAR.M && WAR.M.hq) {
+    const [hx, hz] = WAR.M.hq[b.team], dx = hx - b.pos.x, dz = hz - b.pos.z, dd = Math.hypot(dx, dz);
+    if (dd > 1.5) { wx = dx / dd; wz = dz / dd; } else { wx = 0; wz = 0; }
+    wantCrouch = false;
+  }
   setCrouch(b, wantCrouch || !!b.veh);
   if (b.veh) { b.vel.set(0, 0, 0); return; }
   const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }

@@ -7,7 +7,7 @@
 //  · 只在 http(s) 下載入 (file:// 開啟時 WebGL 不能用外部圖片,自動退回原本的材質)
 // ======================================================================
 const PH = { img: {}, tex: {}, ok: false };
-const PH_IDS = ['leafy_grass', 'brown_mud_leaves_01', 'cliff_side', 'coast_sand_01', 'dry_ground_rocks', 'bark_brown_02'];
+const PH_IDS = ['leafy_grass', 'brown_mud_leaves_01', 'cliff_side', 'coast_sand_01', 'dry_ground_rocks', 'bark_brown_02', 'brown_mud_02', 'excavated_soil_wall', 'muddy_tracks'];
 PH.load = () => {
   if (location.protocol === 'file:') return Promise.resolve();
   const jobs = [];
@@ -28,6 +28,7 @@ PH.t = (id, k) => {
 const TER_SETS = {
   normandy: [['leafy_grass', 3.2, [0.74, 0.95, 0.55], 0.95], ['brown_mud_leaves_01', 3.5, [0.9, 0.86, 0.8], 0.9], ['cliff_side', 9, [1.0, 0.97, 0.9], 0.85], ['coast_sand_01', 4, [1.08, 1.02, 0.9], 0.95]],
   grass: [['leafy_grass', 3.2, [0.8, 1.0, 0.6], 0.95], ['brown_mud_leaves_01', 3.5, [1, 0.95, 0.85], 0.9], ['cliff_side', 9, [1.05, 1.0, 0.92], 0.85], ['dry_ground_rocks', 4.5, [1, 0.95, 0.85], 0.92]],
+  somme: [['brown_mud_02', 3.5, [1.4, 1.2, 0.98], 0.8], ['leafy_grass', 3.2, [0.62, 0.66, 0.42], 0.95], ['excavated_soil_wall', 3, [0.92, 0.78, 0.66], 0.9], ['muddy_tracks', 3.5, [1.05, 0.95, 0.82], 0.6]],
   desert: [['coast_sand_01', 4, [1.12, 1.0, 0.82], 0.95], ['leafy_grass', 3.2, [0.95, 0.98, 0.7], 0.95], ['cliff_side', 9, [1.1, 1.0, 0.88], 0.85], ['dry_ground_rocks', 4.5, [1.08, 0.98, 0.84], 0.92]],
 };
 const TER_FS = /* glsl */`
@@ -84,6 +85,11 @@ function terrainWeights(palette, x, z, h, ny, out) {
     const beach = clamp((z - 300) / 30, 0, 1) * clamp((4 - h) / 2, 0, 1);
     w3 = beach; w0 = 1 - beach;
     w1 = (1 - beach) * clamp((n - 0.55) * 4 + (1 - ny) * 3, 0, 1) * 0.85 + beach * clamp((h - 2.5) * 0.8, 0, 0.6);   // 泥地斑塊 / 沙灘上緣
+  } else if (palette === 'somme') {
+    // 泥濘為主;後方較少被砲火翻過的地方有草,彈坑與壕溝裡是翻起的碎土
+    const back = clamp((Math.abs(z) - 140) / 90, 0, 1), low = clamp((2.3 - h) / 0.7, 0, 1);
+    w1 = clamp((n - 0.35) * 3, 0, 1) * back * back * (1 - low);
+    w3 = Math.max(low * 0.85, clamp((n2 - 0.5) * 2.5, 0, 0.7) * (1 - back));
   } else if (palette === 'grass') {
     w1 = clamp((n - 0.58) * 4, 0, 0.9); w3 = clamp((h - 6) / 8, 0, 1) * clamp((n2 - 0.3) * 2, 0, 0.8);
   } else {
@@ -125,7 +131,7 @@ function grassBuild(pal) {
   GRASS.mesh = null; GRASS.cx = GRASS.cz = 1e9; GRASS.pal = pal;
   const q = typeof optVal === 'function' ? optVal('quality') : 'high';
   if (!pal || q === 'low') return;
-  GRASS.layer = pal === 'desert' ? 1 : 0;
+  GRASS.layer = pal === 'desert' || pal === 'somme' ? 1 : 0;
   GRASS.sp = q === 'high' ? 0.62 : 0.95; GRASS.R = q === 'high' ? 30 : 22;
   const n = Math.ceil(GRASS.R * 2 / GRASS.sp) ** 2;
   // 三片交錯的面片,法線一律朝上 (亮暗和地面一致)

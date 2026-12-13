@@ -437,7 +437,8 @@ function buildGunTemplates() {
     glock: () => gunPistol('glock'), usp: () => gunPistol('usp'), p228: () => gunPistol('p228'), deagle: () => gunPistol('deagle'), fiveseven: () => gunPistol('fiveseven'), elites: () => gunPistol('beretta'),
     knife: gunKnife, he: () => gunNade('he'), flash: () => gunNade('flash'), smoke: () => gunNade('smoke'), c4: gunC4, kit: gunKit2, rpg: gunRPG,
     garand: gunGarand, k98: () => gunK98(false), k98s: () => gunK98(true), springfield: () => gunK98(true), thompson: gunThompson, mp40: gunMP40, stg44: gunSTG, bar: gunBAR, mg42: gunMG42,
-    colt: () => gunPistol('usp'), p38: () => gunPistol('p228'), bazooka: () => gunTube('bazooka'), pschreck: () => gunTube('pschreck'),
+    colt: () => gunPistol('usp'), p38: () => gunPistol('p228'),
+    lee: () => gunK98(false), gew98: () => gunK98(false), smles: () => gunK98(true), gew98s: () => gunK98(true), lewis: gunBAR, mg08: gunMG42, webley: () => gunPistol('deagle'), luger: () => gunPistol('p228'), bazooka: () => gunTube('bazooka'), pschreck: () => gunTube('pschreck'),
   };
   for (const id in mk) { GUN_T[id] = mk[id](); for (const c of GUN_T[id].children) if (c.name === 'sil') c.visible = false; }
 }

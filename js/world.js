@@ -429,7 +429,7 @@ function buildFar(def = {}) {
     const geo = mapGeo(w, h, d, x, h / 2, z, 4, false); geo.translate(x, h / 2, z); addStatic(geo, MATS.far);
     if (srand() < 0.22) { const dm = new THREE.SphereGeometry(Math.min(w, d) * 0.32, 18, 8, 0, TAU, 0, Math.PI / 2); dm.translate(x, h, z); addStatic(dm, MATS.far); }
   }
-  for (const [x, z] of [[-95, -120], [120, 95], [-130, 60]]) {
+  for (const [x, z] of def.noCity ? [] : [[-95, -120], [120, 95], [-130, 60]]) {
     if (def.seaSouth && z < -60) continue;
     const t = new THREE.CylinderGeometry(1.3, 1.6, 36, 12); t.translate(x, 18, z); addStatic(t, MATS.far);
     const bal = new THREE.CylinderGeometry(2.1, 1.5, 1.2, 12); bal.translate(x, 28, z); addStatic(bal, MATS.far);
@@ -483,7 +483,7 @@ function buildMap(def) {
   if (terMat) { fg.computeVertexNormals(); terrainApply(fg, terPal); fmat = terMat; }
   const floor = new THREE.Mesh(fg, fmat); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
   if (TERRAIN) {
-    const TSX = MAP.maxX - MAP.minX + 30, TSZ = MAP.maxZ - MAP.minZ + 30, st = TSX * TSZ > 500000 ? 3 : 2, tg = new THREE.PlaneGeometry(TSX, TSZ, Math.round(TSX / st), Math.round(TSZ / st)); tg.rotateX(-Math.PI / 2);
+    const TSX = MAP.maxX - MAP.minX + 30, TSZ = MAP.maxZ - MAP.minZ + 30, st = def.terStep || (TSX * TSZ > 500000 ? 3 : 2), tg = new THREE.PlaneGeometry(TSX, TSZ, Math.round(TSX / st), Math.round(TSZ / st)); tg.rotateX(-Math.PI / 2);
     tg.translate((MAP.minX + MAP.maxX) / 2, 0, (MAP.minZ + MAP.maxZ) / 2);
     const P = tg.attributes.position, U = tg.attributes.uv;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), h = terrainH(x, z); P.setY(i, h > 0.02 ? h : -0.08); U.setXY(i, x / 4, -z / 4); }
@@ -501,7 +501,8 @@ function buildMap(def) {
         const gr = 1 - beach, g2 = Math.min(1, Math.max(0, (h - 22) / 10));
         r = beach * 1 + gr * (0.4 - g2 * 0.08 + 0.03 * n); gg = beach * 0.97 + gr * (0.58 - g2 * 0.08 + 0.04 * n); bb = beach * 0.9 + gr * (0.26 - g2 * 0.05);
         r += (0.62 - r) * rk; gg += (0.58 - gg) * rk; bb += (0.5 - bb) * rk;
-      } else if (grass) { const g2 = h <= 0.02 ? 0 : Math.min(1, Math.max(0, (h - 0.3) / 6)); r = 0.36 - g2 * 0.12 + 0.02 * n; gg = 0.56 - g2 * 0.14 + 0.03 * n; bb = 0.22 - g2 * 0.08; r += (0.55 - r) * rk; gg += (0.53 - gg) * rk; bb += (0.48 - bb) * rk; }
+      } else if (TERRAIN.palette === 'somme') { r = 0.36 + 0.04 * n; gg = 0.3 + 0.03 * n; bb = 0.24; }
+      else if (grass) { const g2 = h <= 0.02 ? 0 : Math.min(1, Math.max(0, (h - 0.3) / 6)); r = 0.36 - g2 * 0.12 + 0.02 * n; gg = 0.56 - g2 * 0.14 + 0.03 * n; bb = 0.22 - g2 * 0.08; r += (0.55 - r) * rk; gg += (0.53 - gg) * rk; bb += (0.48 - bb) * rk; }
       r += (0.78 - r) * rk; gg += (0.74 - gg) * rk; bb += (0.7 - bb) * rk;
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb;
     }

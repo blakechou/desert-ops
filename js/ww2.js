@@ -47,7 +47,7 @@ function ww2Clear() {
 // ---------------------------------------------------------------------
 //  血
 // ---------------------------------------------------------------------
-const WW2_BOOM = new Set(['he', 'rpg', 'tank', 'air', 'arty', 'barrel', 'veh', 'bomb', 'bazooka', 'pschreck']);
+const WW2_BOOM = new Set(['he', 'rpg', 'tank', 'air', 'arty', 'barrel', 'veh', 'bomb', 'bazooka', 'pschreck', 'mine']);
 function ww2OnKill(v, wid, hs, dir) {
   if (game.mode !== 'war') return;
   const p = new V3(v.pos.x, v.pos.y + (hs ? 1.6 : 1.1), v.pos.z), d = dir ? new V3(dir.x, dir.y || 0, dir.z).normalize() : new V3(0, 0, 1);

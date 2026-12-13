@@ -96,6 +96,7 @@ function setCrouch(a, want) {
 function moveActor(a, dt) {
   if (BSPW) { bspMoveActor(a, dt); return; }
   if (CUR_MAP === 'normandy') ww2Wade(a);
+  else if (CUR_MAP === 'somme') smMoveMod(a);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
   const nxT = a.pos.x + a.vel.x * dt, nzT = a.pos.z + a.vel.z * dt;
   const near = queryBoxes(Math.min(a.pos.x, nxT) - r - 0.2, Math.min(a.pos.z, nzT) - r - 0.2, Math.max(a.pos.x, nxT) + r + 0.2, Math.max(a.pos.z, nzT) + r + 0.2).slice();
@@ -360,6 +361,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (att && att !== v && !isEnemy(att, v)) return;
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
+  if (v.isLeader) dmg *= 0.4;                                   // 指揮官比較耐打
   const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed' && wid !== 'car' && wid !== 'veh';
   if (armored) {
     const nd = dmg * pen; let ad = (dmg - nd) * 0.5;

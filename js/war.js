@@ -22,7 +22,15 @@ const WAR_MAPS = {
     base: { CT: [0, 410], T: [60, -462] }, start: { CT: [0], T: [8] }, sectors: [[0, 1, 2], [3, 4], [5, 6], [7, 8]],
     // 盟軍在整條海灘上的登陸艇附近重生 (不會全部擠在一起)
     baseSpots: { CT: [-330, -270, -210, -150, -90, -30, 30, 90, 150, 210, 270, 330].map(x => [x, 418]) },
-    ww2: true, maxN: 32, names: { CT: '盟軍', T: '德軍' },
+    ww2: true, maxN: 50, names: { CT: '盟軍', T: '德軍' },
+  },
+  // 索姆河 1916:壕溝戰,擊殺敵方指揮官獲勝 (據點只決定重生位置)
+  somme: {
+    flags: [['A', '英軍預備壕', 0, 200], ['B', '博蒙阿梅爾前線', -100, 122], ['C', '拉布瓦塞勒前線', 100, 122], ['D', '洛赫納加彈坑', 0, 0], ['E', '蒂耶普瓦爾前線', -100, -122], ['F', '波濟耶爾前線', 100, -122], ['G', '德軍第二防線', 0, -200]],
+    base: { CT: [0, 255], T: [0, -255] }, start: { CT: [0, 1, 2], T: [4, 5, 6] }, sectors: [[0], [1, 2], [3], [4, 5], [6]],
+    baseSpots: { CT: [-150, -110, -70, -30, 30, 70, 110, 150].map(x => [x, 250]), T: [-150, -110, -70, -30, 30, 70, 110, 150].map(x => [x, -250]) },
+    hq: { CT: [0, 272], T: [0, -272] },
+    ww2: true, ww1: true, leader: true, noVeh: true, maxN: 50, names: { CT: '英軍', T: '德軍' },
   },
 };
 const warWW2 = () => !!(WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].ww2);
@@ -33,6 +41,9 @@ const islandMode = () => game.mode === 'br' || game.mode === 'war';
 const teamName = t => { const m = WAR_MAPS[CUR_MAP]; return m && m.names && game.mode === 'war' ? m.names[t] : t === 'CT' ? '反恐小組' : '恐怖分子'; };
 const teamCol = t => t === 'CT' ? '#6fb0ff' : t === 'T' ? '#ff7a5a' : '#e8e8e8';
 const warRush = () => WAR.mode === 'rush';
+const warLeader = () => WAR.mode === 'leader';
+const warWW1 = () => !!(WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].ww1);
+const warLeaderOf = team => actors.find(a => a.isLeader && a.team === team) || null;
 
 // ---------------------------------------------------------------------
 //  兵種
@@ -50,7 +61,15 @@ const WAR_CLS_WW2 = {
   support: { name: '機槍兵', desc: 'BAR / MG42 · 手榴彈', prim: { CT: ['bar'], T: ['mg42'] }, he: 2, smoke: 0 },
   recon: { name: '狙擊兵', desc: '春田 / Kar98k 狙擊型 · 煙霧彈', prim: { CT: ['springfield'], T: ['k98s'] }, he: 0, smoke: 2 },
 };
-const warC = k => (warWW2() ? WAR_CLS_WW2 : WAR_CLS)[k] || (warWW2() ? WAR_CLS_WW2 : WAR_CLS).assault;
+// 一戰版兵種 (索姆河)
+const WAR_CLS_WW1 = {
+  assault: { name: '步槍兵', desc: 'SMLE / Gewehr 98 · 手榴彈 · 煙霧彈', prim: { CT: ['lee'], T: ['gew98'] }, he: 2, smoke: 1 },
+  engineer: { name: '擲彈兵', desc: '步槍 · 5 顆手榴彈 (清壕溝用)', prim: { CT: ['lee'], T: ['gew98'] }, he: 5, smoke: 0 },
+  support: { name: '機槍兵', desc: 'Lewis / MG08/15 · 手榴彈', prim: { CT: ['lewis'], T: ['mg08'] }, he: 1, smoke: 0 },
+  recon: { name: '狙擊兵', desc: '狙擊步槍 · 2 顆煙霧彈', prim: { CT: ['smles'], T: ['gew98s'] }, he: 0, smoke: 2 },
+};
+const warClsSet = () => warWW1() ? WAR_CLS_WW1 : warWW2() ? WAR_CLS_WW2 : WAR_CLS;
+const warC = k => warClsSet()[k] || warClsSet().assault;
 const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 32;
 const WAR_CLS_KEYS = ['assault', 'engineer', 'support', 'recon'];
 const WAR_BOT_CLS = ['assault', 'engineer', 'assault', 'support', 'recon', 'assault', 'engineer', 'support'];
@@ -139,7 +158,7 @@ function warLoadout(a) {
   giveWeapon(a, 'knife');
   const list = C.prim[a.team], kit = list[(a.warIdx | 0) % list.length];
   const w = giveWeapon(a, a.isBot ? kit : list[0]); w.res = Math.max(w.res, (w.def.mag || 30) * 4);
-  giveWeapon(a, ww2 ? (a.team === 'CT' ? 'colt' : 'p38') : a.team === 'CT' ? 'usp' : 'glock');
+  giveWeapon(a, warWW1() ? (a.team === 'CT' ? 'webley' : 'luger') : ww2 ? (a.team === 'CT' ? 'colt' : 'p38') : a.team === 'CT' ? 'usp' : 'glock');
   if (C.rpg) giveWeapon(a, ww2 ? (a.team === 'CT' ? 'bazooka' : 'pschreck') : 'rpg');
   a.nades = { he: C.he, flash: 0, smoke: C.smoke }; a.nadeSel = C.he ? 'he' : 'smoke'; syncNades(a);
   a.armor = ww2 ? 0 : 100; a.helmet = true; a.hasKit = false; a.money = 0;   // 二戰沒有防彈衣,只有鋼盔
@@ -166,6 +185,7 @@ function warAutoSpawn(a) {
   return opts[0];
 }
 function warSpawnPt(a) {
+  if (a.isLeader && WAR.M && WAR.M.hq) { const [x, z] = WAR.M.hq[a.team]; return { x, y: groundAt(x, z, terrainH(x, z) + 3), z }; }
   const opts = warSpawnOpts(a);
   let o = a.warSp && a.warSp !== 'auto' ? opts.find(q => q.key === a.warSp) : null;
   if (!o) o = warAutoSpawn(a);
@@ -180,7 +200,7 @@ function warSpawnPt(a) {
     }
   }
   for (let k = 0; k < 30; k++) {
-    const ang = Math.random() * TAU, r = rand(2, (game.warN || 12) > 16 ? 15 : 9), x = o.x + Math.cos(ang) * r, z = o.z + Math.sin(ang) * r, y = groundAt(x, z, terrainH(x, z) + 3);
+    const ang = Math.random() * TAU, r = rand(2, (game.warN || 12) > 30 ? 20 : (game.warN || 12) > 16 ? 15 : 9), x = o.x + Math.cos(ang) * r, z = o.z + Math.sin(ang) * r, y = groundAt(x, z, terrainH(x, z) + 3);
     if (boxFree(x, z, PR, y + 0.05, y + STAND_H)) return { x, y, z };
   }
   return { x: o.x, y: terrainH(o.x, o.z), z: o.z };
@@ -211,10 +231,10 @@ function warStart() {
   game.round = 1;
   clearRoundObjects(); if (decals.length > 140) clearDecals(); ww2Clear();
   WW2.artyT = 25; WW2.navyT = 15; WW2.planeT = 6;
-  WAR.mode = game.warMode === 'rush' ? 'rush' : 'conq';
+  WAR.mode = warCfg().leader ? 'leader' : game.warMode === 'rush' ? 'rush' : 'conq';
   warBuildFlags();
   const M = WAR.M, n = clamp(game.warN || 12, 4, warMaxN());
-  WAR.bleedT = 3; WAR.capT = 0; WAR.vehT = 0; WAR.winner = null; WAR.endT = game.time + WAR_TIME; WAR.sq = {}; WAR.aiT = 0;
+  WAR.leaderKill = ''; WAR.bleedT = 3; WAR.capT = 0; WAR.vehT = 0; WAR.winner = null; WAR.endT = game.time + WAR_TIME; WAR.sq = {}; WAR.aiT = 0;
   WAR.air = { CT: game.time + 45, T: game.time + 45 }; WAR.strikes = [];
   if (warRush()) {
     // 突破:反恐小組進攻,所有據點一開始都是守方的
@@ -226,8 +246,10 @@ function warStart() {
     for (const i of M.start.CT) { WAR.flags[i].own = 'CT'; WAR.flags[i].prog = 1; }
     for (const i of M.start.T) { WAR.flags[i].own = 'T'; WAR.flags[i].prog = -1; }
   }
-  for (const a of actors) { a.kills = 0; a.deaths = 0; a.alive = false; a.warSp = 'auto'; warSpawn(a); }
-  warSpawnVehicles(); barrelSpawnAll();
+  for (const a of actors) { a.kills = 0; a.deaths = 0; a.alive = false; a.warSp = 'auto'; a.isLeader = false; a.warGuard = false; warSpawn(a); }
+  if (warLeader()) { warPickLeaders(); WAR.tk = { CT: 100, T: 100 }; if (typeof smStart === 'function') smStart(); }
+  if (M.noVeh) vehClear(); else warSpawnVehicles();
+  barrelSpawnAll();
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), 1, a.tp | 0]), wr: warNetStart() });
   game.state = 'live'; game.freezeEnd = game.time; game.buyEnd = game.time; game.roundEnd = WAR.endT;
   resetSpectator();
@@ -246,6 +268,8 @@ function warWarmup() {
   } catch (e) { console.warn(e); }
 }
 function warIntro() {
+  if ((game.warN || 12) > warMaxN()) HUD.hint(`這張地圖每隊最多 ${warMaxN()} 人 (50 人請選諾曼第或索姆河)`, 5);
+  if (warLeader()) { HUD.center('索姆河 1916 — 衝出壕溝!', `擊殺${teamName(player.team === 'CT' ? 'T' : 'CT')}指揮官 (地圖上的 ★) 即獲勝 · 小心地雷、鐵絲網與空襲 · M 地圖`, 8, '#ffcf6a'); warWhistle(); return; }
   const ids = WAR.flags.map(f => f.id);
   if (warRush()) HUD.center('戰爭模式 — 突破', player.team === WAR.atk ? `你是進攻方:依序攻下 ${WAR.M.sectors.length} 個區域,兵力歸零就輸` : `你是防守方:守住據點,讓進攻方兵力歸零`, 7, '#ffcf6a');
   else HUD.center('戰爭模式 — 征服', `佔領據點 ${ids[0]}–${ids[ids.length - 1]},讓敵軍兵力歸零!F 上車 · B 呼叫空襲 · 5 火箭筒 · M 地圖`, 7, '#ffcf6a');
@@ -295,6 +319,7 @@ function warTick(dt) {
   if (!WAR.flags.length) return;
   warVisuals(dt);
   warStrikeTick(dt);
+  if (typeof smTick === 'function') smTick(dt);
   if (NET.client || game.state !== 'live') return;
   const t = game.time;
   WAR.capT -= dt;
@@ -323,7 +348,8 @@ function warTick(dt) {
     }
     if (warRush()) warRushCheck();
   }
-  if (!warRush()) {
+  if (warLeader()) warLeaderTick();
+  else if (!warRush()) {
     WAR.bleedT -= dt;
     if (WAR.bleedT <= 0) {
       WAR.bleedT = 3;
@@ -346,13 +372,51 @@ function warTick(dt) {
   WAR.aiT -= dt;
   if (WAR.aiT <= 0) { WAR.aiT = 3; warBotAir(); }
   if (items.length > 60) for (const it of items.slice(0, items.length - 60)) removeItem(it);
-  if (warRush()) {
+  if (warLeader()) {
+    if (t >= WAR.endT) { const n = { CT: 0, T: 0 }; for (const f of WAR.flags) if (f.own) n[f.own]++; warFinish(n.CT === n.T ? null : n.CT > n.T ? 'CT' : 'T'); }
+  } else if (warRush()) {
     if (WAR.tk[WAR.atk] <= 0) warFinish(WAR.atk === 'CT' ? 'T' : 'CT');
     else if (t >= WAR.endT) warFinish(WAR.atk === 'CT' ? 'T' : 'CT');
   } else if (WAR.tk.CT <= 0 || WAR.tk.T <= 0 || t >= WAR.endT) {
     WAR.tk.CT = Math.max(0, WAR.tk.CT); WAR.tk.T = Math.max(0, WAR.tk.T);
     warFinish(WAR.tk.CT === WAR.tk.T ? null : WAR.tk.CT > WAR.tk.T ? 'CT' : 'T');
   }
+}
+// ---------------------------------------------------------------------
+//  首領戰 (索姆河):每隊一名指揮官守在指揮部,擊殺即獲勝
+// ---------------------------------------------------------------------
+function warPickLeaders() {
+  for (const team of ['CT', 'T']) {
+    const bots = actors.filter(a => a.team === team && a.isBot && !a.reservedFor);
+    const L = bots[bots.length - 1]; if (!L) continue;
+    L.isLeader = true; L.warCls = 'assault'; L.name = '★ ' + L.name.replace(/^★ /, '');
+    for (const g of bots.slice(-3, -1)) g.warGuard = true;
+    warSpawn(L);
+  }
+}
+const WAR_HQF = {};
+function warHQFlag(team) {
+  const h = WAR.M && WAR.M.hq && WAR.M.hq[team]; if (!h) return null;
+  const f = WAR_HQF[team] || (WAR_HQF[team] = { i: -1, id: '★', name: '指揮部', hq: true, cap: null, sec: 0, mesh: null });
+  f.x = h[0]; f.z = h[1]; f.y = terrainH(h[0], h[1]); f.own = team; f.prog = team === 'CT' ? 1 : -1;
+  return f;
+}
+function warLeaderTick() {
+  for (const t of ['CT', 'T']) { const L = warLeaderOf(t); if (L) WAR.tk[t] = L.alive ? Math.max(1, Math.ceil(L.hp)) : 0; }
+}
+// 開戰哨音:兩聲尖銳的哨子
+function warWhistle() {
+  if (!Snd.ready || !Snd.ctx) return;
+  try {
+    const c = Snd.ctx, t0 = c.currentTime;
+    for (const [s, d] of [[0, 0.35], [0.5, 0.9]]) {
+      const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 2650; o2.frequency.value = 31; o2.type = 'sine';
+      const lfo = c.createGain(); lfo.gain.value = 90; o2.connect(lfo); lfo.connect(o.frequency);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2700; f.Q.value = 3;
+      g.gain.setValueAtTime(0.0001, t0 + s); g.gain.exponentialRampToValueAtTime(0.16, t0 + s + 0.03); g.gain.setValueAtTime(0.16, t0 + s + d - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + s + d);
+      o.connect(f); f.connect(g); g.connect(Snd.master); o.start(t0 + s); o2.start(t0 + s); o.stop(t0 + s + d + 0.05); o2.stop(t0 + s + d + 0.05);
+    }
+  } catch (e) { }
 }
 // 突破:這一區的據點全被攻方拿下 → 推進到下一區
 function warRushCheck() {
@@ -370,6 +434,10 @@ function warRushCheck() {
 }
 function warOnKill(v, k) {
   if (v.veh) vehExit(v);
+  if (warLeader()) {
+    if (v.isLeader && game.state === 'live') { WAR.tk[v.team] = 0; WAR.leaderKill = `${teamName(v.team)}指揮官 ${v.name} 被${k && k !== v ? ' ' + k.name + ' ' : ''}擊斃`; warFinish(v.team === 'CT' ? 'T' : 'CT'); return; }
+    v.warRespT = game.time + WAR_RESP; if (v === player) WAR.deadAt = game.time; return;
+  }
   if (!v.isHostage && WAR.tk[v.team] != null && (!warRush() || v.team === WAR.atk)) WAR.tk[v.team] = Math.max(0, WAR.tk[v.team] - 1);
   v.warRespT = game.time + WAR_RESP;
   if (v === player) WAR.deadAt = game.time;
@@ -378,9 +446,9 @@ function warFinish(w) {
   if (game.state !== 'live') return;
   WAR.winner = w; game.state = 'end'; game.endAt = game.time + 5;
   const s = w ? teamName(w) + ' 獲勝!' : '平手';
-  const sub = warRush() ? (w === WAR.atk ? '進攻方突破了所有防線' : '防守方守住了陣地') : `兵力 ${teamName('CT')} ${WAR.tk.CT} : ${WAR.tk.T} ${teamName('T')}`;
+  const sub = warLeader() ? (WAR.leaderKill || '時間到:佔領較多陣地的一方獲勝') : warRush() ? (w === WAR.atk ? '進攻方突破了所有防線' : '防守方守住了陣地') : `兵力 ${teamName('CT')} ${WAR.tk.CT} : ${WAR.tk.T} ${teamName('T')}`;
   HUD.center(s, sub, 5, w ? (w === 'CT' ? '#8fc3ff' : '#ff9a72') : '#fff');
-  NET.ev({ t: 'wend', w: w || '', tk: [WAR.tk.CT, WAR.tk.T] });
+  NET.ev({ t: 'wend', w: w || '', tk: [WAR.tk.CT, WAR.tk.T], s: sub });
   announce(w === 'CT' ? 'Counter-Terrorists win!' : w === 'T' ? 'Terrorists win!' : 'Round draw!');
 }
 function warGameOver() {
@@ -394,7 +462,7 @@ function warShowOver(w) {
   $('overTitle').textContent = !w ? '雙方平手' : win ? '你的軍隊贏得戰爭!' : '你的軍隊戰敗了';
   $('overTitle').style.color = !w ? '#fff' : win ? '#7fe07f' : '#ff7a6a';
   const top = actors.filter(a => !a.isHostage).sort((a, b) => b.kills - a.kills).slice(0, 5);
-  const line = warRush() ? `突破 — 攻下 ${Math.min(WAR.sector, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區` : `兵力 <span class="cCT">${teamName('CT')} ${WAR.tk.CT}</span> : <span class="cT">${WAR.tk.T} ${teamName('T')}</span>`;
+  const line = warLeader() ? esc(WAR.leaderKill || '時間到') : warRush() ? `突破 — 攻下 ${Math.min(WAR.sector, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區` : `兵力 <span class="cCT">${teamName('CT')} ${WAR.tk.CT}</span> : <span class="cT">${WAR.tk.T} ${teamName('T')}</span>`;
   $('overSub').innerHTML = `${line}<br>你的戰績:擊殺 ${player.kills} / 死亡 ${player.deaths}<br><span style="font-size:14px;color:#bbb">${top.map(a => `${esc(a.name)} ${a.kills} 殺`).join(' · ')}</span>`;
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : NET.host ? '再來一次 (所有人)' : '再來一次';
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
@@ -419,7 +487,7 @@ function warCallAir(team, x, z, by) {
 function warStrikeAdd(team, x, z, yaw, t0, by) {
   WAR.strikes.push({ team, x, z, yaw, t0, by, jet: null, bi: 0, smokeT: 0, snd: false });
   const mine = team === player.team;
-  HUD.hint(mine ? `${by ? by.name : '我方'} 呼叫了空襲!` : '⚠ 敵方空襲來襲!注意紅色煙霧', 3);
+  HUD.hint(!team ? '⚠ 空襲!敵機正在轟炸戰場 — 遠離紅色煙霧' : mine ? `${by ? by.name : '我方'} 呼叫了空襲!` : '⚠ 敵方空襲來襲!注意紅色煙霧', 3);
   if (!mine && Math.hypot(player.pos.x - x, player.pos.z - z) < 40) Snd.play('deny', { vol: 0.9 });
 }
 let JET_GEO = null, JET_MAT = null;
@@ -460,10 +528,11 @@ function warStrikeTick(dt) {
       PS.soft.spawn(new V3(s.x + rand(-0.4, 0.4), y + 0.3, s.z + rand(-0.4, 0.4)), new V3(rand(-0.3, 0.3), rand(1.2, 2.2), rand(-0.3, 0.3)), [0.85, 0.18, 0.12], rand(1.4, 2.2), 0.08, rand(2.4, 3.4), 0.5, -0.02, 2.5, rand(-0.6, 0.6));
     }
     // 戰機:第 3 秒出現,第 6.3 秒飛過目標上空
-    const passT = 6.3, spd = 130;
+    const ww1 = warWW1(), passT = 6.3, spd = ww1 ? 55 : 130;
     if (el > 3 && el < 10) {
-      if (!s.jet) { s.jet = warJetMesh(); s.jet.rotation.y = s.yaw; scene.add(s.jet); }
-      const off = (el - passT) * spd, gy = terrainH(s.x, s.z) + 75;
+      if (!s.jet) { s.jet = ww1 ? smBiplane() : warJetMesh(); s.jet.rotation.y = s.yaw; scene.add(s.jet); }
+      if (s.jet.userData.prop) s.jet.userData.prop.rotation.z += 0.9;
+      const off = (el - passT) * spd, gy = terrainH(s.x, s.z) + (ww1 ? 42 : 75);
       s.jet.position.set(s.x + fx * off, gy, s.z + fz * off);
       if (!s.snd) { s.snd = true; const d = Math.hypot(camera.position.x - s.x, camera.position.z - s.z); warJetSound(clamp(0.55 - d / 900, 0.08, 0.55)); }
     } else if (s.jet && el >= 10) { scene.remove(s.jet); s.jet = null; }
@@ -556,13 +625,13 @@ function warHUD() {
   el.classList.remove('hide'); $('brInfo').classList.add('hide');
   const tb = $('tBuy'); if (tb && tb.textContent !== '地圖') tb.textContent = '地圖';
   const p = player, t = game.time, rush = warRush();
-  const tkBox = (tm) => `<span style="display:inline-block;min-width:74px;padding:3px 8px;border-radius:6px;background:${tm === 'CT' ? 'rgba(40,90,190,.8)' : 'rgba(180,50,30,.8)'}">${warWW2() ? teamName(tm) : tm === 'CT' ? 'CT' : 'T'} <b style="font-size:18px">${rush && tm !== WAR.atk ? '守' : WAR.tk[tm]}</b></span>`;
+  const tkBox = (tm) => `<span style="display:inline-block;min-width:74px;padding:3px 8px;border-radius:6px;background:${tm === 'CT' ? 'rgba(40,90,190,.8)' : 'rgba(180,50,30,.8)'}">${warWW2() ? teamName(tm) : tm === 'CT' ? 'CT' : 'T'}${warLeader() ? ' 指揮官 ♥' : ''} <b style="font-size:18px">${rush && tm !== WAR.atk ? '守' : WAR.tk[tm]}</b></span>`;
   const flags = WAR.flags.map(f => {
     const open = warOpenFlag(f), bg = f.own === 'CT' ? '#3a7bff' : f.own === 'T' ? '#ff4a2a' : 'rgba(230,230,230,.85)';
     const bd = f.cap === 'both' ? '#ffd040' : f.cap ? teamCol(f.cap) : 'rgba(0,0,0,.5)';
     return `<span style="display:inline-block;width:26px;height:26px;line-height:26px;margin:0 2px;border-radius:50%;background:${bg};border:2px solid ${bd};color:${f.own ? '#fff' : '#222'};font-weight:800;opacity:${open ? 1 : 0.35}">${f.id}</span>`;
   }).join('');
-  let sub = rush ? `第 ${Math.min(WAR.sector + 1, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區 · 剩餘 ${fmtT(WAR.endT - t)}` : `剩餘 ${fmtT(WAR.endT - t)}`;
+  let sub = warLeader() ? `擊殺敵方指揮官 ★ · 剩餘 ${fmtT(WAR.endT - t)}` : rush ? `第 ${Math.min(WAR.sector + 1, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區 · 剩餘 ${fmtT(WAR.endT - t)}` : `剩餘 ${fmtT(WAR.endT - t)}`;
   const ar = WAR.air[p.team] - t;
   sub += ar > 0 ? ` · 空襲 ${Math.ceil(ar)}s` : ' · <b style="color:#8f8">空襲就緒 (B)</b>';
   if (p.alive) {
@@ -605,7 +674,7 @@ function warDeployUI(on) {
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 function warSel(c, sp) {
-  if (c && WAR_CLS[c]) player.warCls = c;
+  if (c && warClsSet()[c]) player.warCls = c;
   if (sp) player.warSp = sp;
   if (NET.client) NET.send({ t: 'wsel', c: player.warCls, sp: player.warSp || 'auto' });
   const el = $('warDeploy'); if (el) el._h = '';
@@ -620,6 +689,7 @@ function warDrawMap(g, X, sc) {
     g.globalAlpha = 1;
   }
   for (const s of WAR.strikes) { g.strokeStyle = '#ff3020'; g.lineWidth = 2; g.beginPath(); g.arc(X(s.x), X(s.z), 12 * sc, 0, TAU); g.stroke(); }
+  if (warLeader()) for (const a of actors) if (a.isLeader && a.alive) { g.fillStyle = a.team === player.team ? '#7fd0ff' : '#ffd040'; g.strokeStyle = '#000'; g.lineWidth = 2; g.font = 'bold 22px system-ui'; g.textAlign = 'center'; g.strokeText('★', X(a.pos.x), X(a.pos.z) + 8); g.fillText('★', X(a.pos.x), X(a.pos.z) + 8); }
   for (const a of actors) if (a !== player && a.alive && a.team === player.team) { g.fillStyle = a.squad === player.squad ? '#7fff7f' : '#8fd0ff'; g.beginPath(); g.arc(X(a.pos.x), X(a.pos.z), 3, 0, TAU); g.fill(); }
 }
 function warRadar(c) {
@@ -651,6 +721,17 @@ function warFlagScore(b, f, sq) {
 function warPickFlag(b, sq = b.squad) {
   let best = null, bs = -1e9;
   for (const f of WAR.flags) { if (!warOpenFlag(f)) continue; const s = warFlagScore(b, f, sq); if (s > bs) { bs = s; best = f; } }
+  // 首領戰:敵方指揮部也是目標;己方佔的陣地越多、離得越近,越想直接去殺指揮官
+  if (warLeader()) {
+    const en = b.team === 'CT' ? 'T' : 'CT', L = warLeaderOf(en), h = warHQFlag(en);
+    if (L && L.alive && h) {
+      const own = WAR.flags.filter(f => f.own === b.team).length, d = Math.hypot(h.x - b.pos.x, h.z - b.pos.z);
+      // 每三個小隊有一隊是突擊隊,專門繞過戰線去殺指揮官
+      let s = -d * 0.25 + rand(0, 50) + 30 * (own - 3) + (d < 90 ? 160 : 0) + (sq % 3 === 0 ? 170 : 0);
+      for (const k in WAR.sq) { const P = WAR.sq[k]; if (P && +k !== sq && P.team === b.team && P.flag === h) s -= 30; }
+      if (s > bs) best = h;
+    }
+  }
   return best;
 }
 function warNavOk(x, z) {
@@ -662,7 +743,8 @@ function warNavOk(x, z) {
   return null;
 }
 function warPlanValid(P, team) {
-  const f = P.flag; if (!warOpenFlag(f)) return false;
+  const f = P.flag;
+  if (f.hq) { const L = warLeaderOf(f.own); return !!(L && L.alive) && game.time - P.t0 <= 110; } if (!warOpenFlag(f)) return false;
   if (game.time - P.t0 > 110) return false;
   if (P.def) return f.own === team;                               // 守的據點被拿走了 → 重新規劃
   return !(f.own === team && Math.abs(f.prog) >= 0.99 && f.cap !== 'both');
@@ -678,7 +760,7 @@ function warSquadPlan(b) {
     const cx = mates.reduce((s, a) => s + a.pos.x, 0) / Math.max(1, mates.length), cz = mates.reduce((s, a) => s + a.pos.z, 0) / Math.max(1, mates.length);
     const dist = Math.hypot(cx - f.x, cz - f.z), side = Math.random() < 0.5 ? -1 : 1;
     let ang = Math.atan2(cz - f.z, cx - f.x) + side * rand(0.35, 0.85), rally = null;
-    if (!def && dist > 75) {
+    if (!def && dist > 75 && !warLeader()) {
       for (let k = 0; k < 10 && !rally; k++) {
         const a = ang + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.18, x = f.x + Math.cos(a) * 44, z = f.z + Math.sin(a) * 44;
         if (x > MAP.minX + 6 && x < MAP.maxX - 6 && z > MAP.minZ + 6 && z < MAP.maxZ - 6 && warNavOk(x, z)) { rally = [x, z]; ang = a; }
@@ -693,6 +775,13 @@ function warSquadPlan(b) {
   return P;
 }
 function warNextGoal(b) {
+  // 首領戰:指揮官守在掩體裡,兩名衛兵在指揮部周圍
+  if (warLeader() && (b.isLeader || b.warGuard) && WAR.M.hq) {
+    const [x, z] = WAR.M.hq[b.team], fz = b.team === 'CT' ? -1 : 1;
+    if (b.isLeader) b.curGoal = { p: [x, z], hold: 30, face: [x, z + fz * 60] };
+    else { const a = Math.random() * TAU, r = rand(6, 14); b.curGoal = { p: [x + Math.cos(a) * r, z + Math.sin(a) * r], hold: rand(15, 30), face: [x + Math.cos(a) * 60, z + fz * 60] }; b.campCrouch = Math.random() < 0.5; }
+    setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); return;
+  }
   const P = warSquadPlan(b); if (!P) return;
   const f = P.flag;
   if (P.phase === 'gather') {
@@ -710,7 +799,7 @@ function warNextGoal(b) {
 function warTankDest(b) { const f = warPickFlag(b); if (!f) return null; const a = Math.random() * TAU, r = rand(4, 14); return [f.x + Math.cos(a) * r, f.z + Math.sin(a) * r]; }
 function warThink(b) {
   const t = game.time; if (t < (b.warChkT || 0)) return; b.warChkT = t + 1.2;
-  if (b.veh || (b.curGoal && b.curGoal.board)) return;
+  if (b.veh || (b.curGoal && b.curGoal.board) || b.isLeader || b.warGuard) return;
   const P = WAR.sq[b.squad], g = b.curGoal;
   if (P && !warPlanValid(P, b.team)) { delete WAR.sq[b.squad]; b.curGoal = null; b.path = null; b.holdUntil = 0; return; }
   // 小隊從會合轉成進攻 → 立刻出發
@@ -753,7 +842,7 @@ function warRpgAim(b, tg) {
 // ---------------------------------------------------------------------
 //  連線
 // ---------------------------------------------------------------------
-function warNetStart() { return { b: [WAR.base.CT, WAR.base.T], e: Math.round(WAR.endT), w: warNet(), bb: barrelNetState(), m: WAR.mode }; }
+function warNetStart() { return { b: [WAR.base.CT, WAR.base.T], e: Math.round(WAR.endT), w: warNet(), bb: barrelNetState(), m: WAR.mode, L: actors.filter(a => a.isLeader).map(a => a.nid) }; }
 function warNet() { const t = game.time; return [WAR.tk.CT, WAR.tk.T, ...WAR.flags.map(f => [f.own === 'CT' ? 1 : f.own === 'T' ? 2 : 0, Math.round(f.prog * 100), f.cap === 'both' ? 3 : f.cap === 'CT' ? 1 : f.cap === 'T' ? 2 : 0]), [WAR.sector, Math.max(0, Math.ceil(WAR.air.CT - t)), Math.max(0, Math.ceil(WAR.air.T - t)), Math.round(WAR.endT)]]; }
 function warFromNet(W) {
   if (!W || !WAR.flags.length) return;
@@ -764,7 +853,9 @@ function warFromNet(W) {
 }
 function warClientStart(d) {
   if (!d) return;
-  WAR.mode = d.m === 'rush' ? 'rush' : 'conq'; WAR.atk = 'CT'; WAR.sector = 0; WAR.sq = {};
+  WAR.mode = d.m === 'rush' || d.m === 'leader' ? d.m : 'conq'; WAR.atk = 'CT'; WAR.sector = 0; WAR.sq = {}; WAR.leaderKill = '';
+  for (const a of actors) a.isLeader = !!(d.L && d.L.includes(a.nid));
+  if (warLeader() && typeof smStart === 'function') smStart();
   warBuildFlags(); vehClear(); barrelSpawnAll(); barrelApplyState(d.bb);
   WAR.endT = d.e; WAR.winner = null; WAR.deadAt = 0; game.roundEnd = d.e;
   warWarmup();
@@ -779,6 +870,7 @@ function warNetIn(a, d) {
 }
 // 客人收到主機的事件
 function warNetEv(d) {
+  if ((d.t === 'smt' || d.t === 'smb' || d.t === 'sma') && typeof smNetEv === 'function') return smNetEv(d);
   if (d.t === 'as') { const by = d.n >= 0 ? actors[d.n] || null : null; warStrikeAdd(d.tm, d.x, d.z, d.y, game.time, by); return true; }
   if (d.t === 'wsec') { WAR.sector = d.s; HUD.center(`進入第 ${d.s + 1} / ${WAR.M.sectors.length} 區`, d.m, 4, '#ffcf6a'); return true; }
   return false;
