@@ -36,6 +36,8 @@ const WAR_MAPS = {
   },
 };
 const warWW2 = () => !!(WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].ww2);
+// 重生等待:第一次陣亡 7 秒,之後每死一次多 3 秒,最長 30 秒 (雙方都一樣)
+const warRespOf = a => Math.min(30, 7 + 3 * Math.max(0, (a.deaths | 0) - 1));
 const WAR_TK = 200, WAR_RESP = 7, WAR_CAP_R = 12, WAR_TIME = 20 * 60, WAR_AIR_CD = 90;
 const WAR = { flags: [], tk: { CT: WAR_TK, T: WAR_TK }, bleedT: 0, capT: 0, vehT: 0, meshes: [], endT: 0, winner: null, deadAt: 0, base: {}, mode: 'conq', sector: 0, atk: 'CT', M: null, air: { CT: 0, T: 0 }, strikes: [], sq: {}, aiT: 0 };
 const isWar = () => game.mode === 'war';
@@ -453,10 +455,10 @@ function warOnKill(v, k) {
   if (v.veh) vehExit(v);
   if (warLeader()) {
     if (v.isLeader && game.state === 'live') { if (k && k !== v && k.team !== v.team) k.decap = true; WAR.tk[v.team] = 0; WAR.leaderKill = `${teamName(v.team)}指揮官 ${v.name} 被${k && k !== v ? ' ' + k.name + ' ' : ''}擊斃`; warFinish(v.team === 'CT' ? 'T' : 'CT'); return; }
-    v.warRespT = game.time + WAR_RESP; if (v === player) WAR.deadAt = game.time; return;
+    v.warRespT = game.time + warRespOf(v); if (v === player) WAR.deadAt = game.time; return;
   }
   if (!v.isHostage && WAR.tk[v.team] != null && (!warRush() || v.team === WAR.atk)) WAR.tk[v.team] = Math.max(0, WAR.tk[v.team] - 1);
-  v.warRespT = game.time + WAR_RESP;
+  v.warRespT = game.time + warRespOf(v);
   if (v === player) WAR.deadAt = game.time;
 }
 function warFinish(w) {
@@ -685,12 +687,12 @@ function warDeployUI(on) {
     document.body.appendChild(el);
   }
   el.classList.remove('hide'); $('deadInfo').classList.add('hide');
-  const left = WAR.deadAt ? Math.max(0, WAR_RESP - (game.time - WAR.deadAt)) : 0;
+  const left = WAR.deadAt ? Math.max(0, warRespOf(player) - (game.time - WAR.deadAt)) : 0;
   const opts = warSpawnOpts(player);
   const btn = (attr, v, lab, on, k) => `<span ${attr}="${v}" style="display:inline-block;margin:3px;padding:6px 10px;border-radius:6px;cursor:pointer;pointer-events:auto;background:${on ? '#d8a43a' : 'rgba(255,255,255,.12)'};color:${on ? '#111' : '#fff'}">${k ? `<small style="opacity:.7">${k}</small> ` : ''}${lab}</span>`;
   const cls = WAR_CLS_KEYS.map((k, i) => btn('data-c', k, `${warC(k).name}<br><small style="font-weight:400">${warC(k).desc}</small>`, player.warCls === k, i + 1)).join('');
   const sp = [btn('data-sp', 'auto', '自動 (最前線)', !player.warSp || player.warSp === 'auto', 6)].concat(opts.slice(0, 6).map((o, i) => btn('data-sp', o.key, o.name, player.warSp === o.key, i + 7 <= 9 ? i + 7 : ''))).join('');
-  const html = `<div style="font-size:16px;color:#ffcf6a;margin-bottom:4px">${left > 0 ? Math.ceil(left) + ' 秒後部署' : '部署中…'}</div><div>兵種</div><div>${cls}</div><div style="margin-top:4px">重生點</div><div>${sp}</div>`;
+  const html = `<div style="font-size:16px;color:#ffcf6a;margin-bottom:4px">${left > 0 ? Math.ceil(left) + ' 秒後部署' : '部署中…'}<small style="color:#bbb;font-size:12px"> (陣亡 ${player.deaths | 0} 次 · 等待 ${warRespOf(player)} 秒,最長 30 秒)</small></div><div>兵種</div><div>${cls}</div><div style="margin-top:4px">重生點</div><div>${sp}</div>`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 function warSel(c, sp) {

@@ -346,7 +346,7 @@ const HUD = {
       }).join('');
       this.html('wlist', rows);
     }
-    if (!alive) this.set('deadInfo', specTarget ? `觀戰中:${specTarget.name}  ❤ ${specTarget.hp}  — 左鍵切換 · 空白鍵切換視角` : game.mode === 'war' ? '你陣亡了 — ' + (WAR.deadAt ? Math.max(0, Math.ceil(WAR_RESP - (game.time - WAR.deadAt))) + ' 秒後重生' : '即將重生') : '你已陣亡,等待下一回合');
+    if (!alive) this.set('deadInfo', specTarget ? `觀戰中:${specTarget.name}  ❤ ${specTarget.hp}  — 左鍵切換 · 空白鍵切換視角` : game.mode === 'war' ? '你陣亡了 — ' + (WAR.deadAt ? Math.max(0, Math.ceil(warRespOf(player) - (game.time - WAR.deadAt))) + ' 秒後重生' : '即將重生') : '你已陣亡,等待下一回合');
     if (!$('scoreboard').classList.contains('hide') && (this._sbT = (this._sbT || 0) + dt) > 0.5) { this._sbT = 0; this.scoreboard(); }
     if (BuyUI.open && !canBuyNow(p)) BuyUI.close();
   },
