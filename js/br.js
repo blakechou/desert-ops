@@ -556,19 +556,22 @@ function brTag(a) {
 function brTagDraw(a, key) {
   const s = brTag(a); if (s.userData.key === key) return s; s.userData.key = key;
   const c = s.userData.c, g = c.getContext('2d'), down = a.downed; g.clearRect(0, 0, 256, 64);
-  g.font = 'bold 26px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = down ? '#ff6a5a' : brMateCol(a);
+  g.font = 'bold 26px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = down ? '#ff6a5a' : tagCol(a);
   const txt = (down ? '倒地 ' : '') + a.name; g.strokeText(txt, 128, 28); g.fillText(txt, 128, 28);
   g.beginPath(); g.moveTo(116, 38); g.lineTo(140, 38); g.lineTo(128, 56); g.closePath(); g.stroke(); g.fill();
   s.material.map.needsUpdate = true; return s;
 }
+// 頭上名牌:吃雞組隊的隊友,以及所有模式中加入連線的真人隊友
+const tagCol = a => game.mode === 'br' ? brMateCol(a) : '#7dff8a';
 function brTags() {
-  const on = game.mode === 'br' && inGame() && (game.brTeam || 1) > 1;
+  const ig = inGame() && !!player, squads = game.mode === 'br' && (game.brTeam || 1) > 1;
   for (const a of actors) {
-    const show = on && a !== player && a.alive && !a.isHostage && a.squad === player.squad && a.drop !== 'plane';
+    const mate = game.mode === 'br' ? a.squad === player.squad : a.team === player.team;
+    const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && mate && (squads || !a.isBot);
     if (!show) { if (a._tag) a._tag.visible = false; continue; }
-    const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + brMateCol(a)); s.visible = true;
+    const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + tagCol(a)); s.visible = true;
     const d = camera.position.distanceTo(a.pos), k = clamp(d / 14, 1, 7);
-    s.scale.set(2.4 * k * 0.55, 0.6 * k * 0.55, 1);
+    s.scale.set(2.4 * k * 0.8, 0.6 * k * 0.8, 1);
     s.position.set(a.pos.x, a.pos.y + (a.downed ? 0.9 : a.drop ? 3 : 2.25) + k * 0.12, a.pos.z);
   }
 }
