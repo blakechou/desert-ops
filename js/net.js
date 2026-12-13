@@ -467,7 +467,7 @@ const NET = {
   onKill(d) {
     const v = actors[d.v], k = d.k >= 0 ? actors[d.k] : null; if (!v) return;
     v.alive = false; v.hp = 0; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.planting = null; v.sched = [];
-    v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs;
+    v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs; v.deathBlast = WW2_BOOM.has(d.w); v._bd = null;
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
     if (game.mode === 'war' && !v.isHostage) ww2OnKill(v, d.w, d.hs, null);
     HUD.killfeed(k, v, d.w, d.hs);

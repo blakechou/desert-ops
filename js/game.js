@@ -268,7 +268,7 @@ function shootOnce(a, w) {
       if (res.hit) {
         const h = res.hit, dmg = d.dmg * mul * Math.pow(d.rm, (travelled + h.t) / 12.7);
         applyDamage(h.actor, a, dmg, h.part, d.id, d.pen, dir, hitSnd.has(h.actor)); hitSnd.add(h.actor);
-        fxBlood(res.end, dir);
+        fxBlood(res.end, dir); h.actor.hitAt = game.time; h.actor.hitPart = h.part; h.actor.hitSide = Math.random() < 0.5 ? -1 : 1;
         if (k < 2) { const behind = rayWorld(res.end, dir, 2.4); if (behind && Math.random() < 0.7) addDecal(res.end.clone().addScaledVector(dir, behind.t), behind.n, 'blood', rand(0.45, 0.85)); }
         break;
       }
@@ -399,7 +399,7 @@ function killActor(v, k, wid, hs, dir) {
   }
   v.alive = false; v.hp = 0; v.deaths++; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.sched = []; v.planting = null;
   if (bomb.defuser === v) cancelDefuse();
-  v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs;
+  v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {
     k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300;

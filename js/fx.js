@@ -87,12 +87,10 @@ function fxStepDust(p) {
   PS.soft.spawn(_pv2.set(p.x, p.y + 0.05, p.z), v, [0.8, 0.7, 0.54], rand(0.5, 0.8), 0.08, 0.32, 0.18, 0, 2);
 }
 const _pv2 = new V3();
-function fxExplosion(p) {
-  for (let i = 0; i < 26; i++) { const v = rv3(1).normalize().multiplyScalar(rand(1, 5)); v.y = Math.abs(v.y) + 1; PS.fire.spawn(p, v, [1, rand(0.5, 0.75), 0.25], rand(0.3, 0.65), rand(0.4, 0.8), rand(2, 3.6), 1, -0.05, 3, rand(-2, 2)); }
-  for (let i = 0; i < 34; i++) { const v = rv3(1).normalize().multiplyScalar(rand(1, 4)); v.y = Math.abs(v.y) * 1.5 + 1; const l = rand(0.18, 0.32); PS.soft.spawn(p, v, [l, l * 0.95, l * 0.9], rand(2.2, 4.2), rand(0.8, 1.4), rand(4, 7), 0.75, -0.04, 1.4, rand(-0.5, 0.5)); }
-  for (let i = 0; i < 18; i++) { const a = rand(0, TAU), v = _fv.set(Math.cos(a) * rand(5, 9), rand(0.2, 1), Math.sin(a) * rand(5, 9)); PS.soft.spawn(p, v, [0.78, 0.68, 0.52], rand(1, 1.8), 0.5, rand(2, 3.5), 0.5, 0, 2.5); }
-  for (let i = 0; i < 45; i++) { const v = rv3(1).normalize().multiplyScalar(rand(5, 15)); v.y = Math.abs(v.y) + 2; PS.chunk.spawn(p, v, [0.25, 0.21, 0.17], rand(0.8, 1.6), 0.04, 0.035, 1, 1, 0.2); }
-  for (let i = 0; i < 30; i++) { const v = rv3(1).normalize().multiplyScalar(rand(6, 16)); PS.add.spawn(p, v, [1, 0.75, 0.35], rand(0.2, 0.6), 0.06, 0.02, 1, 0.6, 0.5); }
+function fxExplosion(p, k = 1) {
+  if (typeof boomFx === 'function') boomFx(p, k);
+  for (let i = 0; i < 14; i++) { const v = rv3(1).normalize().multiplyScalar(rand(1, 4)); v.y = Math.abs(v.y) * 1.5 + 1; const l = rand(0.16, 0.28); PS.soft.spawn(p, v, [l, l * 0.95, l * 0.9], rand(2.5, 4.5), rand(0.8, 1.4), rand(4, 7) * k, 0.55, -0.04, 1.4, rand(-0.5, 0.5)); }
+  for (let i = 0; i < 30; i++) { const v = rv3(1).normalize().multiplyScalar(rand(5, 15)); v.y = Math.abs(v.y) + 2; PS.chunk.spawn(p, v, [0.25, 0.21, 0.17], rand(0.8, 1.6), 0.04, 0.035, 1, 1, 0.2); }
 }
 
 // ---------- 貼花 ----------

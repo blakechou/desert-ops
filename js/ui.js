@@ -471,29 +471,44 @@ function animateModel(a, dt) {
   const m = a.model, u = m.userData;
   m.position.set(a.pos.x, a.pos.y + (a.downed && a.alive ? 0.3 : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
-  if (!a.alive) {
-    a.deathT += dt; const k = Math.min(1, a.deathT / 0.55), e = k * k * (k < 1 ? 1 : 1);
-    m.rotation.set(Math.PI / 2 * e * a.deathDir, a.yaw, a.deathRoll * e); m.position.y = a.pos.y + 0.13 * e;
-    for (const L of [u.legs.L, u.legs.R]) { L.knee.rotation.x *= 0.88; L.thigh.rotation.x *= 0.88; }
-    u.arms.rotation.x += ((a.deathDir > 0 ? -1.4 : 1.2) - u.arms.rotation.x) * Math.min(1, dt * 6); u.head.rotation.x *= 0.9;
-    for (const g of u.guns) g.visible = false; u.flash.visible = false;
-    return;
-  }
+  if (!a.alive) { animDeath(a, u, m, dt); return; }
   m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : a.downed ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
   for (const g of u.guns) g.visible = true;
-  const spd = Math.hypot(a.vel.x, a.vel.z);
-  a.walkPhase += dt * spd * 1.7;
-  const amp = Math.min(1, spd / 3) * 0.55, s = Math.sin(a.walkPhase);
+  // ---- 步態:依「相對身體」的移動方向決定 (前進 / 後退 / 側移),下半身轉向移動方向、上半身維持瞄準 ----
+  const spd = Math.hypot(a.vel.x, a.vel.z), sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
+  const vf = -a.vel.x * sy - a.vel.z * cy, vr = a.vel.x * cy - a.vel.z * sy, back = vf < -0.35 * spd && spd > 0.3;
+  const run = clamp((spd - 3.2) / 2.2, 0, 1);
+  a.walkPhase += dt * spd * (1.75 - 0.3 * run) * (back ? -1 : 1);
+  const amp = Math.min(1, spd / 3) * (0.5 + 0.28 * run), s = Math.sin(a.walkPhase);
+  let ly = spd > 0.6 && a.onGround ? Math.atan2(vr, Math.abs(vf) + 0.15) : 0; if (back) ly = -ly;
+  a._ly = (a._ly || 0) + (clamp(ly, -0.85, 0.85) - (a._ly || 0)) * Math.min(1, dt * 8);
+  // 落地緩衝 (依落下速度蹲一下再站起) 與空中縮腿
+  if (a.onGround && a._air) { a.landT = game.time; a.landV = clamp(-(a._vy || 0) / 7, 0.15, 1); }
+  a._air = !a.onGround; a._vy = a.vel.y;
+  const lt = game.time - (a.landT || -9), land = lt < 0.35 ? (a.landV || 0) * Math.sin(Math.min(1, lt / 0.35) * Math.PI) * 0.5 : 0;
   u.crouchK += ((a.crouch ? 1 : 0) - u.crouchK) * Math.min(1, dt * 10);
-  const ck = u.crouchK, air = a.onGround ? 0 : 1;
-  u.legs.L.thigh.rotation.x = s * amp * (1 - ck * 0.5) + 1.15 * ck + 0.5 * air;
-  u.legs.R.thigh.rotation.x = -s * amp * (1 - ck * 0.5) + 1.15 * ck + 0.2 * air;
-  u.legs.L.knee.rotation.x = -(0.08 + Math.max(0, -Math.sin(a.walkPhase - 0.6)) * 0.9 * amp) - 2.1 * ck - 0.8 * air;
-  u.legs.R.knee.rotation.x = -(0.08 + Math.max(0, Math.sin(a.walkPhase - 0.6)) * 0.9 * amp) - 2.1 * ck - 0.4 * air;
-  const bob = Math.abs(Math.cos(a.walkPhase)) * 0.025 * Math.min(1, spd / 4);
+  const ck = Math.min(1, u.crouchK + land), air = a.onGround ? 0 : 1, kn = 0.9 + 0.5 * run;
+  u.legs.L.thigh.rotation.x = s * amp * (1 - ck * 0.5) + 1.15 * ck + (0.75 - clamp(a.vel.y / 8, -0.5, 0.5)) * air;
+  u.legs.R.thigh.rotation.x = -s * amp * (1 - ck * 0.5) + 1.15 * ck + 0.25 * air;
+  u.legs.L.knee.rotation.x = -(0.08 + Math.max(0, -Math.sin(a.walkPhase - 0.6)) * kn * amp) - 2.1 * ck - 1.1 * air;
+  u.legs.R.knee.rotation.x = -(0.08 + Math.max(0, Math.sin(a.walkPhase - 0.6)) * kn * amp) - 2.1 * ck - 0.5 * air;
+  // 側移時兩腿外展、交叉
+  const strafe = clamp(Math.abs(vr) / Math.max(1, spd), 0, 1) * amp;
+  u.legs.L.thigh.rotation.z = -0.06 - s * 0.12 * strafe; u.legs.R.thigh.rotation.z = 0.06 - s * 0.12 * strafe;
+  const bob = Math.abs(Math.cos(a.walkPhase)) * (0.025 + 0.03 * run) * Math.min(1, spd / 4);
   u.hips.position.y = 0.92 - 0.47 * ck - bob; u.spine.position.y = 0.92 - 0.47 * ck - bob;
-  u.spine.rotation.x = -0.25 * ck; u.spine.rotation.y = Math.sin(a.walkPhase) * 0.05 * amp;
-  u.arms.rotation.x = a.pitch + 0.25 * ck; u.head.rotation.x = a.pitch * 0.5 + 0.2 * ck;
+  u.hips.rotation.set(0.08 * run, a._ly, Math.sin(a.walkPhase) * 0.07 * amp);
+  // 上身:奔跑前傾、轉向時側傾、肩膀與骨盆反向扭轉、靜止時呼吸
+  const yr = clamp(angDiff(a.yaw, a._pyaw == null ? a.yaw : a._pyaw) / Math.max(dt, 1e-3), -6, 6); a._pyaw = a.yaw;
+  a._lean = (a._lean || 0) + (clamp(-vr * 0.022 - yr * 0.02, -0.16, 0.16) - (a._lean || 0)) * Math.min(1, dt * 6);
+  const breathe = Math.sin(game.time * 1.7 + (a.nid || 0)) * 0.014 * (1 - Math.min(1, spd));
+  u.spine.rotation.set(-0.25 * ck - (back ? 0 : 0.15 * run) + breathe, -Math.sin(a.walkPhase) * 0.07 * amp, a._lean);
+  u.arms.rotation.set(a.pitch + 0.25 * ck + Math.sin(a.walkPhase * 2) * 0.025 * amp, 0, 0); u.head.rotation.set(a.pitch * 0.5 + 0.2 * ck, 0, -a._lean * 0.5);
+  // 中彈抽動:上身往後一震、朝中彈側扭,爆頭時頭往後甩
+  { const ht = game.time - (a.hitAt || -9);
+    if (ht < 0.4) { const e = ht < 0.05 ? ht / 0.05 : Math.exp(-(ht - 0.05) * 9), hs = a.hitPart === 'head', lg = a.hitPart === 'legs';
+      u.spine.rotation.x += (lg ? -0.12 : 0.22) * e; u.spine.rotation.y += 0.2 * e * (a.hitSide || 1); u.arms.rotation.x += 0.16 * e;
+      if (hs) u.head.rotation.x += 0.5 * e; if (lg) { u.legs.L.knee.rotation.x -= 0.5 * e; u.hips.position.y -= 0.06 * e; } } }
   const w = curW(a), id = a.isHostage ? 'none' : w ? w.def.id : 'knife';
   setActorGun(m, id, !!(w && w.sil));
   u.flash.visible = a.flashT > 0;
@@ -506,6 +521,37 @@ function animateModel(a, dt) {
       if (a.knifeStab) { const k = kt < 0.3 ? -sst(0, 0.3, kt) : kt < 0.4 ? -1 + 2.2 * sst(0.3, 0.4, kt) : 1.2 * (1 - sst(0.5, 0.9, kt)); u.arms.rotation.x += k * 0.5; u.spine.rotation.x -= Math.max(0, k) * 0.12; }
       else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
     } }
+}
+
+// 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
+function animDeath(a, u, m, dt) {
+  a.deathT += dt;
+  const T = a.deathT, dd = a.deathDir || 1, hs = a.deathHS, bl = a.deathBlast, rr = a.deathRoll || 0;
+  const buck = sst(0, hs ? 0.12 : 0.3, T), t0 = hs ? 0.06 : bl ? 0.02 : 0.2, dur = bl ? 0.85 : 0.55;
+  let f = clamp((T - t0) / dur, 0, 1); f *= f;
+  const tb = T - t0 - dur, bounce = tb > 0 ? Math.exp(-tb * 8) * Math.abs(Math.sin(tb * 20)) * 0.08 : 0, fall = f - bounce;
+  m.rotation.order = 'YXZ';
+  m.rotation.set(Math.PI / 2 * 0.97 * fall * dd, a.yaw + rr * 0.6 * fall, rr * 0.5 * fall);
+  let y = a.pos.y + 0.13 * fall;
+  if (bl) {
+    const k = Math.min(1, T / 0.85), fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+    if (a._bd == null) { const h = rayWorld(new V3(a.pos.x, a.pos.y + 0.6, a.pos.z), new V3(-fx * dd, 0, -fz * dd), 3); a._bd = h ? Math.max(0, h.t - 0.6) : 2.4; }
+    const dist = Math.min(2.4, a._bd) * Math.sin(k * Math.PI / 2);
+    m.position.x = a.pos.x - fx * dd * dist; m.position.z = a.pos.z - fz * dd * dist; y += Math.sin(k * Math.PI) * 1.0;
+  }
+  m.position.y = y;
+  const up = 1 - fall, lim = 1 - Math.min(1, T / 1.2);
+  u.hips.position.y = u.spine.position.y = 0.92 - 0.4 * buck * up * (hs ? 1.2 : 0.85);
+  u.hips.rotation.set(0, 0, 0);
+  u.legs.L.thigh.rotation.set(0.8 * buck * up + (0.15 + rr * 0.3) * fall * dd, 0, -0.08 - 0.1 * fall);
+  u.legs.R.thigh.rotation.set(0.6 * buck * up + (0.05 - rr * 0.3) * fall * dd, 0, 0.08 + 0.12 * fall);
+  u.legs.L.knee.rotation.x = -1.5 * buck * up - (0.35 + rr * 0.3) * fall;
+  u.legs.R.knee.rotation.x = -1.2 * buck * up - (0.15 - rr * 0.2) * fall;
+  u.spine.rotation.set(-0.4 * buck * up + 0.08 * fall * dd, rr * 0.5 * fall, rr * 0.25 * fall);
+  const flail = bl ? Math.sin(T * 14) * 0.5 * lim : 0;
+  u.arms.rotation.x += ((dd > 0 ? -1.5 : 1.25) + flail - u.arms.rotation.x) * Math.min(1, dt * (hs ? 10 : 6));
+  u.head.rotation.set(-0.35 * buck * up - 0.25 * dd * fall, rr * 0.9 * fall, 0);
+  for (const g of u.guns) g.visible = false; u.flash.visible = false;
 }
 
 // ---------- 攝影機 / 觀戰 / 第一人稱模型 ----------
@@ -640,7 +686,7 @@ function update(dt) {
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
-  ww2Tick(dt); FOLI.time.value += dt; grassTick(); knifeTick();
+  ww2Tick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
