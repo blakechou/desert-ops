@@ -55,7 +55,7 @@ const WAR_CLS = {
   engineer: { name: '工兵', desc: '衝鋒槍 · 火箭筒 (反坦克)', prim: { CT: ['mp5', 'p90'], T: ['ump45', 'mac10'] }, he: 1, smoke: 0, rpg: true },
   support: { name: '支援兵', desc: '機槍 · 2 顆手榴彈', prim: { CT: ['m249'], T: ['m249'] }, he: 2, smoke: 0 },
   recon: { name: '偵察兵', desc: '狙擊槍 · 2 顆煙霧彈', prim: { CT: ['scout', 'awp'], T: ['scout', 'awp'] }, he: 0, smoke: 2 },
-  medic: { name: '醫護兵', desc: '衝鋒槍 · 醫療包 (H) · 救人只要 3 秒', prim: { CT: ['mp5'], T: ['ump45'] }, he: 0, smoke: 1, medic: true },
+  medic: { name: '醫護兵', desc: '衝鋒槍 · 醫療包 (H) · 救人只要 3 秒 · 防彈衣 · 150 血', prim: { CT: ['mp5'], T: ['ump45'] }, he: 0, smoke: 1, medic: true },
 };
 // 二戰版兵種 (諾曼第)
 const WAR_CLS_WW2 = {
@@ -63,7 +63,7 @@ const WAR_CLS_WW2 = {
   engineer: { name: '反戰車兵', desc: '衝鋒槍 · 巴祖卡 / Panzerschreck', prim: { CT: ['thompson'], T: ['mp40'] }, he: 1, smoke: 0, rpg: true },
   support: { name: '機槍兵', desc: 'BAR / MG42 · 手榴彈', prim: { CT: ['bar'], T: ['mg42'] }, he: 2, smoke: 0 },
   recon: { name: '狙擊兵', desc: '春田 / Kar98k 狙擊型 · 煙霧彈', prim: { CT: ['springfield'], T: ['k98s'] }, he: 0, smoke: 2 },
-  medic: { name: '醫護兵', desc: '衝鋒槍 · 醫療包 (H) · 救人只要 3 秒', prim: { CT: ['thompson'], T: ['mp40'] }, he: 0, smoke: 1, medic: true },
+  medic: { name: '醫護兵', desc: '衝鋒槍 · 醫療包 (H) · 救人只要 3 秒 · 防彈衣 · 150 血', prim: { CT: ['thompson'], T: ['mp40'] }, he: 0, smoke: 1, medic: true },
 };
 // 一戰版兵種 (索姆河)
 const WAR_CLS_WW1 = {
@@ -71,13 +71,15 @@ const WAR_CLS_WW1 = {
   engineer: { name: '擲彈兵', desc: '步槍 · 5 顆手榴彈 (清壕溝用)', prim: { CT: ['lee'], T: ['gew98'] }, he: 5, smoke: 0 },
   support: { name: '機槍兵', desc: 'Lewis / MG08/15 · 手榴彈', prim: { CT: ['lewis'], T: ['mg08'] }, he: 1, smoke: 0 },
   recon: { name: '狙擊兵', desc: '狙擊步槍 · 2 顆煙霧彈', prim: { CT: ['smles'], T: ['gew98s'] }, he: 0, smoke: 2 },
-  medic: { name: '擔架醫護兵', desc: '步槍 · 醫療包 (H) · 救人只要 3 秒', prim: { CT: ['lee'], T: ['gew98'] }, he: 0, smoke: 1, medic: true },
+  medic: { name: '擔架醫護兵', desc: '步槍 · 醫療包 (H) · 救人只要 3 秒 · 防彈衣 · 150 血', prim: { CT: ['lee'], T: ['gew98'] }, he: 0, smoke: 1, medic: true },
 };
 const warClsSet = () => warWW1() ? WAR_CLS_WW1 : warWW2() ? WAR_CLS_WW2 : WAR_CLS;
 const warC = k => warClsSet()[k] || warClsSet().assault;
 const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 100;
 const WAR_CLS_KEYS = ['assault', 'engineer', 'support', 'recon', 'medic'];
 // 小隊編制 (四人一隊):第 3 人固定是醫護兵,其餘輪流配突擊 / 工兵 / 機槍 / 狙擊
+// 醫護兵血量比一般士兵多 50
+const warHpMax = a => a.warCls === 'medic' ? 150 : 100;
 function warSquadRole(i) {
   const sq = Math.floor(i / 4), k = i % 4;
   if (k === 2) return 'medic';
@@ -173,7 +175,7 @@ function warLoadout(a) {
   giveWeapon(a, warWW1() ? (a.team === 'CT' ? 'webley' : 'luger') : ww2 ? (a.team === 'CT' ? 'colt' : 'p38') : a.team === 'CT' ? 'usp' : 'glock');
   if (C.rpg) giveWeapon(a, ww2 ? (a.team === 'CT' ? 'bazooka' : 'pschreck') : 'rpg');
   a.nades = { he: C.he, flash: 0, smoke: C.smoke }; a.nadeSel = C.he ? 'he' : 'smoke'; syncNades(a);
-  a.armor = ww2 ? 0 : 100; a.helmet = true; a.hasKit = false; a.money = 0;   // 二戰沒有防彈衣,只有鋼盔
+  a.armor = ww2 && !C.medic ? 0 : 100; a.helmet = true; a.hasKit = false; a.money = 0;   // 二戰沒有防彈衣,只有鋼盔;醫護兵例外,出生就穿好防彈衣
   a.slot = 0; a.lastSlot = 1;
 }
 
@@ -223,7 +225,7 @@ function warSpawn(a) {
   warLoadout(a);
   const tgt = WAR.flags.find(f => f.own !== a.team && warOpenFlag(f)) || WAR.flags[0];
   a.pos.set(P.x, P.y, P.z); a.vel.set(0, 0, 0); a.tp = (a.tp | 0) + 1; a.inp = null; a.yaw = tgt ? yawTo(tgt.x - P.x, tgt.z - P.z) : 0; a.pitch = 0; a.punchP = a.punchY = 0;
-  a.hp = 100; a.alive = true; a.crouch = false; a.height = STAND_H; a.eyeH = STAND_EYE; a.onGround = true; a.drop = null; a.downed = false;
+  a.hp = warHpMax(a); a.alive = true; a.crouch = false; a.height = STAND_H; a.eyeH = STAND_EYE; a.onGround = true; a.drop = null; a.downed = false;
   a.reloading = false; a.zoom = 0; a.nextFire = 0; a.switchEnd = 0; a.silEnd = 0; a.accum = 0; a.deathT = 0; a.sched = []; a.burstQueue = 0;
   a.blindUntil = 0; a.planting = null; a.target = null; a.targetVis = false; a.path = null; a.goals = []; a.holdUntil = 0; a.curGoal = null; a.pickGoal = null; a.order = null;
   a.warRespT = 0; a.spawnProt = game.time + 2; warPlusSpawn(a);

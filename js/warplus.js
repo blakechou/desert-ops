@@ -92,9 +92,9 @@ function warMedTick() {
   for (const p of WP.packs.slice()) {
     if (t - p.t > 50) { warMedRemove(p); continue; }
     for (const a of actors) {
-      if (!a.alive || a.downed || a.team !== p.team || a.hp >= 100 || a.isHostage) continue;
+      if (!a.alive || a.downed || a.team !== p.team || a.hp >= warHpMax(a) || a.isHostage) continue;
       if (Math.hypot(a.pos.x - p.x, a.pos.z - p.z) > 1.3 || Math.abs(a.pos.y - p.y) > 1.8) continue;
-      a.hp = Math.min(100, a.hp + 50);
+      a.hp = Math.min(warHpMax(a), a.hp + 50);
       hintA(a, '醫療包 +50 ❤', 1.2);
       if (p.by && p.by !== a && actors.includes(p.by)) { popA(p.by, '治療 ' + a.name); p.by.heals = (p.by.heals | 0) + 1; }
       Snd.play('pickup', { pos: new V3(p.x, p.y, p.z), vol: 0.7, range: 8 });
