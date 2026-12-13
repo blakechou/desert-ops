@@ -10,7 +10,7 @@
 const SM_X = 200, SM_Z = 300, SM_G0 = 2.6, SM_D = 1.25, SM_RES = 0.5;
 const SM_NX = Math.round(SM_X * 2 / SM_RES) + 1, SM_NZ = Math.round(SM_Z * 2 / SM_RES) + 1;
 const SM_FRONT = 122, SM_RESV = 200, SM_HQ = 272, SM_WIRE = [108, 113];   // 前線、預備線、指揮部、鐵絲網 (z 的絕對值)
-const SM = { grid: null, segs: [], gaps: [], mines: [], mineMesh: null, airT: 40, shellT: 12, rumbleT: 3 };
+const SM = { smokeT: 0, fires: null, haze: null, grid: null, segs: [], gaps: [], mines: [], mineMesh: null, airT: 40, shellT: 12, rumbleT: 3 };
 let SM_SEED = 91731;
 const smRng = () => { SM_SEED = (SM_SEED * 16807) % 2147483647; return (SM_SEED - 1) / 2147483646; };
 const smR = (a, b) => a + (b - a) * smRng();
@@ -46,6 +46,7 @@ function smBuildGrid() {
   if (SM.grid) return;
   SM_SEED = 91731;
   const N = SM_NX * SM_NZ, carve = new Float32Array(N), berm = new Float32Array(N), crat = new Float32Array(N);
+  const sd = new Float32Array(N).fill(99); SM.si = new Int16Array(N).fill(-1);   // 每格最近的壕溝段 (牆壁碰撞用)
   const gi = (x, z) => [Math.round((x + SM_X) / SM_RES), Math.round((z + SM_Z) / SM_RES)];
   const stamp = (x1, z1, x2, z2, fn) => {
     const [a, b] = gi(Math.max(-SM_X, x1), Math.max(-SM_Z, z1)), [c, d] = gi(Math.min(SM_X, x2), Math.min(SM_Z, z2));
@@ -54,11 +55,12 @@ function smBuildGrid() {
   SM.segs = [];
   for (const T of smTrenchLines()) for (let k = 0; k < T.p.length - 1; k++) {
     const [ax, az] = T.p[k], [bx, bz] = T.p[k + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (L2 < 0.01) continue;
-    SM.segs.push({ ax, az, bx, bz, fire: T.fire, dir: T.dir });
+    SM.segs.push({ ax, az, bx, bz, fire: T.fire, dir: T.dir }); const si = SM.segs.length - 1;
     const W = 4.4;
     stamp(Math.min(ax, bx) - W, Math.min(az, bz) - W, Math.max(ax, bx) + W, Math.max(az, bz) + W, (i, x, z) => {
       const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
       const c = -SM_D * (1 - sst(1.3, 2.15, d)); if (c < carve[i]) carve[i] = c;
+      if (d < sd[i]) { sd[i] = d; SM.si[i] = si; }
       if (T.fire && d > 2.15 && d < 4.3) {
         // 前方胸牆 (朝敵) 矮一點,後方背牆高一點
         const front = (z - pz) * T.dir > 0, h = (front ? 0.2 : 0.34) * Math.sin(Math.PI * (d - 2.15) / 2.15);
@@ -229,7 +231,9 @@ MAPDEFS.somme = {
     routes: { A: [['center', 'A']], B: [['center', 'B']] }, entrances: { A: ['center'], B: ['center'] }, ctSetups: [[['center'], 'center']],
     lurk: [['center'], 'center'], ctPush: ['center'], csHold: ['center'], rescueVia: 'center', rescueAlt: 'center', tCsHold: 'center', smoke: { A: 'center', B: 'center' }, hostageEnt: ['center'],
   },
-  theme: { tex: { wall: 'wall_town', wall2: 'wall_brick', ground: 'ground_sand', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.45, wall2: 0.42 }, sun: 0xd9d3c8, sunI: 1.45, hemi: [0x9ea6ad, 0x4b4436, 0.95], fog: 0x989a96, fogD: 0.0042, sunDir: [-0.3, 0.52, 0.6] },
+  theme: { tex: { wall: 'wall_town', wall2: 'wall_brick', ground: 'ground_sand', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.45, wall2: 0.42 }, sun: 0xffa266, sunI: 2.3, hemi: [0x8e8aa6, 0x4a3426, 0.8], fog: 0xb88a6c, fogD: 0.0046, sunDir: [-0.86, 0.17, 0.3],
+    // 黃昏:低垂的夕陽、橙紅地平線、被硝煙染色的雲
+    sky: { zen: [0.2, 0.24, 0.42], hor: [0.98, 0.66, 0.44], gnd: [0.45, 0.33, 0.25], glow: [1, 0.55, 0.25], glowI: 2.4, cld: [0.46, 0.4, 0.46], cldLit: [1, 0.64, 0.36], cldK: 0.7 } },
   build() {
     BR.spots = []; BR.res = []; islMats(); ndMats(); smMats(); BLOCK_Y = 0; ND_SMOKE = [];
     BR.vehSpots = []; smBuildGrid(); SM_SEED = 4242;
@@ -254,6 +258,11 @@ MAPDEFS.somme = {
       list.push(smMat4(0, terrainH(0, 0) + 1.2, 0, 0, 0, 0, 6.5, 1, 6.5));
       smInst(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), wm, list, false); }
     flushBags();
+    // 煙硝:燃燒中的彈坑與殘骸冒黑煙,低空飄著硝煙
+    SM.fires = [];
+    for (const [x, z, R] of SM.craters) if (R > 2.4 && SM.fires.length < 11 && smRng() < 0.16) SM.fires.push([x, terrainH(x, z) + 1.2, z, smRng()]);
+    for (const [x, z] of [[-150, 168], [140, 178], [-130, -172], [150, -165], [60, 236], [-70, -236]]) SM.fires.push([x, terrainH(x, z) + 1.5, z, 0.8]);
+    smHaze();
     smMinesInit();
   },
 };
@@ -352,6 +361,78 @@ function smTick(dt) {
     ww2Fire(x, clamp(z, -SM_FRONT - 10, SM_FRONT + 10), 'g');
   }
 }
+// ---------------------------------------------------------------------
+//  煙硝:低空飄移的戰場硝煙 (大片柔和雲團,隨風緩慢漂移) + 燃燒點的黑煙柱
+// ---------------------------------------------------------------------
+const SM_HAZE_U = { t: { value: 0 }, fogC: { value: new V3() }, fogD: { value: 0 }, sunC: { value: new V3() }, sunD: { value: new V3() }, amb: { value: new V3() } };
+function smHaze() {
+  const n = 140, base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+  g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
+  const A = new Float32Array(n * 4), B = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const front = i < 95, x = smR(-200, 200), z = front ? smR(-135, 135) : smR(-280, 280), s = front ? smR(14, 30) : smR(18, 36);
+    A.set([x, terrainH(x, z) + s * smR(0.12, 0.2), z, s], i * 4);
+    B.set([smRng() * 100, smR(0.6, 1.5), smR(0.32, 0.6) * (front ? 1 : 0.7), smR(0.35, 0.75)], i * 4);
+  }
+  g.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4));
+  g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({
+    uniforms: SM_HAZE_U, transparent: true, depthWrite: false, fog: false,
+    vertexShader: `attribute vec4 aA, aB; uniform float t; varying vec2 vUv; varying float vS, vA, vD; varying vec3 vW;
+      void main(){
+        vec3 c = aA.xyz; float s = aA.w;
+        c.x = mod(c.x + t * aB.y + 200.0, 400.0) - 200.0;               // 隨風往東飄,出界從另一邊回來
+        c.y += sin(t * 0.05 + aB.x) * 1.2;
+        float edge = smoothstep(200.0, 175.0, abs(c.x));
+        vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), cu = vec3(0.0, 1.0, 0.0);
+        float ang = aB.x + t * 0.01 * (fract(aB.x) - 0.5);
+        vec2 q = position.xy; q = vec2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang));
+        vec3 w = c + cr * q.x * s + cu * q.y * s * 0.55;
+        vUv = uv; vS = aB.x; vA = aB.z * edge; vW = w;
+        vec4 mv = viewMatrix * vec4(w, 1.0); vD = -mv.z;
+        vA *= smoothstep(4.0, 22.0, vD);                                   // 靠近鏡頭時淡出,免得糊住整個畫面
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float t, fogD; uniform vec3 fogC, sunC, sunD, amb; varying vec2 vUv; varying float vS, vA, vD; varying vec3 vW;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){
+        vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+        vec2 q = vUv * 3.0 + vS + vec2(t * 0.02, 0.0);
+        float n = n2(q) * 0.55 + n2(q * 2.1 + 3.0) * 0.3 + n2(q * 4.3 - 1.0) * 0.15;
+        float a = smoothstep(1.0, 0.25, r + (n - 0.5) * 0.7) * vA;
+        a *= smoothstep(0.0, 0.45, vUv.y);                               // 底部淡掉,插進地面時不會有硬邊
+        a *= 0.65 + 0.35 * n;
+        if (a < 0.004) discard;
+        vec3 v = normalize(vW - cameraPosition);
+        float fw = pow(max(dot(v, sunD), 0.0), 5.0);
+        vec3 col = amb * (0.85 + 0.35 * n) + sunC * (0.45 * vUv.y + 1.8 * fw);
+        float f = 1.0 - exp(-fogD * fogD * vD * vD);
+        col = mix(col, fogC, f * 0.85);
+        gl_FragColor = vec4(col, a);
+      }`,
+  });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; scene.add(o); SM.haze = o;
+}
+function smHazeTick(dt) {
+  SM_HAZE_U.t.value += dt;
+  SM_HAZE_U.fogC.value.set(scene.fog.color.r, scene.fog.color.g, scene.fog.color.b); SM_HAZE_U.fogD.value = scene.fog.density;
+  SM_HAZE_U.sunC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * 0.32);
+  SM_HAZE_U.sunD.value.copy(SUN_DIR);
+  SM_HAZE_U.amb.value.set(hemi.color.r, hemi.color.g, hemi.color.b).multiplyScalar(hemi.intensity * 0.55).lerp(new V3(0.5, 0.42, 0.38), 0.55);
+  // 燃燒點冒黑煙
+  SM.smokeT -= dt;
+  if (SM.smokeT <= 0 && SM.fires) {
+    SM.smokeT = 0.3;
+    for (const [x, y, z, k] of SM.fires) {
+      if (camera.position.distanceTo(_smP.set(x, y, z)) > 360) continue;
+      const l = rand(0.05, 0.12) + k * 0.1;
+      PS.soft.spawn(_smP, _smS.set(rand(-0.3, 0.3) + 0.8, rand(2.4, 3.4), rand(-0.3, 0.3)), [l, l * 0.96, l * 0.92], rand(9, 13), rand(1.8, 2.6), rand(11, 17), 0.62, -0.03, 0.25, rand(-0.4, 0.4));
+      if (k < 0.5 && Math.random() < 0.35) PS.soft.spawn(_smP.set(x + rand(-0.4, 0.4), y - 1.2, z + rand(-0.4, 0.4)), _smS.set(0, rand(1, 2), 0), [1.0, 0.45, 0.12], rand(0.4, 0.7), 0.5, 1.2, 0.9, 0, 1);
+    }
+  }
+}
 function smStart() { SM.airT = rand(25, 40); SM.shellT = rand(8, 14); for (const m of SM.mines) { m.trig = 0; m.reT = 0; m.on = true; } smMineMatrices(); }
 // 客人收到主機的事件
 function smNetEv(d) {
@@ -362,6 +443,34 @@ function smNetEv(d) {
   return true;
 }
 // 移動:爬出壕溝 / 彈坑的陡坡會變慢,穿過鐵絲網非常慢
+// 壕溝牆壁:腳在溝底時不能穿進木板護牆;朝牆推 0.3 秒或跳躍才會翻出去
+const SM_WALL = 1.34 - PR - 0.04;
+function smWallClamp(a, dt) {
+  if (a.veh || !SM.si) return;
+  const ix = Math.round((a.pos.x + SM_X) / SM_RES), iz = Math.round((a.pos.z + SM_Z) / SM_RES);
+  if (ix < 0 || iz < 0 || ix >= SM_NX || iz >= SM_NZ) return;
+  const k = SM.si[iz * SM_NX + ix]; if (k < 0) return;
+  const s = SM.segs[k], dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx * dx + dz * dz;
+  const t = clamp(((a.pos.x - s.ax) * dx + (a.pos.z - s.az) * dz) / L2, 0, 1), px = s.ax + dx * t, pz = s.az + dz * t;
+  let ox = a.pos.x - px, oz = a.pos.z - pz; const d = Math.hypot(ox, oz);
+  if (d <= SM_WALL || d > 2.2) { a.smPush = 0; return; }
+  ox /= d; oz /= d;
+  if (terrainH(px + ox * 2.4, pz + oz * 2.4) - a.pos.y < 0.55) return;          // 已經爬到上緣附近
+  if ((a.smClimb || 0) > game.time) return;
+  const out = a.vel.x * ox + a.vel.z * oz, sp = Math.hypot(a.vel.x, a.vel.z);
+  if (a.vel.y > 2 && out > 0.5) { a.smClimb = game.time + 0.9; return; }       // 跳躍翻出
+  if (out > 0.8 && out > sp * 0.5) { a.smPush = (a.smPush || 0) + dt; if (a.smPush > 0.3) { a.smClimb = game.time + 0.9; a.smPush = 0; a.vel.y = Math.max(a.vel.y, 3.2); return; } }
+  else a.smPush = 0;
+  const over = d - SM_WALL, nd = over < 0.35 ? SM_WALL : d - Math.max(0.35, 6 * dt);
+  a.pos.x = px + ox * nd; a.pos.z = pz + oz * nd;
+  if (out > 0) { a.vel.x -= ox * out; a.vel.z -= oz * out; }
+}
+// 安全網:任何情況都不會掉到地表下面
+function smGroundFix(a) {
+  if (a.veh) return;
+  const th = terrainH(a.pos.x, a.pos.z);
+  if (a.pos.y < th - 0.25) { a.pos.y = th; if (a.vel.y < 0) a.vel.y = 0; a.onGround = true; }
+}
 function smMoveMod(a) {
   if (a.veh) return;
   const vx = a.vel.x, vz = a.vel.z, sp = Math.hypot(vx, vz); if (sp < 0.3) return;

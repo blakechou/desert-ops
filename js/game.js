@@ -125,6 +125,7 @@ function moveActor(a, dt) {
     }
     a.pos.z = nz;
   }
+  if (CUR_MAP === 'somme') smWallClamp(a, dt);
   a.vel.y -= G * dt;
   let ny = a.pos.y + a.vel.y * dt;
   a.onGround = false;
@@ -143,6 +144,7 @@ function moveActor(a, dt) {
     }
   }
   a.pos.y = ny;
+  if (CUR_MAP === 'somme') smGroundFix(a);
   a.pos.x = clamp(a.pos.x, MAP.minX + r, MAP.maxX - r); a.pos.z = clamp(a.pos.z, MAP.minZ + r, MAP.maxZ - r);
   if (!wasG && a.onGround && vyBefore < -6) {
     if (a === player) Snd.play('land', { vol: 0.55, rev: 0.03 }); else Snd.play('land', { pos: a.pos.clone(), range: 6, curve: 2, sos: false, rev: 0.03 });

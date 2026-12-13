@@ -560,6 +560,7 @@ function applyTheme(th) {
   hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2];
   FOG_COLOR.set(th.fog); scene.fog.color.copy(FOG_COLOR); scene.fog.density = th.fogD;
   SUN_DIR.set(th.sunDir[0], th.sunDir[1], th.sunDir[2]).normalize();
+  if (typeof setSkyPalette === 'function') setSkyPalette(th.sky);
 }
 function loadBuiltinMap(id) {
   const def = MAPDEFS[id] || MAPDEFS.dust;

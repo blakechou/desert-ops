@@ -572,6 +572,7 @@ function setWorld(mode) {
     for (const n of B.nav) { x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x); z0 = Math.min(z0, n.z); z1 = Math.max(z1, n.z); }
     Object.assign(MAP, { minX: Math.floor(x0 - 2), maxX: Math.ceil(x1 + 2), minZ: Math.floor(z0 - 2), maxZ: Math.ceil(z1 + 2) });
     if (B.sun) SUN_DIR.copy(B.sun);
+    if (typeof setSkyPalette === 'function') setSkyPalette(null);
     bspPlanAI(B);
   } else {
     BSPW = null; resetVMLights();

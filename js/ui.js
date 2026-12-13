@@ -686,7 +686,7 @@ function update(dt) {
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
-  ww2Tick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
+  ww2Tick(dt); if (CUR_MAP === 'somme' && typeof smHazeTick === 'function') smHazeTick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);

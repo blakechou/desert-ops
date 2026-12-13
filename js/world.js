@@ -45,22 +45,21 @@ function buildMaterials() {
 // ---------- 天空 ----------
 const SKY_VS = `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const SKY_FS = `
-uniform vec3 sunDir; varying vec3 vP;
+uniform vec3 sunDir, zen, hor, gnd, glow, cld, cldLit; uniform float glowI, cldK; varying vec3 vP;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * n2(p); p *= 2.03; a *= 0.5; } return s; }
 void main(){
   vec3 d = normalize(vP); float h = d.y;
-  vec3 zen = vec3(0.17, 0.37, 0.70), hor = vec3(0.74, 0.80, 0.86), gnd = vec3(0.62, 0.55, 0.45);
   vec3 col = h > 0.0 ? mix(hor, zen, pow(clamp(h, 0.0, 1.0), 0.5)) : mix(hor, gnd, pow(clamp(-h, 0.0, 1.0), 0.35));
   float s = max(dot(d, sunDir), 0.0);
-  col += vec3(1.0, 0.85, 0.6) * pow(s, 6.0) * 0.22 + vec3(1.0, 0.95, 0.85) * pow(s, 90.0) * 0.4;
+  col += glow * (pow(s, 6.0) * 0.22 + pow(s, 2.0) * 0.12 * (glowI - 1.0)) * glowI + vec3(1.0, 0.95, 0.85) * pow(s, 90.0) * 0.4;
   if (h > 0.0) {
     vec2 p = d.xz / (h + 0.15) * 1.4;
     float c = fbm(p + vec2(3.0, 1.0)) * 0.7 + fbm(p * 3.0) * 0.3;
-    c = smoothstep(0.5, 0.8, c) * smoothstep(0.0, 0.3, h);
-    col = mix(col, mix(vec3(0.86, 0.88, 0.92), vec3(1.0, 0.97, 0.9), pow(s, 3.0)), c * 0.8);
+    c = smoothstep(0.5 - cldK * 0.12, 0.8, c) * smoothstep(0.0, 0.3, h);
+    col = mix(col, mix(cld, cldLit, pow(s, 3.0)), c * 0.8);
   }
   col += vec3(1.0, 0.97, 0.9) * smoothstep(0.9994, 0.9998, s) * 6.0;
   col = mix(col, hor, exp(-abs(h) * 14.0) * 0.3);
@@ -69,22 +68,38 @@ void main(){
 }`;
 let sky = null;
 function buildSky() {
-  sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({ uniforms: { sunDir: { value: SUN_DIR } }, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false }));
+  const u = SKY_U = { sunDir: { value: SUN_DIR }, glowI: { value: 1 }, cldK: { value: 0 } };
+  for (const k of ['zen', 'hor', 'gnd', 'glow', 'cld', 'cldLit']) u[k] = { value: new V3() };
+  sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  setSkyPalette(null);
+  vmScene.environment = buildStudioEnv();
+}
+// 天空配色 (預設白天藍天;地圖主題可給 sky:{...} 改成黃昏等)
+const SKY_DAY = { zen: [0.17, 0.37, 0.7], hor: [0.74, 0.8, 0.86], gnd: [0.62, 0.55, 0.45], glow: [1, 0.85, 0.6], glowI: 1, cld: [0.86, 0.88, 0.92], cldLit: [1, 0.97, 0.9], cldK: 0 };
+let SKY_U = null, SKY_ENV_KEY = '';
+function setSkyPalette(p) {
+  if (!SKY_U) return;
+  p = Object.assign({}, SKY_DAY, p || {});
+  for (const k of ['zen', 'hor', 'gnd', 'glow', 'cld', 'cldLit']) SKY_U[k].value.set(p[k][0], p[k][1], p[k][2]);
+  SKY_U.glowI.value = p.glowI; SKY_U.cldK.value = p.cldK;
+  const key = JSON.stringify(p) + SUN_DIR.toArray().map(v => v.toFixed(2));
+  if (key !== SKY_ENV_KEY) { SKY_ENV_KEY = key; buildSkyEnv(p.zen, p.hor, p.gnd[0] > 0.55 ? [0.52, 0.42, 0.3] : p.gnd, p.glow, p.glowI); }
+}
+function buildSkyEnv(zen, hor, gnd, gl = [1, 0.9, 0.75], gi = 1) {
   const W = 256, H = 128, c = makeCanvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
-  const zen = [0.17, 0.37, 0.7], hor = [0.74, 0.8, 0.86], gnd = [0.52, 0.42, 0.3];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const el = (0.5 - (y + 0.5) / H) * Math.PI, az = ((x + 0.5) / W - 0.5) * TAU;
     const dx = Math.cos(el) * Math.cos(az), dy = Math.sin(el), dz = Math.cos(el) * Math.sin(az);
     const col = dy > 0 ? hor.map((h, i) => h + (zen[i] - h) * Math.pow(dy, 0.5)) : hor.map((h, i) => h + (gnd[i] - h) * Math.pow(-dy, 0.3));
-    const s = Math.max(0, dx * SUN_DIR.x + dy * SUN_DIR.y + dz * SUN_DIR.z), glow = Math.pow(s, 6) * 0.25 + Math.pow(s, 60) * 0.5, j = (y * W + x) * 4;
-    d[j] = Math.min(255, (col[0] + glow) * 255); d[j + 1] = Math.min(255, (col[1] + glow * 0.9) * 255); d[j + 2] = Math.min(255, (col[2] + glow * 0.75) * 255); d[j + 3] = 255;
+    const s = Math.max(0, dx * SUN_DIR.x + dy * SUN_DIR.y + dz * SUN_DIR.z), glow = (Math.pow(s, 6) * 0.25 + Math.pow(s, 60) * 0.5) * gi, j = (y * W + x) * 4;
+    d[j] = Math.min(255, (col[0] + glow * gl[0]) * 255); d[j + 1] = Math.min(255, (col[1] + glow * gl[1]) * 255); d[j + 2] = Math.min(255, (col[2] + glow * gl[2]) * 255); d[j + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   const et = new THREE.CanvasTexture(c); et.mapping = THREE.EquirectangularReflectionMapping; et.encoding = THREE.sRGBEncoding;
   const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(et);
+  if (scene.environment && scene.environment !== rt.texture) scene.environment.dispose();
   scene.environment = rt.texture; pm.dispose(); et.dispose();
-  vmScene.environment = buildStudioEnv();
 }
 // 第一人稱槍械用的「攝影棚」環境光:中性灰的房間 + 幾塊柔光燈箱,金屬面會有乾淨俐落的高光,不會整把槍反射成天空藍
 let STUDIO_ENV = null;

@@ -237,7 +237,7 @@ const HUD15 = {
   // 原版動態準心 (CHudAmmo::DrawCrosshair)
   drawCrosshair(dt, w) {
     const p = player, d = w && w.def; if (!d) return;
-    if (d.type === 'sniper' || (p.zoom > 0 && d.zoom === 'scope') || d.type === 'c4') return;
+    if ((d.type === 'sniper' && (d.zoom === 'scope' || !d.era)) || (p.zoom > 0 && d.zoom === 'scope') || d.type === 'c4') return;
     const id = d.id, [base, delta] = CH_DIST[id] || [4, 3], flags = chAccFlags(id, w);
     let dist = base;
     if (flags) {
