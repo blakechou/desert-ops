@@ -77,7 +77,14 @@ const warClsSet = () => warWW1() ? WAR_CLS_WW1 : warWW2() ? WAR_CLS_WW2 : WAR_CL
 const warC = k => warClsSet()[k] || warClsSet().assault;
 const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 100;
 const WAR_CLS_KEYS = ['assault', 'engineer', 'support', 'recon', 'medic'];
-const WAR_BOT_CLS = ['assault', 'engineer', 'medic', 'support', 'recon', 'assault', 'engineer', 'medic', 'assault', 'support'];
+// 小隊編制 (四人一隊):第 3 人固定是醫護兵,其餘輪流配突擊 / 工兵 / 機槍 / 狙擊
+function warSquadRole(i) {
+  const sq = Math.floor(i / 4), k = i % 4;
+  if (k === 2) return 'medic';
+  if (k === 0) return sq % 2 ? 'support' : 'assault';
+  if (k === 1) return sq % 2 ? 'assault' : 'engineer';
+  return ['recon', 'assault', 'support', 'engineer'][sq % 4];
+}
 
 // ---------------------------------------------------------------------
 //  組隊:每隊 N 人,真人留在自己選的陣營,四人一個小隊
@@ -94,7 +101,7 @@ function warSetupActors() {
       if (h && h.me) a = player = makeActor(NET.active ? NET.name : '你', team, false, pskin);
       else { a = makeActor(names.pop() || 'Bot' + team + i, team, true, ww2 ? 4 : Math.floor(Math.random() * 4)); if (h) a.reservedFor = h.m; }
       a.squad = (team === 'CT' ? 0 : 100) + Math.floor(i / 4); a.warIdx = i;
-      a.warCls = a.isBot ? WAR_BOT_CLS[i % WAR_BOT_CLS.length] : 'assault'; a.warSp = 'auto';
+      a.warCls = a.isBot ? warSquadRole(i) : 'assault'; a.warSp = 'auto';
       actors.push(a);
     }
   }
@@ -395,9 +402,9 @@ function warTick(dt) {
 function warPickLeaders() {
   for (const team of ['CT', 'T']) {
     const bots = actors.filter(a => a.team === team && a.isBot && !a.reservedFor);
-    const L = bots[bots.length - 1]; if (!L) continue;
+    const L = bots.slice().reverse().find(a => a.warCls !== 'medic') || bots[bots.length - 1]; if (!L) continue;
     L.isLeader = true; L.warCls = 'assault'; L.name = '★ ' + L.name.replace(/^★ /, '');
-    for (const g of bots.slice(-3, -1)) g.warGuard = true;
+    for (const g of bots.filter(a => a !== L && a.warCls !== 'medic').slice(-2)) g.warGuard = true;
     warSpawn(L);
   }
 }
@@ -685,7 +692,7 @@ function warDeployUI(on) {
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 function warSel(c, sp) {
-  if (c && warClsSet()[c]) player.warCls = c;
+  if (c && warClsSet()[c]) { player.warCls = c; if (NET.host) NET.ev({ t: 'wcl', i: player.nid, c }); }
   if (sp) player.warSp = sp;
   if (NET.client) NET.send({ t: 'wsel', c: player.warCls, sp: player.warSp || 'auto' });
   const el = $('warDeploy'); if (el) el._h = '';
@@ -858,7 +865,7 @@ function warRpgAim(b, tg) {
 // ---------------------------------------------------------------------
 //  連線
 // ---------------------------------------------------------------------
-function warNetStart() { return { b: [WAR.base.CT, WAR.base.T], e: Math.round(WAR.endT), w: warNet(), bb: barrelNetState(), m: WAR.mode, L: actors.filter(a => a.isLeader).map(a => a.nid) }; }
+function warNetStart() { return { C: actors.map(a => WAR_CLS_KEYS.indexOf(a.warCls)), b: [WAR.base.CT, WAR.base.T], e: Math.round(WAR.endT), w: warNet(), bb: barrelNetState(), m: WAR.mode, L: actors.filter(a => a.isLeader).map(a => a.nid) }; }
 function warNet() { const t = game.time; return [WAR.tk.CT, WAR.tk.T, ...WAR.flags.map(f => [f.own === 'CT' ? 1 : f.own === 'T' ? 2 : 0, Math.round(f.prog * 100), f.cap === 'both' ? 3 : f.cap === 'CT' ? 1 : f.cap === 'T' ? 2 : 0]), [WAR.sector, Math.max(0, Math.ceil(WAR.air.CT - t)), Math.max(0, Math.ceil(WAR.air.T - t)), Math.round(WAR.endT)]]; }
 function warFromNet(W) {
   if (!W || !WAR.flags.length) return;
@@ -872,6 +879,7 @@ function warClientStart(d) {
   WAR.recSaved = null; for (const a of actors) { a.revives = 0; a.heals = 0; a.planes = 0; a.decap = false; }
   WAR.mode = d.m === 'rush' || d.m === 'leader' ? d.m : 'conq'; WAR.atk = 'CT'; WAR.sector = 0; WAR.sq = {}; WAR.leaderKill = '';
   for (const a of actors) a.isLeader = !!(d.L && d.L.includes(a.nid));
+  if (Array.isArray(d.C)) d.C.forEach((k, i) => { if (actors[i] && actors[i] !== player && WAR_CLS_KEYS[k]) actors[i].warCls = WAR_CLS_KEYS[k]; });
   if (warLeader() && typeof smStart === 'function') smStart();
   warBuildFlags(); vehClear(); barrelSpawnAll(); barrelApplyState(d.bb); warPlusStart();
   WAR.endT = d.e; WAR.winner = null; WAR.deadAt = 0; game.roundEnd = d.e;
@@ -881,7 +889,7 @@ function warClientStart(d) {
 }
 // 主機收到客人的事件
 function warNetIn(a, d) {
-  if (d.t === 'wsel') { if (WAR_CLS[d.c]) a.warCls = d.c; a.warSp = typeof d.sp === 'string' ? d.sp.slice(0, 12) : 'auto'; return true; }
+  if (d.t === 'wsel') { if (WAR_CLS[d.c]) { a.warCls = d.c; NET.ev({ t: 'wcl', i: a.nid, c: d.c }); } a.warSp = typeof d.sp === 'string' ? d.sp.slice(0, 12) : 'auto'; return true; }
   if (d.t === 'air') { if (a.alive && isFinite(d.x) && isFinite(d.z)) warCallAir(a.team, +d.x, +d.z, a); return true; }
   return warPlusNetIn(a, d);
 }
@@ -889,6 +897,7 @@ function warNetIn(a, d) {
 function warNetEv(d) {
   if ((d.t === 'smt' || d.t === 'smb' || d.t === 'sma') && typeof smNetEv === 'function') return smNetEv(d);
   if (d.t === 'as') { const by = d.n >= 0 ? actors[d.n] || null : null; warStrikeAdd(d.tm, d.x, d.z, d.y, game.time, by); return true; }
+  if (d.t === 'wcl') { const a = actors[d.i]; if (a && a !== player && WAR_CLS[d.c]) a.warCls = d.c; return true; }
   if (d.t === 'wsec') { WAR.sector = d.s; HUD.center(`進入第 ${d.s + 1} / ${WAR.M.sectors.length} 區`, d.m, 4, '#ffcf6a'); return true; }
   return warPlusNetEv(d);
 }

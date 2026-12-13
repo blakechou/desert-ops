@@ -4,6 +4,16 @@
 // ======================================================================
 const keys = {};
 const mouse = { left: false, right: false, leftEdge: false, rightEdge: false, dx: 0, dy: 0 };
+// 效能:依實際幀時間自動調整 (人很多或手機時,遠處士兵少畫、少算)
+const PERF = { ft: 1 / 60, cullR: 240, fn: 0, lv: 0 };
+// 手機分級:0 = 一般  1 = 關掉環境光遮蔽與光束  2 = 再降解析度 (人多時一開始就從 1 起跳)
+function perfApply(lv) {
+  if (lv === PERF.lv) return;
+  const was = PERF.lv; PERF.lv = lv;
+  if (typeof POST !== 'undefined') POST.aoOn = lv < 1;
+  if (lv >= 2 && was < 2) { renderer.setPixelRatio(renderer.getPixelRatio() * 0.75); fitView(true); }
+  else if (lv < 2 && was >= 2) { setQuality(game.quality); fitView(true); }
+}
 let triggerHeld = false, eEdge = false, specTarget = null, deathCamT = 0, specFirst = false, specHidden = null;
 const inGame = () => game.state !== 'menu' && game.state !== 'boot' && game.state !== 'over';
 function locked() { return document.pointerLockElement === canvas || (typeof TOUCH !== 'undefined' && TOUCH.playing()); }
@@ -269,6 +279,7 @@ const HUD = {
       $('scoreboard').innerHTML = `<h2>吃雞模式 — ${MAPDEFS[game.map] ? MAPDEFS[game.map].name : ''} · 存活 ${list.filter(a => a.alive).length} / ${list.length}</h2><table><tr><th>玩家</th><th>擊殺</th><th>狀態</th><th>延遲</th></tr>${list.map(a => `<tr class="${a.alive ? '' : 'dead'} ${a === player ? 'me' : ''}"><td>${esc(a.name)}</td><td>${a.kills}</td><td>${a.alive ? (a.drop === 'plane' ? '飛機上' : a.drop ? '跳傘中' : '存活') : '第 ' + (a.brPlace || '?') + ' 名'}</td><td>${a.isBot ? 'BOT' : (a.ping | 0)}</td></tr>`).join('')}</table>`;
       return;
     }
+    if (game.mode === 'war' && typeof warScoreboard === 'function') { $('scoreboard').innerHTML = warScoreboard(); return; }
     $('scoreboard').innerHTML = `<h2>沙漠2 — 第 ${game.round} 回合 · ${game.wins} 勝制 · ${game.mode === 'cs' ? '人質救援模式' : '炸彈拆除模式'}</h2>${tbl('CT')}${tbl('T')}`;
   },
   update(dt) {
@@ -479,6 +490,12 @@ function updateWeaponState(a, dt) {
     a.stepT -= dt;
     if (a.stepT <= 0) { a.stepT = 0.37; const s = surfaceUnder(a); Snd.step(s, a.pos.clone(), 0.9); if (!a.isHostage) Snd.play('gear', { pos: a.pos.clone().setY(a.pos.y + 1), vol: 0.5, range: 3.5, curve: 2, sos: false, rev: 0.03, jitter: 0.12 }); if (s === 'sand' && nearCam(a.pos, 35)) fxStepDust(a.pos); }
   }
+}
+function actorShadow(a, on) {
+  if (!a._noSh === on) return;
+  a._noSh = !on;
+  const u = a.model.userData; if (!u._sh) { u._sh = []; a.model.traverse(o => { if (o.isMesh && o.castShadow) u._sh.push(o); }); }
+  for (const o of u._sh) o.castShadow = on;
 }
 function animateModel(a, dt) {
   const m = a.model, u = m.userData;
@@ -702,14 +719,22 @@ function update(dt) {
   if (game.mode === 'war') warTick(dt);
   ww2Tick(dt); if (CUR_MAP === 'somme' && typeof smHazeTick === 'function') smHazeTick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
   // 人很多時 (戰爭模式 100v100),太遠的士兵不畫也不算動畫 (霧裡本來就看不清楚)
-  const cullR = actors.length > 70 ? 240 : 0, cx = camera.position.x, cz = camera.position.z;
+  const many = actors.length > 70, cullR = many ? PERF.cullR : 0, cx = camera.position.x, cz = camera.position.z;
+  const lodR = TOUCH.on ? 35 : 70, shR = TOUCH.on ? 40 : 90;
   for (const a of actors) {
     if (a.alive && !a.drop) updateWeaponState(a, dt);
     if (cullR && a !== player && !a.veh) {
-      const far = (a.pos.x - cx) ** 2 + (a.pos.z - cz) ** 2 > cullR * cullR;
-      if (far) { if (a.model.visible) a._culled = 1; else if (!a._culled) a._culled = 2; a.model.visible = false; continue; }
+      const d2 = (a.pos.x - cx) ** 2 + (a.pos.z - cz) ** 2;
+      if (d2 > cullR * cullR) { if (a.model.visible) a._culled = 1; else if (!a._culled) a._culled = 2; a.model.visible = false; continue; }
       if (a._culled) { if (a._culled === 1 && a !== specHidden) a.model.visible = true; a._culled = 0; }
+      // 遠處:不投影子、動畫隔幾格才算一次 (累積時間,動作不會變慢)
+      actorShadow(a, d2 < shR * shR);
+      a._adt = (a._adt || 0) + dt;
+      if (d2 > lodR * lodR && a.alive && (PERF.fn + a.nid) % (d2 > 4 * lodR * lodR ? 4 : 2)) continue;
+      animateModel(a, a._adt); a._adt = 0; continue;
     } else if (a._culled) { if (a._culled === 1) a.model.visible = true; a._culled = 0; }
+    if (a._noSh) actorShadow(a, true);
+    a._adt = 0;
     animateModel(a, dt);
   }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
@@ -734,7 +759,21 @@ let frameDt = 0.016;
 function frame(now) {
   requestAnimationFrame(frame);
   fitView();
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
+  const rawDt = (now - last) / 1000, dt = Math.min(0.05, rawDt); last = now; frameDt = dt;
+  if (rawDt > 0 && rawDt < 0.25) PERF.ft += (rawDt - PERF.ft) * 0.04;
+  PERF.fn++;
+  if (PERF.fn % 30 === 0 && actors.length > 70) {
+    const lo = TOUCH.on ? 70 : 110, hi = TOUCH.on ? 150 : 240;
+    if (PERF.ft > 1 / 38) PERF.cullR = Math.max(lo, PERF.cullR - 15); else if (PERF.ft < 1 / 52) PERF.cullR = Math.min(hi, PERF.cullR + 10);
+    PERF.cullR = Math.min(PERF.cullR, hi);
+  }
+  if (TOUCH.on && PERF.fn % 60 === 0) {
+    const base = inGame() && actors.length > 70 ? 1 : 0;
+    let lv = Math.max(PERF.lv, base);
+    if (inGame() && TOUCH.active && !game.paused && PERF.ft > 1 / 32 && lv < 2) lv++;     // 只往下降級,避免畫質來回跳
+    if (!inGame()) lv = 0;
+    perfApply(lv);
+  }
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
   else if (game.state !== 'boot') {
     // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑

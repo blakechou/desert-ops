@@ -592,3 +592,29 @@ function warRecMenu() {
     (ms.length ? `<br>${ms.map(m => `<span title="${m.n}:${m.d}" style="color:${m.c}">${m.ic}${r.medals[m.id] > 1 ? '×' + r.medals[m.id] : ''}</span>`).join(' ')}` : '');
 }
 setTimeout(warRecMenu, 0);
+
+// ---------------------------------------------------------------------
+//  Tab 計分板 (戰爭模式):隊友顯示軍職、小隊、救援數與狀態;敵軍只列前幾名
+// ---------------------------------------------------------------------
+const WAR_CLS_IC = { assault: '⚔', engineer: '✹', support: '⁂', recon: '⌖', medic: '✚' };
+function warScoreboard() {
+  const p = player, mine = p.team, en = mine === 'CT' ? 'T' : 'CT';
+  const st = a => !a.alive ? '<span style="color:#888">陣亡</span>' : a.downed ? '<span style="color:#ff7a6a">倒地</span>' : a.gun ? '<span style="color:#ffd27a">操砲</span>' : a.veh ? '載具' : '存活';
+  const cls = a => { const c = warC(a.warCls); return `<span style="color:${a.warCls === 'medic' ? '#7fe08a' : '#ddd'}">${WAR_CLS_IC[a.warCls] || ''} ${c.name}</span>`; };
+  const ping = a => a.isBot ? 'BOT' : NET.active ? NET.pingOf(a) : '—';
+  const nw = 'style="white-space:nowrap;padding:2px 6px"';
+  const row = (a, ally) => ally
+    ? `<tr class="${a.alive ? '' : 'dead'} ${a === p ? 'me' : ''}"><td class="c${a.team}" ${nw}>${esc(a.name)}${a.squad === p.squad && a !== p ? ' <small style="color:#7fff7f">小隊</small>' : ''}</td><td ${nw}>${cls(a)}</td><td ${nw}>${a.kills | 0}</td><td ${nw}>${a.deaths | 0}</td><td ${nw}>${a.revives | 0}</td><td ${nw}>${st(a)}</td><td ${nw}>${ping(a)}</td></tr>`
+    : `<tr class="${a.alive ? '' : 'dead'}"><td class="c${a.team}" ${nw}>${esc(a.name)}</td><td ${nw}>${a.kills | 0}</td><td ${nw}>${a.deaths | 0}</td><td ${nw}>${ping(a)}</td></tr>`;
+  const head = (t, n, alive, ally) => `<tr><th class="c${t}" ${nw}>${teamName(t)} ${alive}/${n}</th>${ally ? `<th ${nw}>軍職</th>` : ''}<th ${nw}>殺</th><th ${nw}>死</th>${ally ? `<th ${nw}>救</th><th ${nw}>狀態</th>` : ''}<th ${nw}>延遲</th></tr>`;
+  const allies = actors.filter(a => a.team === mine && !a.isHostage).sort((a, b) => (b === p) - (a === p) || (b.squad === p.squad) - (a.squad === p.squad) || b.kills - a.kills);
+  const foes = actors.filter(a => a.team === en && !a.isHostage).sort((a, b) => b.kills - a.kills);
+  const cnt = {}; for (const a of allies) cnt[a.warCls] = (cnt[a.warCls] || 0) + 1;
+  const comp = WAR_CLS_KEYS.filter(k => cnt[k]).map(k => `${WAR_CLS_IC[k]} ${warC(k).name} ${cnt[k]}`).join(' · ');
+  const MA = clamp(Math.floor((innerHeight - 150) / 21), 5, 22), ME = Math.min(MA, 12);
+  const more = (n, m, c) => n > m ? `<tr><td colspan="${c}" style="color:#999;font-size:12px">… 還有 ${n - m} 人</td></tr>` : '';
+  return `<h2>戰爭模式 — ${MAPDEFS[CUR_MAP] ? MAPDEFS[CUR_MAP].name : ''} · 兵力 ${teamName('CT')} ${WAR.tk.CT} : ${WAR.tk.T} ${teamName('T')}</h2>` +
+    `<div style="text-align:center;font-size:12px;color:#ccc;margin:-4px 0 8px">我方編制:${comp}</div>` +
+    `<div style="display:flex;gap:14px;align-items:flex-start"><table style="width:auto;font-size:13px">${head(mine, allies.length, allies.filter(a => a.alive).length, true)}${allies.slice(0, MA).map(a => row(a, true)).join('')}${more(allies.length, MA, 7)}</table>` +
+    `<table style="width:auto;font-size:13px">${head(en, foes.length, foes.filter(a => a.alive).length, false)}${foes.slice(0, ME).map(a => row(a, false)).join('')}${more(foes.length, ME, 4)}</table></div>`;
+}

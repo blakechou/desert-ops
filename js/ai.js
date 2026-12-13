@@ -276,7 +276,7 @@ function updateBot(b, dt) {
   if (islandMode()) vehBotTick(b, dt);
   if ((game.mode === 'br' && (game.brTeam || 1) > 1) || game.mode === 'war') brBotSquadTick(b);
   b.thinkT -= dt;
-  if (b.thinkT <= 0) { b.thinkT = 0.1 + Math.random() * 0.06; botThink(b); }
+  if (b.thinkT <= 0) { b.thinkT = (0.1 + Math.random() * 0.06) * (actors.length > 100 ? (TOUCH.on ? 2.2 : 1.3) : actors.length > 60 && TOUCH.on ? 1.5 : 1); botThink(b); }
   const frozen = game.state === 'freeze', w = curW(b), blind = t < b.blindUntil;
   let wx = 0, wz = 0, speed = w ? (w.def.speed || 6) : 6, wantCrouch = false;
   if (!frozen) {

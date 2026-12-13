@@ -375,7 +375,7 @@ const NET = {
     if (t === 'bgo') { brGameOver(); return; }
     if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
     if (t === 'tf' || t === 'tb') { tankNetEv(d); return; }
-    if ((t === 'as' || t === 'wsec' || t === 'smt' || t === 'smb' || t === 'sma' || t === 'mpk' || t === 'mpx' || t === 'gs' || t === 'gpd') && warNetEv(d)) return;
+    if ((t === 'as' || t === 'wsec' || t === 'smt' || t === 'smb' || t === 'sma' || t === 'mpk' || t === 'mpx' || t === 'gs' || t === 'gpd' || t === 'wcl') && warNetEv(d)) return;
     if (t === 'ww2a' && ww2NetEv(d)) return;
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; if (warLeader()) WAR.leaderKill = d.s || ''; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', d.s || `兵力 ${teamName('CT')} ${d.tk[0]} : ${d.tk[1]} ${teamName('T')}`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; if (d.ss) warStatsApply(d.ss); warShowOver(d.w || null); return; }
