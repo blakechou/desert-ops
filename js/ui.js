@@ -627,7 +627,7 @@ function update(dt) {
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
-  ww2Tick(dt); FOLI.time.value += dt;
+  ww2Tick(dt); FOLI.time.value += dt; grassTick();
   for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
@@ -755,6 +755,7 @@ function boot() {
   const jobs = TEX_JOBS.slice(), total = jobs.length;
   const step = () => {
     if (!PHOTO.loaded) { PHOTO.loaded = true; $('loadMsg').textContent = '正在載入照片材質…'; PHOTO.load().then(() => setTimeout(step, 0)); return; }
+    if (!PH.loaded) { PH.loaded = true; $('loadMsg').textContent = '正在載入 Poly Haven 掃描材質…'; PH.load().then(() => setTimeout(step, 0)); return; }
     if (jobs.length) {
       const [k, fn] = jobs.shift(), r = fn(); if (r) TEX[k] = r;
       $('loadMsg').textContent = `正在生成高解析度材質… ${Math.round((1 - jobs.length / total) * 100)}%`;

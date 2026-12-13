@@ -477,8 +477,18 @@ const SKINS = {
   ],
   H: [{ name: '人質', shirt: { color: [0.78, 0.76, 0.7] }, pants: { color: [0.24, 0.23, 0.22] }, vest: [0.78, 0.76, 0.7], gear: [0.5, 0.48, 0.44], skin: [0.8, 0.62, 0.5], hair: [0.45, 0.42, 0.4], face: 'skin', boots: [0.14, 0.11, 0.09], glove: [0.8, 0.62, 0.5], hat: [0.4, 0.4, 0.4], head: 'none', noVest: true }],
 };
+// 布料光影:背光面保留一點環境光 (不會整片死黑),邊緣有柔和的絨面反光 (像棉布 / 尼龍在逆光下的亮邊)
+function clothShader(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    { float nv = saturate(dot(normal, normalize(vViewPosition))), rim = pow(1.0 - nv, 2.6);
+      reflectedLight.indirectDiffuse *= 1.3;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * rim * vec3(0.5, 0.52, 0.56) * 0.55; }`);
+}
 function buildCharacterMaterials() {
-  for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => { const t = genCharAtlas(sk, team); return std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.86, envMapIntensity: 0.45 }); });
+  for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => {
+    const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.84, envMapIntensity: 0.5 });
+    m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'cloth'; return m;
+  });
 }
 const PART = (geo, r, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => ({ geo, r, m: new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz)) });
 const cylG = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
@@ -558,7 +568,14 @@ function charGeometry(team, si) {
     if (!photoFace) hd.push(PART(boxG(0.022, 0.034, 0.03), 'skin', 0, 0.112, -0.098));
     for (const s of [-1, 1]) hd.push(PART(sphG(0.024, 10, 8), 'skin', s * 0.094, 0.12, 0.005, 0, 0, 0, 0.45, 1.05, 0.75));
   }
-  const helmet = () => { hd.push(PART(sphG(0.128, 24, 12, 0, TAU, 0, Math.PI * 0.55), 'hat', 0, 0.15, 0.005, 0, 0, 0, 1, 0.92, 1.1)); hd.push(PART(cylG(0.131, 0.131, 0.02, 24), 'hat', 0, 0.13, 0.005, 0, 0, 0, 1, 1, 1.1)); for (const s of [-1, 1]) hd.push(PART(boxG(0.012, 0.09, 0.012), 'dark', s * 0.09, 0.07, -0.02)); };
+  const helmet = () => {
+    hd.push(PART(sphG(0.128, 24, 12, 0, TAU, 0, Math.PI * 0.55), 'hat', 0, 0.15, 0.005, 0, 0, 0, 1, 0.92, 1.1)); hd.push(PART(cylG(0.131, 0.131, 0.02, 24), 'hat', 0, 0.13, 0.005, 0, 0, 0, 1, 1, 1.1));
+    for (const s of [-1, 1]) hd.push(PART(boxG(0.012, 0.09, 0.012), 'dark', s * 0.09, 0.07, -0.02));
+    // 戰術耳機 (耳罩 + 麥克風) 與頭盔側軌、後方配重袋
+    for (const s of [-1, 1]) { hd.push(PART(cylG(0.042, 0.046, 0.04, 18), 'dark', s * 0.108, 0.1, 0.004, 0, 0, Math.PI / 2)); hd.push(PART(boxG(0.012, 0.03, 0.09), 'dark', s * 0.126, 0.15, 0.0)); }
+    hd.push(PART(cylG(0.005, 0.005, 0.07, 6), 'dark', -0.1, 0.07, -0.05, 1.2, 0, 0)); hd.push(PART(sphG(0.011, 8, 6), 'dark', -0.085, 0.055, -0.085));
+    hd.push(PART(boxG(0.08, 0.05, 0.03), 'gear', 0, 0.17, 0.14, -0.4, 0, 0));
+  };
   switch (sk.head) {
     case 'helmet': helmet(); hd.push(PART(boxG(0.19, 0.035, 0.02), 'dark', 0, 0.2, -0.125)); glass.push(PART(boxG(0.15, 0.028, 0.012), 'dark', 0, 0.2, -0.137)); break;
     case 'helmetNV': helmet(); hd.push(PART(boxG(0.045, 0.05, 0.05), 'dark', 0, 0.235, -0.13)); break;

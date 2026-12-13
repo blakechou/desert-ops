@@ -74,7 +74,7 @@ void main(){
   vec2 d = vUv - 0.5; float ca = 0.0012 + hurt * 0.012;
   vec3 c = vec3(texture2D(tMain, vUv + d * ca).r, texture2D(tMain, vUv).g, texture2D(tMain, vUv - d * ca).b);
   vec3 b = texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.3 + texture2D(tB3, vUv).rgb * 0.25;
-  c += b * bloom;
+  c += b * bloom + texture2D(tB2, vUv).rgb * vec3(0.12, 0.03, 0.0) * bloom;   // 底片暈光 (亮部外圍泛紅)
   // 太陽眩光:光暈 + 橫向拉絲 + 整體泛白
   vec2 sd = vUv - sunPos.xy; sd.x *= aspect; float r = length(sd);
   float g = exp(-r * r * 60.0) * 1.1 + exp(-r * 5.5) * 0.2 + exp(-abs(sd.y) * 70.0) * exp(-abs(sd.x) * 2.5) * 0.22;
@@ -82,13 +82,15 @@ void main(){
   c = aces(c * exposure / 0.66);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, sat);
-  c = (c - 0.5) * 1.05 + 0.5;
-  c *= mix(vec3(1.0), vec3(1.035, 1.0, 0.955), smoothstep(0.15, 0.8, l));   // 亮部偏暖
-  c += vec3(-0.004, 0.0, 0.012) * (1.0 - smoothstep(0.0, 0.35, l));          // 暗部微偏冷
+  // 電影調色:柔和 S 曲線 + 暗部青綠、亮部琥珀的分離色調 + 稍微抬起的黑位
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+  c *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.2, 0.85, l));
+  c += vec3(-0.012, 0.004, 0.02) * (1.0 - smoothstep(0.0, 0.4, l));
+  c = c * 0.975 + 0.012;
   c *= 1.0 - smoothstep(0.25, 0.95, dot(d, d) * 1.9) * 0.42;                 // 暗角
   c = mix(c, vec3(c.r * 1.2, c.g * 0.55, c.b * 0.5), hurt * smoothstep(0.08, 0.5, dot(d, d)) * 0.55);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.022;
+  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.028;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -114,7 +116,8 @@ void main(){
     float a = (float(i) + 0.5) / float(NS);
     float th = a * 6.2831853 * 3.0 + ang;      // 三圈螺旋
     vec2 off = vec2(cos(th), sin(th)) * a * ssR * px;
-    vec3 v = vpos(vUv + off) - P;
+    vec2 suv = vUv + off; if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+    vec3 v = vpos(suv) - P;
     float vv = dot(v, v), vn = dot(v, N);
     float f = max(rad * rad - vv, 0.0);
     sum += f * f * f * max((vn - 0.035 - 0.004 * -P.z) / (0.01 + vv), 0.0);
@@ -136,9 +139,21 @@ void main(){
   }
   gl_FragColor = vec4(vec3(sum / max(wsum, 1e-4)), 1.0);
 }`;
+// 太陽光束:從畫面上每一點朝太陽方向走,累積沿途「看得到天空」的比例 (被樹葉、建築遮住的地方就形成光柱)
+const POST_RAYS = `
+uniform sampler2D tDepth; uniform vec2 sunUv; uniform float aspect; varying vec2 vUv;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec2 dl = (sunUv - vUv); float L = length(dl * vec2(aspect, 1.0));
+  const int NS = 28; vec2 st = dl / float(NS) * 0.85;
+  vec2 uv = vUv + st * hash(gl_FragCoord.xy); float sum = 0.0, dec = 1.0;
+  for (int i = 0; i < NS; i++) { uv += st; sum += (texture2D(tDepth, uv).x >= 0.99999 ? 1.0 : 0.0) * dec; dec *= 0.96; }
+  float r = sum / float(NS) * exp(-L * 2.2);
+  gl_FragColor = vec4(vec3(r), 1.0);
+}`;
 // 合成:場景 × AO,順便做 FXAA (場景緩衝沒有多重取樣)
 const POST_AOMIX = `
-uniform sampler2D tScene, tAO; uniform vec2 px; uniform float useAO; varying vec2 vUv;
+uniform sampler2D tScene, tAO, tRays, tDepth; uniform vec2 px; uniform float useAO, rayI, hazeI; uniform vec3 sunCol, sunV; uniform mat4 projInv; varying vec2 vUv;
 float luma(vec3 c){ return dot(min(c, vec3(4.0)), vec3(0.299, 0.587, 0.114)); }
 void main(){
   vec3 rgbM = texture2D(tScene, vUv).rgb;
@@ -156,9 +171,17 @@ void main(){
     float lB = luma(B); c = (lB < lMin || lB > lMax) ? A : B;
   }
   float ao = useAO > 0.5 ? texture2D(tAO, vUv).r : 1.0;
-  gl_FragColor = vec4(c * ao, 1.0);
+  c *= ao;
+  // 大氣散射:越遠、越朝太陽方向,越被陽光染成暖色霧氣
+  float dz = texture2D(tDepth, vUv).x; vec4 vp = projInv * vec4(vUv * 2.0 - 1.0, dz * 2.0 - 1.0, 1.0); vp.xyz /= vp.w;
+  float dist = dz >= 0.99999 ? 0.0 : length(vp.xyz); vec3 vd = normalize(vp.xyz);
+  float mu = max(dot(vd, sunV), 0.0);
+  c += sunCol * (pow(mu, 6.0) * 0.9 + 0.08) * (1.0 - exp(-dist * 0.0035)) * hazeI;
+  c += sunCol * texture2D(tRays, vUv).r * rayI;
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
+const _sunS = new V3();
 const POST = {
   ok: false, hi: true, rt: null, lv: [], scene: null, cam: null, quad: null, exposure: 1, sat: 1, m: {},
   init() {
@@ -171,7 +194,9 @@ const POST = {
     this.m.copy = mk(POST_COPY, { t: { value: null } });
     this.m.ao = mk(POST_AO, { tDepth: { value: null }, projInv: { value: new THREE.Matrix4() }, res: { value: new THREE.Vector2() }, rad: { value: 1.0 }, projScale: { value: 500 }, inten: { value: 1.5 } });
     this.m.aoBlur = mk(POST_AOBLUR, { tAO: { value: null }, tDepth: { value: null }, dir: { value: new THREE.Vector2() }, near: { value: 0.05 }, far: { value: 1000 } });
-    this.m.aoMix = mk(POST_AOMIX, { tScene: { value: null }, tAO: { value: null }, px: { value: new THREE.Vector2() }, useAO: { value: 1 } });
+    this.m.aoMix = mk(POST_AOMIX, { tScene: { value: null }, tAO: { value: null }, tRays: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, useAO: { value: 1 },
+      rayI: { value: 0 }, hazeI: { value: 0.6 }, sunCol: { value: new V3() }, sunV: { value: new V3() }, projInv: { value: new THREE.Matrix4() } });
+    this.m.rays = mk(POST_RAYS, { tDepth: { value: null }, sunUv: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() } });
     this.ok = true;
     this.resize();
@@ -216,7 +241,16 @@ const POST = {
       const B = m.aoBlur.uniforms; B.tDepth.value = this.rtS.depthTexture; B.near.value = camera.near; B.far.value = camera.far;
       B.tAO.value = this.aoA.texture; B.dir.value.set(1 / aw, 0); this.pass(m.aoBlur, this.aoB);
       B.tAO.value = this.aoB.texture; B.dir.value.set(0, 1 / ah); this.pass(m.aoBlur, this.aoA);
+      // 光束 (半解析度,寫到 aoB)
+      const sp = _sunS.copy(camera.position).addScaledVector(SUN_DIR, 500).project(camera), facing = sp.z < 1 ? clamp(1.6 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, 1) : 0;
+      const Rr = m.rays.uniforms; Rr.tDepth.value = this.rtS.depthTexture; Rr.sunUv.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5); Rr.aspect.value = aw / ah;
+      if (facing > 0) this.pass(m.rays, this.aoB);
       const X = m.aoMix.uniforms; X.tScene.value = this.rtS.texture; X.tAO.value = this.aoA.texture; X.px.value.set(1 / this.w, 1 / this.h);
+      const indoor = inGame() && player ? ENV.indoor : 0;
+      X.tRays.value = this.aoB.texture; X.tDepth.value = this.rtS.depthTexture; X.projInv.value.copy(camera.projectionMatrixInverse);
+      X.rayI.value = facing * 0.55 * (1 - indoor); X.hazeI.value = (BSPW ? 0.15 : 0.55) * (1 - indoor * 0.7);
+      X.sunCol.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * 0.42);
+      X.sunV.value.copy(SUN_DIR).transformDirection(camera.matrixWorldInverse);
       this.pass(m.aoMix, this.rt);
       if (drawVM) { R.setRenderTarget(this.rt); R.clearDepth(); R.render(vmScene, vmCam); }
     } else {

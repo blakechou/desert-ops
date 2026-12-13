@@ -51,7 +51,7 @@ const WAR_CLS_WW2 = {
   recon: { name: '狙擊兵', desc: '春田 / Kar98k 狙擊型 · 煙霧彈', prim: { CT: ['springfield'], T: ['k98s'] }, he: 0, smoke: 2 },
 };
 const warC = k => (warWW2() ? WAR_CLS_WW2 : WAR_CLS)[k] || (warWW2() ? WAR_CLS_WW2 : WAR_CLS).assault;
-const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 16;
+const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 32;
 const WAR_CLS_KEYS = ['assault', 'engineer', 'support', 'recon'];
 const WAR_BOT_CLS = ['assault', 'engineer', 'assault', 'support', 'recon', 'assault', 'engineer', 'support'];
 
@@ -180,7 +180,7 @@ function warSpawnPt(a) {
     }
   }
   for (let k = 0; k < 30; k++) {
-    const ang = Math.random() * TAU, r = rand(2, 9), x = o.x + Math.cos(ang) * r, z = o.z + Math.sin(ang) * r, y = groundAt(x, z, terrainH(x, z) + 3);
+    const ang = Math.random() * TAU, r = rand(2, (game.warN || 12) > 16 ? 15 : 9), x = o.x + Math.cos(ang) * r, z = o.z + Math.sin(ang) * r, y = groundAt(x, z, terrainH(x, z) + 3);
     if (boxFree(x, z, PR, y + 0.05, y + STAND_H)) return { x, y, z };
   }
   return { x: o.x, y: terrainH(o.x, o.z), z: o.z };

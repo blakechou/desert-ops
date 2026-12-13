@@ -479,6 +479,8 @@ function buildMap(def) {
   const FP = fg.attributes.position, FU = fg.attributes.uv;
   for (let i = 0; i < FP.count; i++) FU.setXY(i, FP.getX(i) / 4, -FP.getZ(i) / 4);
   let fmat = MATS.ground; if (grass) { fmat = MATS.ground.clone(); fmat.color.setRGB(0.36, 0.56, 0.22); }
+  const terPal = TERRAIN && PH.ok ? (TERRAIN.palette || 'desert') : null, terMat = terPal ? terrainMat(terPal) : null;
+  if (terMat) { fg.computeVertexNormals(); terrainApply(fg, terPal); fmat = terMat; }
   const floor = new THREE.Mesh(fg, fmat); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
   if (TERRAIN) {
     const TSX = MAP.maxX - MAP.minX + 30, TSZ = MAP.maxZ - MAP.minZ + 30, st = TSX * TSZ > 500000 ? 3 : 2, tg = new THREE.PlaneGeometry(TSX, TSZ, Math.round(TSX / st), Math.round(TSZ / st)); tg.rotateX(-Math.PI / 2);
@@ -504,7 +506,8 @@ function buildMap(def) {
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb;
     }
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const tmat = MATS.ground.clone(); tmat.vertexColors = true;
+    let tmat = MATS.ground.clone(); tmat.vertexColors = true;
+    if (terMat) { terrainApply(tg, terPal); tg.deleteAttribute('color'); tmat = terMat; }
     const tm = new THREE.Mesh(tg, tmat); tm.receiveShadow = true; tm.renderOrder = -2; scene.add(tm);
   }
   // ---- 建築量體 (由可行走區域的補集自動生成) ----
@@ -520,7 +523,7 @@ function buildMap(def) {
   buildCollisionGrid();
   addRubble(320);
   buildFar(def);
-  bakeObject(DECOR); flushStatic(); foliFlush();
+  bakeObject(DECOR); flushStatic(); foliFlush(); grassBuild(terPal);
   buildGroundOverlay();
 }
 

@@ -135,6 +135,19 @@ function bodyGeometry(team, si) {
     for (const x of [-0.072, 0.072]) add(rigid(superEll(0.034, 0.048, 0.022, 5), B.spine, x, 1.33, -0.172, 0.08), 'gear');
     add(rigid(superEll(0.06, 0.022, 0.012, 5), B.spine, 0, 1.4, -0.152, 0.25), 'gear');
     for (const s of [-1, 1]) add(rigid(superEll(0.03, 0.05, 0.05, 5), B.spine, s * 0.188, 1.14, 0.0), 'gear'); // 側邊袋
+    for (const x of [-0.105, 0, 0.105]) add(rigid(superEll(0.03, 0.022, 0.014, 4), B.spine, x, 1.232, -0.16, 0.06), 'dark');   // 彈匣露出袋口
+    // 無線電 (左肩) + 天線
+    add(rigid(superEll(0.03, 0.055, 0.022, 5), B.spine, -0.15, 1.3, 0.12), 'dark');
+    add(rigid(new THREE.CylinderGeometry(0.0035, 0.005, 0.3, 6), B.spine, -0.16, 1.5, 0.13, 0.12, 0, 0.1), 'dark');
+    add(rigid(superEll(0.016, 0.03, 0.012, 4), B.spine, -0.11, 1.41, -0.135, 0.2), 'dark');   // 肩上的對講機手咪
+    add(rigid(superEll(0.05, 0.05, 0.035, 4), B.spine, 0.14, 0.97, 0.1), 'gear');            // 腰後雜物袋
+  }
+  if (sk.ww2) {
+    // 二戰:子彈帶上一排彈藥袋、水壺、(德軍) 麵包袋與防毒面具罐
+    for (const x of [-0.13, -0.075, 0.075, 0.13]) add(rigid(superEll(0.026, 0.032, 0.02, 4), B.hips, x, 0.985, -0.112), 'gear');
+    add(rigid(superEll(0.04, 0.06, 0.032, 3), B.hips, 0.16, 0.92, 0.07), 'dark');
+    if (team === 'T') { add(rigid(superEll(0.07, 0.06, 0.035, 4), B.hips, -0.12, 0.9, 0.11), 'gear'); add(rigid(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 14), B.spine, 0.03, 1.02, 0.15), 'dark'); }
+    else add(rigid(superEll(0.06, 0.07, 0.03, 5), B.spine, 0, 1.16, 0.135), 'gear');
   }
   if (sk.pack) add(rigid(superEll(0.13, 0.16, 0.06, 6), B.spine, 0, 1.25, 0.19), 'gear'), add(rigid(superEll(0.11, 0.04, 0.05, 6), B.spine, 0, 1.11, 0.19), 'gear');
   if (sk.fur) add(vLoft([[1.47, 0.16, 0.09, 0.1, 0.01], [1.5, 0.14, 0.085, 0.1, 0.012], [1.53, 0.1, 0.075, 0.085, 0.012], [1.545, 0.07, 0.06, 0.07, 0.012]], 0, chestW, 2.2, 24, {}, 0.012), 'hat');
@@ -199,6 +212,6 @@ function buildSkeleton(root) {
 }
 const CHAR_SK = { CT: [], T: [], H: [] };
 function skinMat(team, si) {
-  if (!CHAR_SK[team][si]) { const m = CHAR[team][si].clone(); m.skinning = true; CHAR_SK[team][si] = m; }
+  if (!CHAR_SK[team][si]) { const m = CHAR[team][si].clone(); m.skinning = true; m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'clothSk'; CHAR_SK[team][si] = m; }
   return CHAR_SK[team][si];
 }

@@ -73,7 +73,8 @@ function foliInit() {
   const bark = foliBark();
   FOLI.mats = {
     oak: foliLeafMat(foliTex('oak')), pine: foliLeafMat(foliTex('pine')), cypress: foliLeafMat(foliTex('cypress')),
-    bark: new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95, metalness: 0, vertexColors: true }),
+    bark: PH.ok ? new THREE.MeshStandardMaterial({ map: PH.t('bark_brown_02', 'diff'), normalMap: PH.t('bark_brown_02', 'nor'), normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.92, metalness: 0, vertexColors: true })
+               : new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95, metalness: 0, vertexColors: true }),
   };
   for (const k of ['oak', 'pine', 'cypress']) FOLI.mats[k].depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: FOLI.mats[k].map, alphaTest: 0.45, side: THREE.DoubleSide });
 }
