@@ -75,7 +75,7 @@ const WAR_CLS_WW1 = {
 };
 const warClsSet = () => warWW1() ? WAR_CLS_WW1 : warWW2() ? WAR_CLS_WW2 : WAR_CLS;
 const warC = k => warClsSet()[k] || warClsSet().assault;
-const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 32;
+const warMaxN = () => (WAR_MAPS[CUR_MAP] && WAR_MAPS[CUR_MAP].maxN) || 100;
 const WAR_CLS_KEYS = ['assault', 'engineer', 'support', 'recon', 'medic'];
 const WAR_BOT_CLS = ['assault', 'engineer', 'medic', 'support', 'recon', 'assault', 'engineer', 'medic', 'assault', 'support'];
 
@@ -274,7 +274,7 @@ function warWarmup() {
   } catch (e) { console.warn(e); }
 }
 function warIntro() {
-  if ((game.warN || 12) > warMaxN()) HUD.hint(`這張地圖每隊最多 ${warMaxN()} 人 (50、100 人請選諾曼第或索姆河)`, 5);
+  if ((game.warN || 12) > warMaxN()) HUD.hint(`這張地圖每隊最多 ${warMaxN()} 人`, 5);
   if (warLeader()) { HUD.center('索姆河 1916 — 衝出壕溝!', `擊殺${teamName(player.team === 'CT' ? 'T' : 'CT')}指揮官 (地圖上的 ★) 即獲勝 · 小心地雷、鐵絲網與空襲 · M 地圖`, 8, '#ffcf6a'); warWhistle(); return; }
   const ids = WAR.flags.map(f => f.id);
   if (warRush()) HUD.center('戰爭模式 — 突破', player.team === WAR.atk ? `你是進攻方:依序攻下 ${WAR.M.sectors.length} 個區域,兵力歸零就輸` : `你是防守方:守住據點,讓進攻方兵力歸零`, 7, '#ffcf6a');
@@ -461,7 +461,7 @@ function warFinish(w) {
 }
 function warGameOver() {
   game.state = 'over';
-  NET.ev({ t: 'wgo', w: WAR.winner || '', tk: [WAR.tk.CT, WAR.tk.T] });
+  NET.ev({ t: 'wgo', w: WAR.winner || '', tk: [WAR.tk.CT, WAR.tk.T], ss: warStatsNet() });
   warShowOver(WAR.winner);
 }
 function warShowOver(w) {

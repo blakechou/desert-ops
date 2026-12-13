@@ -378,7 +378,7 @@ const NET = {
     if ((t === 'as' || t === 'wsec' || t === 'smt' || t === 'smb' || t === 'sma' || t === 'mpk' || t === 'mpx' || t === 'gs' || t === 'gpd') && warNetEv(d)) return;
     if (t === 'ww2a' && ww2NetEv(d)) return;
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; if (warLeader()) WAR.leaderKill = d.s || ''; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', d.s || `兵力 ${teamName('CT')} ${d.tk[0]} : ${d.tk[1]} ${teamName('T')}`, 5, '#ffcf6a'); return; }
-    if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; warShowOver(d.w || null); return; }
+    if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; if (d.ss) warStatsApply(d.ss); warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
     if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = game.mode === 'war' ? WAR_REV_HP : 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }

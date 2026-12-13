@@ -701,7 +701,17 @@ function update(dt) {
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
   ww2Tick(dt); if (CUR_MAP === 'somme' && typeof smHazeTick === 'function') smHazeTick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
-  for (const a of actors) { if (a.alive && !a.drop) updateWeaponState(a, dt); animateModel(a, dt); }
+  // 人很多時 (戰爭模式 100v100),太遠的士兵不畫也不算動畫 (霧裡本來就看不清楚)
+  const cullR = actors.length > 70 ? 240 : 0, cx = camera.position.x, cz = camera.position.z;
+  for (const a of actors) {
+    if (a.alive && !a.drop) updateWeaponState(a, dt);
+    if (cullR && a !== player && !a.veh) {
+      const far = (a.pos.x - cx) ** 2 + (a.pos.z - cz) ** 2 > cullR * cullR;
+      if (far) { if (a.model.visible) a._culled = 1; else if (!a._culled) a._culled = 2; a.model.visible = false; continue; }
+      if (a._culled) { if (a._culled === 1 && a !== specHidden) a.model.visible = true; a._culled = 0; }
+    } else if (a._culled) { if (a._culled === 1) a.model.visible = true; a._culled = 0; }
+    animateModel(a, dt);
+  }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
   updateTracers(dt);

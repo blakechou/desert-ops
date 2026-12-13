@@ -576,6 +576,12 @@ function warOverHTML(line, win) {
   return `${line}<div style="margin-top:8px;font-size:15px">${st}</div>${med}${oth}` +
     `<div style="font-size:13px;color:#bbb;margin-top:8px">擊殺排行:${kTop}${rTop ? '<br>救援排行:' + rTop : ''}</div>${car}`;
 }
+// 連線:主機在結束時把每個人的戰績一起送出,客人照主機的數字頒勳章 (救援、治療、擊落只有主機算得準)
+function warStatsNet() { return actors.map(a => [a.kills | 0, a.deaths | 0, a.revives | 0, a.heals | 0, a.planes | 0, a.decap ? 1 : 0]); }
+function warStatsApply(ss) {
+  if (!Array.isArray(ss)) return;
+  ss.forEach((r, i) => { const a = actors[i]; if (!a || !Array.isArray(r)) return; [a.kills, a.deaths, a.revives, a.heals, a.planes] = r.slice(0, 5).map(v => v | 0); a.decap = !!r[5]; });
+}
 // 主選單:戰績紀錄
 function warRecMenu() {
   const el = document.getElementById('warRec'); if (!el) return;
