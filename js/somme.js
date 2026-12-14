@@ -7,7 +7,8 @@
 //  兩軍指揮官躲在後方指揮部的掩體裡:擊殺敵方指揮官即獲勝。
 //  戰場上隨時會有敵機空襲與砲擊,無人地帶埋著地雷。
 // ======================================================================
-const SM_X = 200, SM_Z = 300, SM_G0 = 2.6, SM_D = 1.25, SM_RES = 0.5;
+// SM_G0:地面基準高度。洛赫納加大彈坑挖 5.5 m 深,坑底必須高於 0 (地形網格低於 0 會被壓平,人會掉到地面底下)
+const SM_X = 200, SM_Z = 300, SM_G0 = 6.4, SM_D = 1.25, SM_RES = 0.5;
 const SM_NX = Math.round(SM_X * 2 / SM_RES) + 1, SM_NZ = Math.round(SM_Z * 2 / SM_RES) + 1;
 const SM_FRONT = 122, SM_RESV = 200, SM_HQ = 272, SM_WIRE = [108, 113];   // 前線、預備線、指揮部、鐵絲網 (z 的絕對值)
 const SM = { smokeT: 0, fires: null, haze: null, grid: null, segs: [], gaps: [], mines: [], mineMesh: null, airT: 40, shellT: 12, rumbleT: 3 };

@@ -14,7 +14,9 @@ function ndBase(x, z) {
   const len = 70 + w * 120, t = Math.min(1, Math.max(0, (330 - z) / len));
   b += 22 * t * t * (3 - 2 * t);                               // 懸崖 (谷道處拉長成緩坡)
   b -= 7 * Math.exp(-(((z + 300) / 24) ** 2));                 // 北邊河谷
-  if (typeof ndCraterH === 'function') b += ndCraterH(x, z);    // 砲彈坑
+  if (typeof ndCraterH === 'function') {                        // 砲彈坑:坑底不挖到 0.2 以下 (地形網格低於 0 會被壓平,人會陷進地面)
+    const c = ndCraterH(x, z); b = c < 0 ? Math.max(b + c, Math.min(b, 0.2)) : b + c;
+  }
   return b;
 }
 const ND_HILLS = [[-300, -150, 5, 50], [300, -60, 6, 60], [150, -390, 5, 40], [-330, 60, 4, 40], [320, -250, 5, 46], [-80, -220, 3, 30]];
