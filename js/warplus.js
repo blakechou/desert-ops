@@ -189,7 +189,7 @@ function warGunUse(p) {
   const G = warGunNear(p); if (!G) return false;
   if (G.user && G.user !== p && G.user.alive) { HUD.hint(G.user.name + ' 正在操作這門砲', 1.5); return true; }
   G.user = p; p.gun = G; p.zoom = 0; p.reloading = false; p.yaw = G.yaw; p.pitch = G.pitch; p.vel.set(0, 0, 0);
-  if (p === player) HUD.hint('高射砲:滑鼠瞄準 · 左鍵開砲 · 紅圈是落點 · 可以打下敵機 · E 離開', 4);
+  if (p === player) { HUD.hint('高射砲:滑鼠瞄準 · 左鍵開砲 · 紅圈是落點 · M 開地圖用座標射擊 · E 離開', 5); WP.mc = null; WP.mt = null; }
   return true;
 }
 function warGunLeave(p) { const G = p.gun; if (G && G.user === p) G.user = null; p.gun = null; }
@@ -198,9 +198,16 @@ function warGunSeat(G) { const x = G.x + Math.sin(G.yaw) * 2.2, z = G.z + Math.c
 function warGunPlayer(p, dt) {
   const G = p.gun; if (!G || !p.alive || p.downed || !isWar()) { if (G) warGunLeave(p); return false; }
   if (eEdge) { eEdge = false; warGunLeave(p); return true; }
-  p.pitch = clamp(p.pitch, -0.06, 1.3);
+  p.pitch = clamp(p.pitch, -0.06, 1.5);
   G.yaw = p.yaw; G.pitch = p.pitch;
   const [sx, sy, sz] = warGunSeat(G); p.pos.set(sx, sy, sz); p.vel.set(0, 0, 0); p.onGround = true;
+  if (BR.mapOpen && p === player) {
+    // 地圖座標射擊:左鍵選落點,砲轉過去,裝填好就開砲
+    if (mouse.leftEdge && WP.mc) warGunMapTarget(G, p, WP.mc.x, WP.mc.z);
+    if (WP.mt && WP.mt.sol) { p.yaw = WP.mt.sol[0]; p.pitch = WP.mt.sol[1]; G.yaw = p.yaw; G.pitch = p.pitch; }
+    if (WP.mt && WP.mt.q && game.time >= G.reloadT && game.state === 'live') { WP.mt.q = false; warGunFire(G, p); }
+    return true;
+  }
   if (mouse.left && game.time >= G.reloadT && game.state === 'live') warGunFire(G, p);
   return true;
 }
@@ -281,14 +288,28 @@ function warWreckTick(dt) {
   }
 }
 // 砲組 (沒人操作時):對準敵軍聚集、附近沒有自己人的地方開砲
-function warGunAim(G, x, y, z) {
+function warGunAim(G, x, y, z, high) {
   const P = warGunPivot(G), D = Math.hypot(x - P.x, z - P.z), dh = y - P.y, v = WAR_GUN_V, g = 9.8;
   if (D > v * v / g * 0.98) return null;
-  let lo = -0.3, hi = 0.78;
   const f = th => D * Math.tan(th) - g * D * D / (2 * v * v * Math.cos(th) ** 2) - dh;
-  if (f(hi) < 0) return null;
-  for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; }
+  if (f(0.78) < 0) return null;
+  // 低弧線:在 -0.3 ~ 0.78 之間;高弧線 (吊射,越過障礙):0.78 ~ 1.5
+  let lo = high ? 0.78 : -0.3, hi = high ? 1.5 : 0.78;
+  if (high && f(hi) > 0) return null;
+  for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if ((f(m) > 0) !== !!high) hi = m; else lo = m; }
   return [yawTo(x - P.x, z - P.z), (lo + hi) / 2];
+}
+// 模擬一發砲彈的實際落點 (含建築、樹木等障礙)
+function warGunTrace(G) {
+  const [o, d] = warGunMuzzle(G), p = o.clone(), v = d.clone().multiplyScalar(WAR_GUN_V), dir = new V3();
+  for (let k = 0; k < 600; k++) {
+    v.y -= 9.8 * 0.05; const L = v.length() * 0.05; dir.copy(v).normalize();
+    const r = rayWorld(p, dir, L); if (r) return p.addScaledVector(dir, r.t);
+    p.addScaledVector(v, 0.05);
+    if (p.x < MAP.minX - 50 || p.x > MAP.maxX + 50 || p.z < MAP.minZ - 50 || p.z > MAP.maxZ + 50) return null;
+    const th = terrainH(p.x, p.z); if (p.y < th) return new V3(p.x, th, p.z);
+  }
+  return null;
 }
 function warGunAI(G, dt) {
   const t = game.time;
@@ -411,9 +432,67 @@ function warPlusHUD(p, sub) {
   }
   return sub;
 }
+// ---- 高射砲:地圖座標射擊 ----
+function warMapView() {
+  const cv = $('brMapC'), W = cv.width, { o, sc } = mapBox(W), r = cv.getBoundingClientRect();
+  return { cv, W, sc, r, toW: px => px / sc + o };
+}
+function warMapAimMove(dx, dy) {
+  const p = player; if (!p || !p.gun) return false;
+  const V = warMapView(), wpp = (V.W / V.sc) / Math.max(100, V.r.width);
+  if (!WP.mc) { const I = WP.impact || { x: p.gun.x - Math.sin(p.gun.yaw) * 200, z: p.gun.z - Math.cos(p.gun.yaw) * 200 }; WP.mc = { x: I.x, z: I.z }; }
+  const lo = V.toW(0), hi = V.toW(V.W);
+  WP.mc.x = clamp(WP.mc.x + dx * wpp * 0.9, lo, hi); WP.mc.z = clamp(WP.mc.z + dy * wpp * 0.9, lo, hi);
+  return true;
+}
+function warGunMapTarget(G, p, x, z) {
+  const y = terrainH(x, z), co = mapCoord(x, z);
+  // 先試低弧線,被建築擋住就改用高弧線吊射;每種都用實際彈道修正幾次
+  const oy = G.yaw, op = G.pitch;
+  const solve = high => {
+    let sol = warGunAim(G, x, y, z, high); if (!sol) return null;
+    let ax = x, az = z, err = 1e9;
+    for (let k = 0; k < 5; k++) {
+      G.yaw = sol[0]; G.pitch = sol[1]; const P = warGunTrace(G); if (!P) break;
+      const ex = x - P.x, ez = z - P.z; err = Math.hypot(ex, ez); if (err < 1.5) break;
+      ax += ex; az += ez; const s2 = warGunAim(G, ax, terrainH(ax, az), az, high); if (!s2) break; sol = s2;
+    }
+    G.yaw = sol[0]; G.pitch = sol[1]; const P = warGunTrace(G); err = P ? Math.hypot(x - P.x, z - P.z) : 1e9;
+    return { sol, err };
+  };
+  let best = solve(false);
+  if (!best || best.err > 12) { const h = solve(true); if (h && (!best || h.err < best.err)) best = h; }
+  G.yaw = oy; G.pitch = op;
+  if (!best) { HUD.hint(`${co} 超出射程`, 1.5); return; }
+  const sol = best.sol;
+  WP.mc = { x, z }; WP.mt = { x, z, sol, q: true };
+  const rl = G.reloadT - game.time;
+  HUD.hint(`砲擊座標 ${co} · 距離 ${Math.round(Math.hypot(x - G.x, z - G.z))} m${rl > 0 ? ' · 裝填完成後開砲' : ''}`, 2);
+}
+// 觸控 / 沒鎖定滑鼠時:直接點地圖
+addEventListener('pointerdown', e => {
+  const p = player; if (!p || !p.gun || !BR.mapOpen || !isWar()) return;
+  const V = warMapView(), r = V.r;
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  if (locked()) return;
+  const x = V.toW((e.clientX - r.left) / r.width * V.W), z = V.toW((e.clientY - r.top) / r.height * V.W);
+  warGunMapTarget(p.gun, p, x, z); e.preventDefault(); e.stopPropagation();
+}, true);
 function warPlusMap(g, X, sc) {
   for (const G of WP.guns) { g.fillStyle = G.team === 'CT' ? '#8fc3ff' : '#ff9a72'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.fillRect(X(G.x) - 4, X(G.z) - 4, 8, 8); g.strokeRect(X(G.x) - 4, X(G.z) - 4, 8, 8); }
   if (player && player.gun && WP.impact) { g.strokeStyle = '#ff3020'; g.lineWidth = 2; g.beginPath(); g.arc(X(WP.impact.x), X(WP.impact.z), 8 * sc + 3, 0, TAU); g.stroke(); }
+  $('brMap').classList.toggle('aim', !!(player && player.gun && BR.mapOpen));
+  if (player && player.gun && BR.mapOpen) {
+    const G = player.gun, tip = document.querySelector('#brMap .brMapTip');
+    if (!WP.mc) warMapAimMove(0, 0);
+    if (WP.mt) { const x = X(WP.mt.x), z = X(WP.mt.z); g.strokeStyle = '#ffd040'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(G.x), X(G.z)); g.lineTo(x, z); g.stroke(); g.setLineDash([]); g.beginPath(); g.arc(x, z, 7, 0, TAU); g.stroke(); }
+    const cx = X(WP.mc.x), cz = X(WP.mc.z), d = Math.hypot(WP.mc.x - G.x, WP.mc.z - G.z);
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx - 10, cz); g.lineTo(cx - 3, cz); g.moveTo(cx + 3, cz); g.lineTo(cx + 10, cz); g.moveTo(cx, cz - 10); g.lineTo(cx, cz - 3); g.moveTo(cx, cz + 3); g.lineTo(cx, cz + 10); g.stroke();
+    const lab = `${mapCoord(WP.mc.x, WP.mc.z)} · ${Math.round(d)} m`;
+    g.font = 'bold 13px system-ui'; g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(lab, cx + 12, cz - 8); g.fillStyle = '#ffd040'; g.fillText(lab, cx + 12, cz - 8);
+    const rl = G.reloadT - game.time;
+    if (tip) tip.textContent = `高射砲座標射擊:${TOUCH.on ? '點地圖' : '移動滑鼠'}選落點 · ${TOUCH.on ? '點一下' : '左鍵'}開砲 · ${rl > 0 ? '裝填 ' + rl.toFixed(1) + ' 秒' : '已裝填'} · M 關閉`;
+  }
   for (const a of actors) if (a.alive && a.downed && a.team === player.team) { g.fillStyle = '#ff4040'; g.font = 'bold 12px system-ui'; g.textAlign = 'center'; g.fillText('✚', X(a.pos.x), X(a.pos.z) + 4); }
 }
 function warPlusRadar(c) {

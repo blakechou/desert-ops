@@ -509,8 +509,9 @@ function brShowMap(on) { BR.mapOpen = !!on && islandMode() && inGame(); $('brMap
 function brDrawMap() {
   if (!BR.mapOpen && !(player && player.drop === 'plane' && game.mode === 'br')) { if (!BR.mapOpen) $('brMap').classList.add('hide'); return; }
   $('brMap').classList.remove('hide'); $('brMap').classList.toggle('mini', !BR.mapOpen);
-  const cv = $('brMapC'), g = cv.getContext('2d'), W = cv.width, sc = W / (MAP.maxX - MAP.minX + 4), X = x => (x - MAP.minX + 2) * sc;
-  g.clearRect(0, 0, W, W); if (radarImg) g.drawImage(radarImg, 0, 0, W, W);
+  const cv = $('brMapC'), g = cv.getContext('2d'), W = cv.width, { o, sc } = mapBox(W), X = x => (x - o) * sc;
+  g.clearRect(0, 0, W, W); if (radarImg) g.drawImage(radarImg, X(MAP.minX - 2), X(MAP.minZ - 2), (MAP.maxX - MAP.minX + 4) * sc, (MAP.maxZ - MAP.minZ + 4) * sc);
+  if (BR.mapOpen) mapGrid(g, W, sc, X);
   const z = BR.zone;
   if (z) {
     g.save(); g.fillStyle = 'rgba(70,90,230,.32)'; g.beginPath(); g.rect(0, 0, W, W); g.arc(X(z.cx), X(z.cz), z.r * sc, 0, TAU, true); g.fill('evenodd'); g.restore();
@@ -530,6 +531,36 @@ function brDrawMap() {
     g.save(); g.translate(X(v.pos.x), X(v.pos.z)); g.rotate(-v.yaw); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(0, -9); g.lineTo(-6, 7); g.lineTo(6, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
+}
+// 地圖座標格:直行 A、B、C…,橫列 1、2、3…,例如「C4」
+// 大地圖:取正方形範圍 (長邊為準),地圖不是正方形時兩側留空,才不會變形
+function mapBox(W) {
+  const o = Math.min(MAP.minX, MAP.minZ) - 2, S = Math.max(MAP.maxX, MAP.maxZ) + 2 - o;
+  return { o, S, sc: W / S };
+}
+function mapGridInfo() {
+  const sx = MAP.maxX - MAP.minX + 4, sz = MAP.maxZ - MAP.minZ + 4, cell = Math.max(25, Math.round(Math.max(sx, sz) / 10 / 25) * 25);
+  return { cell, x0: MAP.minX - 2, z0: MAP.minZ - 2, nx: Math.ceil(sx / cell), nz: Math.ceil(sz / cell), sx, sz };
+}
+function mapCoord(x, z) {
+  const { cell, x0, z0, nx, nz } = mapGridInfo(), c = clamp(Math.floor((x - x0) / cell), 0, nx - 1), r = clamp(Math.floor((z - z0) / cell), 0, nz - 1);
+  return String.fromCharCode(65 + c) + (r + 1);
+}
+function mapGrid(g, W, sc, X) {
+  const { cell, x0, z0, nx, nz, sx, sz } = mapGridInfo(), L0 = X(x0), L1 = X(x0 + sx), T0 = X(z0), T1 = X(z0 + sz);
+  g.save(); g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.beginPath();
+  for (let i = 1; i < nx; i++) { const p = Math.round(X(x0 + i * cell)) + 0.5; g.moveTo(p, T0); g.lineTo(p, T1); }
+  for (let i = 1; i < nz; i++) { const p = Math.round(X(z0 + i * cell)) + 0.5; g.moveTo(L0, p); g.lineTo(L1, p); }
+  g.stroke();
+  g.font = 'bold 12px system-ui'; g.fillStyle = 'rgba(255,255,255,.85)'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 3;
+  g.textAlign = 'center';
+  for (let i = 0; i < nx; i++) { const m = X(x0 + (i + 0.5) * cell), L = String.fromCharCode(65 + i); g.strokeText(L, m, T0 + 13); g.fillText(L, m, T0 + 13); }
+  g.textAlign = 'left';
+  for (let i = 0; i < nz; i++) { const m = X(z0 + (i + 0.5) * cell), N = String(i + 1); g.strokeText(N, L0 + 3, m + 4); g.fillText(N, L0 + 3, m + 4); }
+  g.restore();
+  const v = player && (player.alive ? player : specTarget);
+  const tip = document.querySelector('#brMap .brMapTip');
+  if (tip && !(player && player.gun)) tip.textContent = `M 關閉 · 你的位置 ${v ? mapCoord(v.pos.x, v.pos.z) : '—'} · 每格 ${cell} 公尺` + (game.mode === 'br' ? ' · 藍色:毒圈 · 白色虛線:下一個安全區 · 黃線:航線' : '');
 }
 function brRadar(c) {
   const z = BR.zone; if (!z || game.mode !== 'br') return;

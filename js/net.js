@@ -271,7 +271,7 @@ const NET = {
     } else if (t === 'kn') { if (curW(a) && curW(a).def.type === 'knife') { a.yaw = +d.y || 0; a.pitch = +d.p || 0; knifeAttack(a, !!d.s); } }
     else if (t === 'g') {
       const n = d.n; if (!NADES.includes(n) || !a.nades[n]) return;
-      a.yaw = +d.y || 0; a.pitch = +d.p || 0; a.nadeSel = n; syncNades(a); a.slot = 3; throwGrenade(a);
+      a.yaw = +d.y || 0; a.pitch = +d.p || 0; a.nadeSel = n; syncNades(a); a.slot = 3; a.nadePow = +d.w || 0; throwGrenade(a);
     } else if (t === 'r') startReload(a);
     else if (t === 'w') { if (NADES.includes(d.n) && a.nades[d.n]) { a.nadeSel = d.n; syncNades(a); } if (a.weapons[d.s] && a.slot !== d.s) switchSlot(a, d.s, true); }
     else if (t === 'sil') { const w = a.weapons[d.s]; if (w && w.def.silencer) w.sil = !!d.v; }

@@ -317,6 +317,7 @@ const HUD = {
     // 進度條 (安裝 / 拆除)
     let prog = -1, label = '';
     if (p.planting) { prog = (t - p.planting.t0) / PLANT_TIME; label = '安裝 C4 中…'; }
+    else if (alive && p.nadeCh) { prog = (t - p.nadeCh) / 1.2; label = prog >= 1 ? '最大力道 — 放開投擲' : '蓄力中… 放開投擲'; }
     else if (bomb.defuser === p) { prog = (t - bomb.defuseStart) / (bomb.defuseEnd - bomb.defuseStart); label = p.hasKit ? '拆除中 (拆彈器)…' : '拆除中…'; }
     $('progress').classList.toggle('hide', prog < 0);
     if (prog >= 0) { $('progBar').style.width = (clamp(prog, 0, 1) * 100).toFixed(1) + '%'; this.set('progLabel', label); }
@@ -358,7 +359,7 @@ function updatePlayer(dt) {
   const p = player, t = game.time;
   const w0 = curW(p), d0 = w0 && w0.def;
   const zoomK = p.zoom === 2 ? 0.18 : p.zoom === 1 ? (d0 && d0.zoom === 'aug' ? 0.7 : 0.45) : 1, k = game.sens * 0.022 * Math.PI / 180 * zoomK;
-  if (p.alive) { p.yaw -= mouse.dx * k; p.pitch = clamp(p.pitch - mouse.dy * k, -1.5, 1.5); }
+  if (p.alive && !(p.gun && BR.mapOpen && warMapAimMove(mouse.dx, mouse.dy))) { p.yaw -= mouse.dx * k; p.pitch = clamp(p.pitch - mouse.dy * k, -1.5, 1.5); }
   VM.swayX = clamp(VM.swayX - mouse.dx * 0.00012, -0.03, 0.03); VM.swayY = clamp(VM.swayY + mouse.dy * 0.00012, -0.03, 0.03);
   if (!p.alive) { if (mouse.leftEdge) cycleSpec(); mouse.dx = mouse.dy = 0; mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   mouse.dx = mouse.dy = 0;
@@ -405,7 +406,11 @@ function updatePlayer(dt) {
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !down) {
     const d = w.def;
-    if (mouse.left && d.type !== 'c4') {
+    if (d.type === 'grenade') {
+      // 按住蓄力 (最多 1.2 秒),放開才丟;蓄越久丟越遠
+      if (mouse.left) { if (!p.nadeCh && t >= p.nextFire && t >= p.switchEnd) p.nadeCh = t; }
+      else if (p.nadeCh) { p.nadePow = clamp((t - p.nadeCh) / 1.2, 0, 1); p.nadeCh = 0; if (!fireWeapon(p)) p.nadePow = null; }
+    } else if (mouse.left && d.type !== 'c4') {
       if (d.auto || d.type === 'knife') fireWeapon(p);
       else if (!triggerHeld) { if (fireWeapon(p) || d.type === 'grenade') triggerHeld = true; }
     }

@@ -51,8 +51,9 @@ function switchSlot(a, slot, instant) {
     return;
   }
   if (!a.weapons[slot] || (slot === a.slot && !instant)) return;
+  if (a === player && !instant && a.zoom > 0 && a.alive) { const cw = curW(a); if (cw && cw.def.zoom === 'scope') { HUD.hint('先按右鍵關閉狙擊鏡才能換武器', 1.2); return; } }
   if (slot !== a.slot) a.lastSlot = a.slot;
-  a.slot = slot; a.reloading = false; a.zoom = 0; a.rezoomAt = 0; a.planting = null; a.burstQueue = 0; cancelSched(a, 'r');
+  a.slot = slot; a.reloading = false; a.zoom = 0; a.rezoomAt = 0; a.planting = null; a.burstQueue = 0; a.nadeCh = 0; cancelSched(a, 'r');
   const w = a.weapons[slot], d = w.def;
   a.switchEnd = instant ? 0 : game.time + (d.type === 'sniper' || d.type === 'mg' ? 0.9 : d.type === 'shotgun' ? 0.7 : 0.55);
   if (a === player) {
@@ -432,10 +433,11 @@ function throwGrenade(a) {
   const w = a.weapons[3]; if (!w) return;
   const type = w.def.id;
   a.nades[type]--; syncNades(a); a.nextFire = game.time + 0.8;
-  if (NET.client) { if (a === player) NET.send({ t: 'g', y: a.yaw, p: a.pitch, n: type }); }
+  const pw = a.nadePow == null ? 0 : clamp(a.nadePow, 0, 1); a.nadePow = null;
+  if (NET.client) { if (a === player) NET.send({ t: 'g', y: a.yaw, p: a.pitch, n: type, w: Math.round(pw * 100) / 100 }); }
   else {
     const f = fwd(a.yaw, a.pitch + 0.12), pos = eyePos(a).addScaledVector(f, 0.4);
-    const vel = f.clone().multiplyScalar(17).add(new V3(a.vel.x * 0.6, a.vel.y * 0.3 + 1.5, a.vel.z * 0.6));
+    const vel = f.clone().multiplyScalar(17 + 15 * pw).add(new V3(a.vel.x * 0.6, a.vel.y * 0.3 + 1.5 + 1.5 * pw, a.vel.z * 0.6));
     const mesh = itemMesh(type); scene.add(mesh);
     grenades.push({ type, pos, vel, t: type === 'smoke' ? 1.8 : 1.5, owner: a, mesh, bounceT: 0, gid: ++NET.gid });
     NET.ev({ t: 'th', a: a.nid });
