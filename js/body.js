@@ -106,7 +106,7 @@ function vLoft(rows, x, wFn, e, seg, opt = {}, grow = 0) {
 const BODY_GEO = {};
 function bodyGeometry(team, si) {
   const key = team + si; if (BODY_GEO[key]) return BODY_GEO[key];
-  const sk = SKINS[team][si], faceOpen = sk.face === 'skin' || sk.face === 'beard', P = [], B = BONE;
+  const sk = SKINS[team][si], faceOpen = sk.face === 'skin' || sk.face === 'beard' || sk.face === 'zombie', P = [], B = BONE;
   const add = (g, r) => P.push([g, r]);
   // ---- 骨盆 (褲子) ----
   const pelvisW = y => blendW(B.hips, B.spine, (y - 0.94) / 0.1);

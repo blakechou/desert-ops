@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 10, PREFIX: 'dust15-mp-',
+  VER: 11, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -182,10 +182,11 @@ const NET = {
   number() { actors.forEach((a, i) => { a.nid = i; }); },
   roster() { return actors.map(a => [a.name, a.team, a.skin, (a.isBot ? 1 : 0) | (a.isHostage ? 2 : 0) | (a.isRemote ? 4 : 0) | (a === player ? 8 : 0), a.spot || 0, a.squad | 0]); },
   assign(m) {
-    const skin = game.mode === 'war' && warWW2() ? 4 : m.skin >= 0 ? m.skin : Math.floor(Math.random() * 4);
-    let a = actors.find(b => b.isBot && b.reservedFor === m) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && b.team === m.team);
+    if (game.mode === 'zm') m.team = 'CT';                       // 屍潮求生:所有真人都是倖存者
+    const skin = game.mode === 'war' && warWW2() ? 4 : m.skin >= 0 && m.skin < 4 ? m.skin : Math.floor(Math.random() * 4);
+    let a = actors.find(b => b.isBot && b.reservedFor === m) || actors.find(b => b.isBot && !b.isHostage && !b.zkind && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && !b.zkind && b.team === m.team);
     if (a) {
-      scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
+      scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.visible = a.alive; a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
       a.skin = skin; a.isBot = false;
       if (bomb.defuser === a) cancelDefuse();
       a.planting = null; a.path = null; a.goals = []; a.target = null; a.order = null; a.curGoal = null; a.pickGoal = null;
@@ -206,7 +207,7 @@ const NET = {
   },
   sendStart(m) {
     if (!m.actor) return;
-    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, wr: game.mode === 'war' && WAR.flags.length ? warNetStart() : undefined, dr: m.actor.drop || null });
+    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, zr: game.mode === 'zm' ? zmNetStart() : undefined, wr: game.mode === 'war' && WAR.flags.length ? warNetStart() : undefined, dr: m.actor.drop || null });
     m.started = true;
   },
   toBot(a, quiet) {
@@ -262,6 +263,7 @@ const NET = {
       return;
     }
     if (game.mode === 'war' && warNetIn(a, d)) return;
+    if (game.mode === 'zm' && zmNetIn(a, d)) return;
     if (!a.alive) return;
     if (t === 'f') {
       const w = curW(a); if (!w || !w.def.mag || w.def.id !== d.w) return;
@@ -327,7 +329,7 @@ const NET = {
     const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
     const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
     const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
-    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: islandMode() ? vehNet() : undefined, W: game.mode === 'war' ? warNet() : undefined };
+    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: islandMode() ? vehNet() : undefined, W: game.mode === 'war' ? warNet() : undefined, Z: game.mode === 'zm' ? zmNet() : undefined };
     for (const m of this.members) {
       if (!m.started || !m.actor) continue;
       const a = m.actor;
@@ -380,8 +382,9 @@ const NET = {
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; if (warLeader()) WAR.leaderKill = d.s || ''; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', d.s || `兵力 ${teamName('CT')} ${d.tk[0]} : ${d.tk[1]} ${teamName('T')}`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; if (d.ss) warStatsApply(d.ss); warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
+    if (t[0] === 'z' && game.mode === 'zm' && zmNetEv(d)) return;
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
-    if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = game.mode === 'war' ? WAR_REV_HP : 30; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
+    if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = game.mode === 'war' ? WAR_REV_HP : 30; if (game.mode === 'zm') v.downed = false; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
     if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }
     if (t === 'an') { announce(d.s); return; }
     if (t === 'ra') { const a = A(d.a); if (a) radioSay(a, d.s, !!d.v, d.d || 0, true); return; }
@@ -408,6 +411,8 @@ const NET = {
       if (!a) { a = makeActor(name, team, !!(f & 1), skin); a.alive = false; a.model.visible = a !== player; a.netBuf = []; a.tp = -1; actors[i] = a; }
       a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.squad = squad | 0; a.skill = DIFF.normal;
       if (a.isHostage) a.weapons = [null, null, null, null, null];
+      const zs = team === 'T' && SKINS.T[skin]; a.zkind = zs && zs.zkind || null;
+      if (a.zkind) { a.zSeed = i * 7.31; a.zScale = zmScaleOf(zs); a.zW = Array.isArray(zs.scale) ? zs.scale[0] : a.zScale; }
     });
   },
   onStart(d) {
@@ -427,6 +432,7 @@ const NET = {
     Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
     showHUD(true); $('deadInfo').classList.add('hide');
     if (game.mode === 'war') { brHideWorld(); warClientStart(d.wr); HUD.center('已加入戰爭模式', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, '#ffcf6a'); }
+    else if (game.mode === 'zm') { brHideWorld(); zmClientStart(d.zr); for (const a of actors) if (a.zkind) a.model.visible = false; HUD.center('已加入屍潮求生', '點一下畫面開始操作 · 和隊友一起抵達撤離點', 4, '#a6f07a'); }
     else if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
     else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
     if (!locked()) showPause();
@@ -444,7 +450,7 @@ const NET = {
       a.netBuf = [{ t: performance.now(), x, y, z, yw, pt: 0 }];
       a.model.rotation.set(0, yw, 0); a.model.position.copy(a.pos);
       if (a.isHostage) { a.rescued = false; a.model.visible = true; }
-      else a.model.visible = a !== player;
+      else a.model.visible = a !== player && (!a.zkind || a.alive);
     });
     const p = player;
     p.sched = []; p.blindUntil = 0; p.accum = 0; p.nextFire = 0; p.switchEnd = 0; p.silEnd = 0; p.burstQueue = 0; p.rezoomAt = 0;
@@ -454,6 +460,10 @@ const NET = {
       game.state = 'live'; $('over').classList.add('hide'); for (const a of actors) a.kills = 0;
       warClientStart(d.wr); if (player.alive) { switchSlot(player, 0, true); }
       HUD.center('戰爭模式', '佔領據點 A–E,讓敵軍兵力歸零!F 上車 · M 地圖', 6, '#ffcf6a'); return;
+    }
+    if (d.zr) {
+      game.state = 'live'; $('over').classList.add('hide'); for (const a of actors) { a.kills = 0; a.zSpec = 0; a.revives = 0; }
+      zmClientStart(d.zr); if (player.alive) switchSlot(player, 0, true); zmIntro(); return;
     }
     if (d.br) {
       game.state = 'live'; for (const a of actors) { a.drop = a.alive ? 'plane' : null; a.model.visible = false; a.brPlace = 0; a.kills = 0; }
@@ -471,7 +481,7 @@ const NET = {
     if (d.hs && !v.isHostage) headBurst(v, null);
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
     if (game.mode === 'war' && !v.isHostage) ww2OnKill(v, d.w, d.hs, null);
-    HUD.killfeed(k, v, d.w, d.hs);
+    if (v.zkind !== 'common') HUD.killfeed(k, v, d.w, d.hs);
     if (v === player) onPlayerDeath(k);
   },
   makeBombMesh(yaw) {
@@ -498,6 +508,7 @@ const NET = {
     if (s.z) brZoneFromNet(s.z);
     if (s.V) vehFromNet(s.V);
     if (s.W) warFromNet(s.W);
+    if (s.Z) zmFromNet(s.Z);
     const p = player, money0 = p.money;
     s.A.forEach((r, i) => {
       const a = actors[i]; if (!a) return;

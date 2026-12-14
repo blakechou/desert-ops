@@ -153,16 +153,17 @@ function moveActor(a, dt) {
   }
 }
 function hitboxes(a) {
-  const x = a.pos.x, y = a.pos.y, z = a.pos.z, h = a.crouch ? 1.32 : 1.86;
+  const x = a.pos.x, y = a.pos.y, z = a.pos.z, sc = a.zScale || 1, w = a.zW || sc, h = (a.crouch ? 1.32 : 1.86) * sc, hh = 0.3 * sc;
   if (a.downed) {      // 趴在地上:身體沿面向方向往前躺
     const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), bx = (c, r, y0, y1) => { const cx = x + fx * c, cz = z + fz * c; return { min: { x: cx - r, y: y + y0, z: cz - r }, max: { x: cx + r, y: y + y1, z: cz + r } }; };
     return [['head', bx(1.62, 0.15, 0.05, 0.38)], ['chest', bx(1.15, 0.3, 0.02, 0.42)], ['stomach', bx(0.7, 0.27, 0.02, 0.38)], ['legs', bx(0.25, 0.3, 0, 0.32)]];
   }
+  const B = (r, y0, y1) => ({ min: { x: x - r * w, y: y + y0, z: z - r * w }, max: { x: x + r * w, y: y + y1, z: z + r * w } });
   return [
-    ['head', { min: { x: x - 0.14, y: y + h - 0.3, z: z - 0.14 }, max: { x: x + 0.14, y: y + h, z: z + 0.14 } }],
-    ['chest', { min: { x: x - 0.26, y: y + h * 0.66, z: z - 0.24 }, max: { x: x + 0.26, y: y + h - 0.3, z: z + 0.24 } }],
-    ['stomach', { min: { x: x - 0.24, y: y + h * 0.48, z: z - 0.22 }, max: { x: x + 0.24, y: y + h * 0.66, z: z + 0.22 } }],
-    ['legs', { min: { x: x - 0.22, y: y, z: z - 0.2 }, max: { x: x + 0.22, y: y + h * 0.48, z: z + 0.2 } }],
+    ['head', { min: { x: x - 0.14 * sc, y: y + h - hh, z: z - 0.14 * sc }, max: { x: x + 0.14 * sc, y: y + h, z: z + 0.14 * sc } }],
+    ['chest', B(0.26, h * 0.66, h - hh)],
+    ['stomach', B(0.24, h * 0.48, h * 0.66)],
+    ['legs', B(0.22, 0, h * 0.48)],
   ];
 }
 const _tc = new V3();
@@ -387,8 +388,9 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
     if (v.onGround) { v.vel.x *= 0.5; v.vel.z *= 0.5; }
   }
   if (v.isHostage && att && v.hp > 0) { addMoney(att, -150); if (v.hp > 0) hintA(att, '不要射擊人質! -$150', 1.5); }
-  if (v.isBot && att && att !== v) aiOnDamaged(v, att);
+  if (v.zkind) zmOnHurt(v, att); else if (v.isBot && att && att !== v) aiOnDamaged(v, att);
   if (v.hp <= 0) {
+    if (game.mode === 'zm' && v.team === 'CT') { if (zmTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
     if (game.mode === 'br' || game.mode === 'war') { if (game.mode === 'br' ? brTryDown(v, att, wid, part === 'head') : warTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
     killActor(v, att, wid, part === 'head', dir);
   }
@@ -409,18 +411,20 @@ function killActor(v, k, wid, hs, dir) {
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {
     k.kills++; const rew = (WEAPONS[wid] && WEAPONS[wid].kill) || 300;
-    if (game.mode === 'br') popA(k, '淘汰 ' + v.name); else { k.money = Math.min(MAX_MONEY, k.money + rew); popA(k, '+$' + rew); }
-    if (k.isBot && Math.random() < (game.mode === 'war' ? 0.05 : 0.35)) radioSay(k, 'Enemy down.', true, 0.5);
+    if (game.mode === 'zm') { if (v.zkind && v.zkind !== 'common') popA(k, '擊殺 ' + v.name); } else if (game.mode === 'br') popA(k, '淘汰 ' + v.name); else { k.money = Math.min(MAX_MONEY, k.money + rew); popA(k, '+$' + rew); }
+    if (k.isBot && game.mode !== 'zm' && Math.random() < (game.mode === 'war' ? 0.05 : 0.35)) radioSay(k, 'Enemy down.', true, 0.5);
   } else if (!k && wid === 'fall') v.kills--;
   NET.ev({ t: 'k', v: v.nid, k: k ? k.nid : -1, w: wid, hs: hs ? 1 : 0, dd: v.deathDir, dr: Math.round(v.deathRoll * 100) / 100 });
-  HUD.killfeed(k, v, wid, hs);
+  if (v.zkind !== 'common') HUD.killfeed(k, v, wid, hs);
   Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
   // 死亡掉落:主武器、手槍、所有投擲物、拆彈器、C4
-  if (game.mode !== 'war') { for (const s of [0, 1, 4]) if (v.weapons[s]) dropWeapon(v, s); for (const n of NADES) while (v.nades[n] > 0) dropNade(v, n); }
+  if (game.mode === 'zm') { /* 屍潮求生:不掉落武器 */ }
+  else if (game.mode !== 'war') { for (const s of [0, 1, 4]) if (v.weapons[s]) dropWeapon(v, s); for (const n of NADES) while (v.nades[n] > 0) dropNade(v, n); }
   else if (v.weapons[0] && Math.random() < 0.35) dropWeapon(v, 0);
   if (v.hasKit) dropKit(v);
   if (game.mode === 'br') { if (v.armor > 30) spawnItem('armor', v.helmet ? 'helm' : 'kev', dropPos(v), throwVel(v), v); brOnKill(v, k); }
   if (game.mode === 'war') { warOnKill(v, k); ww2OnKill(v, wid, hs, dir); }
+  if (game.mode === 'zm') zmOnKill(v, k);
   if (v === player) onPlayerDeath(k);
   checkRoundEnd();
 }
@@ -775,6 +779,7 @@ function startMatch() {
     NET.assignAll(); VM.build(player.team, pskin); clearDecals(); brStart(); Snd.startWind(); return;
   }
   brHideWorld();
+  if (game.mode === 'zm') { const pskin = zmSetupActors(); NET.assignAll(); VM.build('CT', pskin); clearDecals(); zmStart(); Snd.startWind(); return; }
   if (game.mode === 'war') { const pskin = warSetupActors(); NET.assignAll(); VM.build(player.team, pskin); clearDecals(); warStart(); Snd.startWind(); return; }
   const names = shuffle(BOT_NAMES.slice()), enemy = game.team === 'CT' ? 'T' : 'CT';
   const pskin = game.skin >= 0 ? game.skin : Math.floor(Math.random() * 4);
@@ -833,6 +838,7 @@ function checkRoundEnd() {
   if (NET.client || (game.state !== 'live' && game.state !== 'freeze')) return;
   if (game.mode === 'br') { brCheckEnd(); return; }
   if (game.mode === 'war') return;
+  if (game.mode === 'zm') { zmCheckEnd(); return; }
   const ct = actors.some(a => a.alive && a.team === 'CT'), tt = actors.some(a => a.alive && a.team === 'T');
   if (bomb.state === 'planted') { if (!ct) endRound('T', '反恐小組全滅', 'elim'); return; }
   if (game.mode === 'cs') {
@@ -866,6 +872,7 @@ function roundLogic() {
   const t = game.time;
   if (game.mode === 'br') { if (game.state === 'end' && t >= game.endAt) brGameOver(); return; }
   if (game.mode === 'war') { if (game.state === 'end' && t >= game.endAt) warGameOver(); return; }
+  if (game.mode === 'zm') { if (game.state === 'end' && t >= game.endAt) zmGameOver(); return; }
   if (game.state === 'freeze' && t >= game.freezeEnd) {
     game.state = 'live';
     const caller = pick(actors.filter(a => a.team === player.team && a.alive && a.isBot)) || player;

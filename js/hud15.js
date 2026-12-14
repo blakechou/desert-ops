@@ -211,7 +211,7 @@ const HUD15 = {
     }
     // ---- 計時 (下方中間) ----
     const planted = bomb.state === 'planted', rem = game.state === 'freeze' ? ROUND_TIME : Math.max(0, game.roundEnd - t);
-    if (!planted) {
+    if (!planted && !(game.mode === 'zm' && !ZM.finEnd)) {
       const rs = Math.ceil(game.state === 'end' || game.state === 'over' ? 0 : rem), mm = Math.floor(rs / 60), ss = rs % 60;
       const tc = rem < 15 && game.state === 'live' ? HUDCOL.low : HUDCOL.normal, ta = tc === HUDCOL.low ? (t % 1 < 0.5 ? 1 : 0.5) : MIN + 0.15;
       let x = W / 2 - (24 + 20 * 3 + 10) * S / 2;
@@ -221,6 +221,7 @@ const HUD15 = {
       x += 10 * S; this.num(x, y, ss < 10 ? 0 : Math.floor(ss / 10), 1, tc, ta); this.num(x + 20 * S, y, ss % 10, 1, tc, ta);
     }
     // ---- 金錢 (右下,彈藥上方) ----
+    if (game.mode === 'zm') { this.drawBuckets(); return; }          // 屍潮求生沒有金錢
     if (this.lastMoney !== null && p.money !== this.lastMoney) { this.mDelta = p.money - this.lastMoney; this.mDeltaT = 1.5; }
     this.lastMoney = p.money; this.mDeltaT = Math.max(0, this.mDeltaT - dt);
     const my = H - FH * 3, mcol = this.mDeltaT > 0 ? (this.mDelta > 0 ? [0, 220, 0] : HUDCOL.red) : HUDCOL.normal, ma = this.mDeltaT > 0 ? 1 : MIN + 0.15;

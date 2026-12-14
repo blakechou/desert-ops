@@ -598,7 +598,7 @@ function brTags() {
   const ig = inGame() && !!player, squads = game.mode === 'br' && (game.brTeam || 1) > 1;
   for (const a of actors) {
     const mate = game.mode === 'br' ? a.squad === player.squad : a.team === player.team;
-    const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && mate && (squads || !a.isBot);
+    const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && mate && (squads || !a.isBot || game.mode === 'zm');
     if (!show) { if (a._tag) a._tag.visible = false; continue; }
     const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + tagCol(a)); s.visible = true;
     const d = camera.position.distanceTo(a.pos), k = clamp(d / 14, 1, 7);
@@ -629,7 +629,7 @@ function brDownFx(v, att, wid, hs) {
   Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.6, range: 6, curve: 1.8 });
 }
 function brReviveCand(r) {
-  if ((game.mode !== 'br' && game.mode !== 'war') || !r.alive || r.downed || r.veh || r.gun) return null;
+  if ((game.mode !== 'br' && game.mode !== 'war' && game.mode !== 'zm') || !r.alive || r.downed || r.veh || r.gun || r.zmPin || r.zHeal) return null;
   let best = null, bd = 1.8;
   for (const o of actors) if (o !== r && o.alive && o.downed && brMate(o, r) && (!o.revivedBy || o.revivedBy === r)) {
     const d = Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z); if (d < bd && Math.abs(o.pos.y - r.pos.y) < 1.5) { bd = d; best = o; }
@@ -649,6 +649,7 @@ function brReviveTick() {
   }
 }
 function brRevive(v, r) {
+  if (game.mode === 'zm') v.zDowns = (v.zDowns | 0) + 1;
   v.downed = false; v.hp = game.mode === 'war' ? WAR_REV_HP : 30; v.revivedBy = null; v.downBy = null; v.downEnd = 0; setCrouch(v, false);
   if (v.isBot) { v.path = null; v.curGoal = null; v.goals = []; v.holdUntil = 0; }
   NET.ev({ t: 'rv', v: v.nid, r: r ? r.nid : -1 });
@@ -698,7 +699,8 @@ function brBotSquadTick(b) {
     const v = g.revive;
     if (!v.alive || !v.downed) { b.curGoal = null; b.path = null; return; }
     const d = Math.hypot(v.pos.x - b.pos.x, v.pos.z - b.pos.z);
-    if (d < 1.5 && !b.targetVis) { b.reviveWant = true; b.path = null; b.holdUntil = game.time + 0.5; b.holdYaw = yawTo(v.pos.x - b.pos.x, v.pos.z - b.pos.z); }
+    const safe = !b.targetVis || (game.mode === 'zm' && actors.filter(z => z.zkind && z.alive && Math.hypot(z.pos.x - b.pos.x, z.pos.z - b.pos.z) < 2.2).length < 2);
+    if (d < 1.5 && safe) { b.reviveWant = true; b.path = null; b.holdUntil = game.time + 0.5; b.holdYaw = yawTo(v.pos.x - b.pos.x, v.pos.z - b.pos.z); }
     else if (!b.path && d >= 1.5) setBotGoal(b, v.pos.x, v.pos.z);
   }
 }

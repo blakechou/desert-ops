@@ -65,6 +65,8 @@ html.warmode .opt.cards.maps button:not(.brMap),html.warmode .noBr{display:none!
 html.brmode .opt.cards.maps button.brMap{display:flex!important}
 html.brmode .opt.cards.maps button:not(.brMap),html.brmode .noBr{display:none!important}
 html.brmode:not(.warmode) .opt.cards.maps button.warMap{display:none!important}
+.opt.cards[data-k="mode"] button[data-v="zm"].on{background:linear-gradient(160deg,rgba(90,110,30,.9),rgba(40,50,10,.9));border-color:#b8e05a;box-shadow:0 0 0 1px #b8e05a inset}
+html.zmmode .noBr,html.zmmode .zmHide,html.zmmode .opt.cards.maps button[data-v="yard"],html.zmmode .opt.cards.maps button[data-v="bsp"]{display:none!important}
 @media (max-width:860px){.mGrid{grid-template-columns:1fr}.opt.cards,.opt.cards.maps{grid-template-columns:repeat(2,1fr)}}
 /* 房間視窗 */
 #lobby{z-index:24}
@@ -307,6 +309,7 @@ input[type=range]{width:150px}
           <button data-v="cs"><b>人質救援</b><small>CT 找到人質並帶回重生區</small></button>
           <button data-v="br"><b>吃雞模式</b><small>跳傘降落、搜刮裝備、毒圈縮小,活到最後</small></button>
           <button data-v="war"><b>戰爭模式</b><small>大地圖搶據點、突破進攻、坦克 / 火箭筒 / 空襲</small></button>
+          <button data-v="zm"><b>屍潮求生</b><small>4 人合作,穿過屍群和特殊殭屍,抵達撤離點撐到救援</small></button>
         </div>
         <div class="mLabel">地圖</div>
         <div class="opt cards maps" data-k="map">
@@ -322,7 +325,7 @@ input[type=range]{width:150px}
         </div>
         <span id="mapMsg"></span>
         <div class="mLabel">對戰設定</div>
-        <div class="row"><label class="k" id="teamLabel">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
+        <div class="row zmHide"><label class="k" id="teamLabel">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
         <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
         <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
@@ -401,7 +404,7 @@ input[type=range]{width:150px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="js/core.js?v=25"></script>
-<script src="js/textures.js?v=19"></script>
+<script src="js/textures.js?v=20"></script>
 <script src="js/assets.js?v=18"></script>
 <script src="js/photo.js?v=18"></script>
 <script src="js/audio.js?v=19"></script>
@@ -410,12 +413,12 @@ input[type=range]{width:150px}
 <script src="js/foliage.js?v=2"></script>
 <script src="js/terrain.js?v=4"></script>
 <script src="js/fx.js?v=21"></script>
-<script src="js/body.js?v=19"></script>
-<script src="js/models.js?v=24"></script>
+<script src="js/body.js?v=20"></script>
+<script src="js/models.js?v=25"></script>
 <script src="js/gold.js?v=21"></script>
-<script src="js/game.js?v=34"></script>
-<script src="js/ai.js?v=27"></script>
-<script src="js/br.js?v=12"></script>
+<script src="js/game.js?v=35"></script>
+<script src="js/ai.js?v=28"></script>
+<script src="js/br.js?v=13"></script>
 <script src="js/island.js?v=4"></script>
 <script src="js/valley.js?v=1"></script>
 <script src="js/normandy.js?v=5"></script>
@@ -425,13 +428,14 @@ input[type=range]{width:150px}
 <script src="js/boom.js?v=1"></script>
 <script src="js/barrel.js?v=2"></script>
 <script src="js/war.js?v=15"></script>
-<script src="js/warplus.js?v=6"></script>
+<script src="js/warplus.js?v=7"></script>
 <script src="js/ww2.js?v=3"></script>
+<script src="js/zombie.js?v=1"></script>
 <script src="js/bsp.js?v=19"></script>
-<script src="js/hud15.js?v=22"></script>
+<script src="js/hud15.js?v=23"></script>
 <script src="js/post.js?v=20"></script>
-<script src="js/net.js?v=38"></script>
-<script src="js/ui.js?v=43"></script>
+<script src="js/net.js?v=39"></script>
+<script src="js/ui.js?v=44"></script>
 <script src="js/touch.js?v=25"></script>
 </body>
 </html>

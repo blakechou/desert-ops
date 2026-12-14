@@ -59,6 +59,7 @@ function botPlan(b) {
 function nextBotGoal(b) {
   if (game.mode === 'br') { brNextGoal(b); return; }
   if (game.mode === 'war') { warNextGoal(b); return; }
+  if (game.mode === 'zm') { zmNextGoal(b); return; }
   let g = b.goals.shift();
   if (!g && game.mode === 'cs') {
     const leading = actors.some(h => h.isHostage && h.leader === b), left = hostagesLeft().filter(h => !h.leader);
@@ -84,6 +85,7 @@ function canSee(b, e) {
 }
 function hearNoise(src, pos, radius) {
   if (NET.client) return;
+  if (game.mode === 'zm') { zmHear(src, pos, radius); return; }
   for (const b of actors) {
     if (!b.isBot || !b.alive || !isEnemy(b, src) || b.drop || (b.target && b.targetVis) || b.planting || bomb.defuser === b) continue;
     const d = Math.hypot(b.pos.x - pos.x, b.pos.z - pos.z);
@@ -147,13 +149,15 @@ function botThink(b) {
   const br = game.mode === 'br', knifeOnly = br && !brHasGun(b);
   if (br) brThink(b);
   const war = game.mode === 'war'; if (war) warThink(b);
+  const zm = game.mode === 'zm'; if (zm) zmBotThink(b);
   if (!blind) for (const e of actors) {
     if (!e.alive || !isEnemy(b, e) || e.isHostage) continue;
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
     const atv = war && e.veh && b.weapons[4] && b.weapons[4].def.type === 'rpg' && !b.veh;   // 工兵優先打車
     if ((br || war) && d > (knifeOnly ? 14 : atv ? 110 : brEngage(b))) continue;
+    if (zm && d > (e.zkind === 'common' ? 40 : 55)) continue;
     if (knifeOnly && e.drop) continue;
-    const dp = d + (e.downed ? 25 : 0) - (atv ? 45 : 0);
+    const dp = d + (e.downed ? 25 : 0) - (atv ? 45 : 0) - (e.zPin ? 40 : 0) - (zm && e.zkind && e.zkind !== 'common' ? 6 : 0);
     if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
   }
   if (best) {
@@ -165,7 +169,7 @@ function botThink(b) {
         const k = b.skill.noise * (1 + bd / 25);
         b.errY = rand(-1, 1) * k; b.errP = rand(-0.6, 0.6) * k;
         b.aimHead = Math.random() < b.skill.head; b.campCrouch = Math.random() < 0.35;
-        if (!br && b.team === player.team && t > (game.spotT || 0)) { radioSay(b, 'Enemy spotted.', true, 0); game.spotT = t + 12; }
+        if (!br && !zm && b.team === player.team && t > (game.spotT || 0)) { radioSay(b, 'Enemy spotted.', true, 0); game.spotT = t + 12; }
       }
     }
     b.targetVis = true; b.lastSeen.copy(best.pos); b.lastSeenT = t;
@@ -272,9 +276,11 @@ function botArrive(b) {
 }
 function updateBot(b, dt) {
   const t = game.time, sk = b.skill;
+  if (b.zkind) { zmZombie(b, dt); return; }
+  if (game.mode === 'zm' && zmBotOverride(b, dt)) return;
   if (b.downed) { brDownedBot(b, dt); return; }
   if (islandMode()) vehBotTick(b, dt);
-  if ((game.mode === 'br' && (game.brTeam || 1) > 1) || game.mode === 'war') brBotSquadTick(b);
+  if ((game.mode === 'br' && (game.brTeam || 1) > 1) || game.mode === 'war' || game.mode === 'zm') brBotSquadTick(b);
   b.thinkT -= dt;
   if (b.thinkT <= 0) { b.thinkT = (0.1 + Math.random() * 0.06) * (actors.length > 100 ? (TOUCH.on ? 2.2 : 1.3) : actors.length > 60 && TOUCH.on ? 1.5 : 1); botThink(b); }
   const frozen = game.state === 'freeze', w = curW(b), blind = t < b.blindUntil;
@@ -321,7 +327,7 @@ function updateBot(b, dt) {
       }
       if (game.mode === 'br') { const f = brFleeDir(b); if (f) { wx = f[0]; wz = f[1]; wantCrouch = false; } }
       // 戰爭模式進攻中:邊打邊往據點推進,不會停在遠處對射
-      if (game.mode === 'war' && b.path && warPush(b)) {
+      if ((game.mode === 'war' && b.path && warPush(b)) || (game.mode === 'zm' && b.path && zmPush(b, d))) {
         const wp = b.path[b.pathIdx];
         if (wp) { const dx = wp.x - b.pos.x, dz = wp.z - b.pos.z, dd = Math.hypot(dx, dz); if (dd < 1.2) { b.pathIdx++; if (b.pathIdx >= b.path.length) botArrive(b); } else { wx = wx * 0.35 + dx / dd; wz = wz * 0.35 + dz / dd; wantCrouch = false; } }
       }

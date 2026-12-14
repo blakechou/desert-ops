@@ -471,12 +471,18 @@ function headWrap(sk, team) {
     if (f !== 'gasmask') {
       for (const s of [-1, 1]) {
         const ex = du - s * 0.046, ey = v - 0.43, r = (ex * ex) / (0.021 * 0.021) + (ey * ey) / (0.014 * 0.014);
-        if (r < 1) col = r < 0.32 ? [0.07, 0.05, 0.04] : [0.88, 0.86, 0.82];
+        if (r < 1) col = f === 'zombie' ? (r < 0.22 ? [0.55, 0.5, 0.3] : [0.78, 0.74, 0.55]) : r < 0.32 ? [0.07, 0.05, 0.04] : [0.88, 0.86, 0.82];
+        else if (f === 'zombie' && r < 2.2) col = col.map((c, i) => c * (i ? 0.55 : 0.62));   // 殭屍:混濁的眼睛、深陷發黑的眼窩
         if (!masked && Math.abs(ex) < 0.024 && Math.abs(v - 0.398) < 0.007) col = sk.hair.map(c => c * 0.9);
       }
       if (!masked) {
         if (Math.abs(du) < 0.013 && v > 0.45 && v < 0.55) col = col.map(c => c * 0.84);
-        if (Math.abs(du) < 0.032 && Math.abs(v - 0.615) < 0.0065 && f !== 'beard') col = [0.38, 0.16, 0.14];
+        if (f === 'zombie') {
+          const mo = (du * du) / (0.045 * 0.045) + ((v - 0.62) ** 2) / (0.026 * 0.026);
+          if (mo < 1) col = mo < 0.5 ? [0.08, 0.02, 0.02] : [0.42, 0.06, 0.05];                       // 張開的嘴
+          else if (v > 0.6 && Math.abs(du) < 0.09 && fbm(u, v, 14, 3, 77) > 0.5) col = [0.3 + 0.1 * fbm(u, v, 30, 2, 78), 0.03, 0.02];   // 嘴邊、下巴的血
+          if (fbm(u, v, 6, 3, 79) > 0.66) col = col.map((c, i) => c * [0.55, 0.42, 0.4][i]);          // 瘀青、腐爛斑
+        } else if (Math.abs(du) < 0.032 && Math.abs(v - 0.615) < 0.0065 && f !== 'beard') col = [0.38, 0.16, 0.14];
       }
     }
     return col;
@@ -522,8 +528,15 @@ function genCharAtlas(sk, team = 'CT') {
   const webbing = (base, rep) => vestP ? (u, v) => { const s = vestP.at(u, v, rep), kk = 0.55 + 0.45 * Math.min(2.2, s.k); return [base[0] * kk, base[1] * kk, base[2] * kk]; } : null;
   const noisy = (col, seed, a = 0.25) => (u, v) => { const n = 1 - a / 2 + a * fbm(u, v, 8, 3, seed); return [col[0] * n, col[1] * n, col[2] * n]; };
   const fk = photoFaceKey(sk, team), fi = fk ? faceInfo(fk) : null, skinCol = fi ? fi.skin : sk.skin;
-  fill(ATL.shirt, fabric(sk.shirt, 11), true);
-  fill(ATL.pants, fabric(sk.pants, 21), true);
+  // 殭屍:衣服沾滿血跡、髒污、破洞
+  const gore = (fn, seed) => !sk.gore ? fn : (u, v, x, y) => {
+    let col = fn(u, v, x, y); const b = fbm(u, v, 5, 4, seed), dirt = fbm(u, v, 3, 3, seed + 5);
+    col = col.map(c => c * (0.75 + 0.3 * dirt));
+    if (b > 0.56) { const k = sst(0.56, 0.62, b); col = col.map((c, i) => c * (1 - k) + [0.28, 0.025, 0.02][i] * k * (0.7 + 0.4 * fbm(u, v, 24, 2, seed + 7))); }
+    return col;
+  };
+  fill(ATL.shirt, gore(fabric(sk.shirt, 11), 13), true);
+  fill(ATL.pants, gore(fabric(sk.pants, 21), 23), true);
   fill(ATL.vest, webbing(sk.vest, 1) || ((u, v, x, y) => { const cc = sk.vest, band = (y % 16) < 10 ? 1 : 0.72, st = ((y % 16) === 1 || (y % 16) === 8) && (x % 6 < 3) ? 0.7 : 1, n = 0.85 + 0.25 * fbm(u, v, 8, 3, 31), k = band * st * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }), true);
   fill(ATL.head, headWrap(sk, team));
   fill(ATL.skin, noisy(skinCol, 41, 0.12));

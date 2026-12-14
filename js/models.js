@@ -542,7 +542,7 @@ function sculptHead(geo, r) {
 function charGeometry(team, si) {
   const key = team + si; if (CHAR_GEO[key]) return CHAR_GEO[key];
   const sk = SKINS[team][si], G = {};
-  const faceOpen = sk.face === 'skin' || sk.face === 'beard', photoFace = !!photoFaceKey(sk, team);
+  const faceOpen = sk.face === 'skin' || sk.face === 'beard' || sk.face === 'zombie', photoFace = !!photoFaceKey(sk, team);
   // 骨盆與臀部
   G.pelvis = mergeParts([PART(boxG(0.34, 0.18, 0.22), 'pants'), PART(sphG(0.13, 16, 10), 'pants', 0, -0.02, 0.03, 0, 0, 0, 1.3, 0.75, 0.95),
     PART(cylG(0.185, 0.185, 0.055, 20), 'dark', 0, 0.075, 0, 0, 0, 0, 1, 1, 0.68), PART(boxG(0.05, 0.04, 0.02), 'gear', 0, 0.075, -0.128)]);
@@ -605,7 +605,8 @@ function charGeometry(team, si) {
   CHAR_GEO[key] = G; return G;
 }
 function buildActorModel(team, si) {
-  if (GOLD.ready) { const gm = goldActorModel(team, si); if (gm) return gm; }
+  const zsk = SKINS[team] && SKINS[team][si];
+  if (GOLD.ready && !(zsk && zsk.zkind)) { const gm = goldActorModel(team, si); if (gm) return gm; }
   const G = charGeometry(team, si), mat = CHAR[team][si], root = new THREE.Group(); root.rotation.order = 'YXZ';
   const sk = buildSkeleton(root);
   root.updateMatrixWorld(true);
@@ -617,6 +618,7 @@ function buildActorModel(team, si) {
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
   root.userData = { hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
+  if (zsk && zsk.scale) { if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
   scene.add(root);
   return root;
 }
@@ -641,6 +643,11 @@ function setActorGun(model, id, sil) {
   if (u.gunKey === key) return;
   for (const g of u.guns) u.arms.remove(g);
   u.guns = [];
+  if (id === 'claw') {          // 殭屍:兩手往前伸
+    solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(0.2, -0.12, -0.56), 1);
+    solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(-0.18, -0.08, -0.55), -1);
+    u.gunKey = key; return;
+  }
   if (id === 'none') {
     solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(0.26, -0.55, 0.04), 1);
     solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(-0.26, -0.55, 0.04), -1);

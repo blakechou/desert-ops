@@ -13,7 +13,7 @@ const WP = { packs: [], guns: [], shells: [], wrecks: [], tags: [], packId: 0, r
 
 // 救援的對象:吃雞看小隊,戰爭模式看陣營
 const brMate = (o, r) => game.mode === 'war' ? o.team === r.team : o.squad === r.squad;
-const brRevT = r => game.mode === 'war' ? (r.warCls === 'medic' ? WAR_MED_REV : WAR_REV_T) : BR_REVIVE;
+const brRevT = r => game.mode === 'zm' ? ZM_REV_T : game.mode === 'war' ? (r.warCls === 'medic' ? WAR_MED_REV : WAR_REV_T) : BR_REVIVE;
 
 // ---------------------------------------------------------------------
 //  倒地

@@ -244,7 +244,7 @@ function drawRadar() {
     const bp = bomb.state === 'carried' && bomb.carrier ? bomb.carrier.pos : bomb.state === 'dropped' && bomb.item ? bomb.item.pos : bomb.pos;
     if (bomb.state !== 'carried' || bomb.carrier !== v) { c.fillStyle = bomb.state === 'planted' ? (game.time % 0.6 < 0.3 ? '#ff3020' : '#ffd040') : '#ff9020'; c.fillRect(bp.x - 1.6, bp.z - 1.2, 3.2, 2.4); }
   }
-  brRadar(c); warRadar(c);
+  brRadar(c); warRadar(c); zmRadar(c);
   c.restore();
   c.strokeStyle = 'rgba(255,172,0,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - 2, 0, TAU); c.stroke();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4, R + 4); c.lineTo(R + 4, R + 4); c.closePath(); c.fill();
@@ -280,6 +280,7 @@ const HUD = {
       return;
     }
     if (game.mode === 'war' && typeof warScoreboard === 'function') { $('scoreboard').innerHTML = warScoreboard(); return; }
+    if (game.mode === 'zm') { $('scoreboard').innerHTML = zmScoreboard(); return; }
     $('scoreboard').innerHTML = `<h2>沙漠2 — 第 ${game.round} 回合 · ${game.wins} 勝制 · ${game.mode === 'cs' ? '人質救援模式' : '炸彈拆除模式'}</h2>${tbl('CT')}${tbl('T')}`;
   },
   update(dt) {
@@ -290,7 +291,7 @@ const HUD = {
     const planted = bomb.state === 'planted';
     const rem = game.state === 'freeze' ? ROUND_TIME : Math.max(0, game.roundEnd - t), rs = Math.ceil(game.state === 'end' || game.state === 'over' ? 0 : rem);
     this.set('timer', planted ? '--:--' : Math.floor(rs / 60) + ':' + String(rs % 60).padStart(2, '0'));
-    $('timerBox').className = 'hud' + ((rem < 15 && game.state === 'live') || planted ? ' low' : '');
+    $('timerBox').className = 'hud' + ((rem < 15 && game.state === 'live') || planted ? ' low' : '') + (game.mode === 'zm' && !ZM.finEnd ? ' hide' : '');
     this.set('money', String(p.money));
     $('buyIcon').style.display = canBuyNow(p) ? '' : 'none';
     const carrying = alive && bomb.carrier === p, site = carrying && inSite(p);
@@ -347,7 +348,7 @@ const HUD = {
       }).join('');
       this.html('wlist', rows);
     }
-    if (!alive) this.set('deadInfo', specTarget ? `觀戰中:${specTarget.name}  ❤ ${specTarget.hp}  — 左鍵切換 · 空白鍵切換視角` : game.mode === 'war' ? '你陣亡了 — ' + (WAR.deadAt ? Math.max(0, Math.ceil(warRespOf(player) - (game.time - WAR.deadAt))) + ' 秒後重生' : '即將重生') : '你已陣亡,等待下一回合');
+    if (!alive) this.set('deadInfo', specTarget ? `觀戰中:${specTarget.name}  ❤ ${specTarget.hp}  — 左鍵切換 · 空白鍵切換視角` : game.mode === 'zm' ? '你陣亡了 — 隊友抵達下一個補給點時你會歸隊' : game.mode === 'war' ? '你陣亡了 — ' + (WAR.deadAt ? Math.max(0, Math.ceil(warRespOf(player) - (game.time - WAR.deadAt))) + ' 秒後重生' : '即將重生') : '你已陣亡,等待下一回合');
     if (!$('scoreboard').classList.contains('hide') && (this._sbT = (this._sbT || 0) + dt) > 0.5) { this._sbT = 0; this.scoreboard(); }
     if (BuyUI.open && !canBuyNow(p)) BuyUI.close();
   },
@@ -381,7 +382,7 @@ function updatePlayer(dt) {
     if (p.planting) p.planting = null;
     if (p.slot === 4 && mouse.leftEdge && !inSite(p)) HUD.hint('必須在 A 或 B 包點內才能安裝 C4', 1.6);
   }
-  const busy = !!p.planting || bomb.defuser === p || !!p.reviving || !!p.revFlag, down = !!p.downed;
+  const busy = !!p.planting || bomb.defuser === p || !!p.reviving || !!p.revFlag || !!p.zmPin || !!p.zHeal, down = !!p.downed;
   setCrouch(p, !!(keys.KeyC || keys.ControlLeft || keys.ControlRight) || busy || down || inVeh);
   let fw = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (TOUCH.mx || TOUCH.my) { fw = -TOUCH.my; st = TOUCH.mx; }
@@ -404,7 +405,7 @@ function updatePlayer(dt) {
   if (!inVeh) moveActor(p, dt);
   // 武器操作
   const w = curW(p);
-  if (w && !BuyUI.open && !RadioUI.open && !busy && !down) {
+  if (w && !BuyUI.open && !RadioUI.open && !busy && (!down || game.mode === 'zm')) {
     const d = w.def;
     if (d.type === 'grenade') {
       // 按住蓄力 (最多 1.2 秒),放開才丟;蓄越久丟越遠
@@ -457,7 +458,9 @@ function updatePlayer(dt) {
     else if (p.slot === 4 && inSite(p) && !p.planting) prompt = '按住左鍵安裝 C4';
     $('usePrompt').textContent = prompt;
   }
-  if (eEdge && (game.mode === 'br' || game.mode === 'war') && (p.downed || brReviveCand(p))) eEdge = false;
+  if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
+  if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
+  if (eEdge && game.mode === 'zm' && TOUCH.on && !useItem && p.zKit && p.hp < 100) { eEdge = false; if (NET.client) NET.send({ t: 'zh' }); else zmHealStart(p); }   // 手機:沒東西可撿時,使用鍵 = 急救包
   if (eEdge && game.mode === 'br' && p.veh) eEdge = false;
   if (eEdge && game.mode === 'war' && !p.veh && warGunUse(p)) eEdge = false;
   if (eEdge && game.mode === 'war' && p.veh) eEdge = false;
@@ -493,7 +496,7 @@ function updateWeaponState(a, dt) {
   if (a.flashT > 0) a.flashT -= dt;
   if (a !== player && !a.isHostage && a.alive && a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) {
     a.stepT -= dt;
-    if (a.stepT <= 0) { a.stepT = 0.37; const s = surfaceUnder(a); Snd.step(s, a.pos.clone(), 0.9); if (!a.isHostage) Snd.play('gear', { pos: a.pos.clone().setY(a.pos.y + 1), vol: 0.5, range: 3.5, curve: 2, sos: false, rev: 0.03, jitter: 0.12 }); if (s === 'sand' && nearCam(a.pos, 35)) fxStepDust(a.pos); }
+    if (a.stepT <= 0) { a.stepT = 0.37; const s = surfaceUnder(a); Snd.step(s, a.pos.clone(), a.zkind ? 0.5 : 0.9); if (!a.isHostage && !a.zkind) Snd.play('gear', { pos: a.pos.clone().setY(a.pos.y + 1), vol: 0.5, range: 3.5, curve: 2, sos: false, rev: 0.03, jitter: 0.12 }); if (s === 'sand' && nearCam(a.pos, 35)) fxStepDust(a.pos); }
   }
 }
 function actorShadow(a, on) {
@@ -552,7 +555,7 @@ function animateModel(a, dt) {
     if (ht < 0.4) { const e = ht < 0.05 ? ht / 0.05 : Math.exp(-(ht - 0.05) * 9), hs = a.hitPart === 'head', lg = a.hitPart === 'legs';
       u.spine.rotation.x += (lg ? -0.12 : 0.22) * e; u.spine.rotation.y += 0.2 * e * (a.hitSide || 1); u.arms.rotation.x += 0.16 * e;
       if (hs) u.head.rotation.x += 0.5 * e; if (lg) { u.legs.L.knee.rotation.x -= 0.5 * e; u.hips.position.y -= 0.06 * e; } } }
-  const w = curW(a), id = a.isHostage ? 'none' : w ? w.def.id : 'knife';
+  const w = curW(a), id = a.isHostage ? 'none' : a.zkind ? 'claw' : w ? w.def.id : 'knife';
   setActorGun(m, id, !!(w && w.sil));
   u.flash.visible = a.flashT > 0;
   if (u.flash.visible) { u.flash.material.rotation = Math.random() * TAU; u.flash.position.copy(a.alt ? u.muzzle2 : u.muzzle).add(new V3(0, 0, -0.06)); }
@@ -564,6 +567,7 @@ function animateModel(a, dt) {
       if (a.knifeStab) { const k = kt < 0.3 ? -sst(0, 0.3, kt) : kt < 0.4 ? -1 + 2.2 * sst(0.3, 0.4, kt) : 1.2 * (1 - sst(0.5, 0.9, kt)); u.arms.rotation.x += k * 0.5; u.spine.rotation.x -= Math.max(0, k) * 0.12; }
       else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
     } }
+  if (a.zkind) zmAnim(a, u);
 }
 
 // 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
@@ -730,6 +734,7 @@ function update(dt) {
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
   if (islandMode()) { vehTick(dt); barrelTick(dt); }
   if (game.mode === 'war') warTick(dt);
+  if (game.mode === 'zm') zmTick(dt);
   ww2Tick(dt); if (CUR_MAP === 'somme' && typeof smHazeTick === 'function') smHazeTick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
   // 人很多時 (戰爭模式 100v100),太遠的士兵不畫也不算動畫 (霧裡本來就看不清楚)
   const many = actors.length > 70, cullR = many ? PERF.cullR : 0, cx = camera.position.x, cz = camera.position.z;
@@ -763,10 +768,10 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !player.downed && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !player.downed && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {
@@ -790,7 +795,7 @@ function frame(now) {
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
   else if (game.state !== 'boot') {
     // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑
-    try { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } brTags(); }
+    try { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); brTags(); }
     catch (e) { if (!frame.errN || frame.errN < 5) console.error(e); frame.errN = (frame.errN || 0) + 1; }
   }
   if (game.state !== 'boot') render();
@@ -816,7 +821,7 @@ document.querySelectorAll('.opt').forEach(grp => grp.addEventListener('click', e
 const optVal = k => document.querySelector(`.opt[data-k="${k}"] button.on`).dataset.v;
 function renderSkinOptions() {
   const team = optVal('team'), grp = document.querySelector('.opt[data-k="skin"]'), cur = grp.querySelector('button.on'), sel = cur ? cur.dataset.v : '-1';
-  grp.innerHTML = `<button data-v="-1">隨機</button>` + SKINS[team].map((s, i) => s.ww2 ? '' : `<button data-v="${i}">${s.name}</button>`).join('');
+  grp.innerHTML = `<button data-v="-1">隨機</button>` + SKINS[team].map((s, i) => s.ww2 || s.zkind ? '' : `<button data-v="${i}">${s.name}</button>`).join('');
   (grp.querySelector(`button[data-v="${sel}"]`) || grp.firstChild).classList.add('on');
 }
 renderSkinOptions();
@@ -824,9 +829,11 @@ renderSkinOptions();
 function syncModeMenu() {
   const war = optVal('mode') === 'war', br = optVal('mode') === 'br' || war, map = optVal('map');
   document.documentElement.classList.toggle('brmode', br && !war); document.documentElement.classList.toggle('warmode', war);
+  const zm = optVal('mode') === 'zm'; document.documentElement.classList.toggle('zmmode', zm);
   $('teamLabel').textContent = br && !war ? '外觀陣營' : '陣營';
   const mb = sel => document.querySelector('.opt[data-k="map"] button[data-v="' + sel + '"]');
-  if (br && !MAPDEFS[map]?.br) mb('island').click();
+  if (zm && !ZM_MAPS.includes(map)) mb('dust').click();
+  else if (br && !MAPDEFS[map]?.br) mb('island').click();
   else if (br && !war && MAPDEFS[map]?.war) mb('island').click();
   else if (!br && MAPDEFS[map]?.br) mb('dust').click();
 }
@@ -850,6 +857,7 @@ $('startBtn').onclick = () => {
   setQuality(game.quality); setPSScale();
   $('menu').classList.add('hide');
   camera.fov = 74; camera.updateProjectionMatrix();
+  if (game.mode === 'zm') { game.team = 'CT'; if (!ZM_MAPS.includes(game.map)) game.map = 'dust'; }
   startMatch(); game.paused = false; showHUD(true);
   requestLock();
 };
@@ -862,7 +870,7 @@ function backToMenu() {
   BuyUI.close(); RadioUI.close(); Snd.stopWind(); Snd.resume(); clearRoundObjects();
   $('over').classList.add('hide');
   for (const a of actors) scene.remove(a.model); actors = [];
-  brHideWorld();
+  brHideWorld(); zmClear();
   if (NET.host) NET.lobbyCast();
 }
 $('overMenuBtn').onclick = () => { if (NET.client) NET.leave(); backToMenu(); };
