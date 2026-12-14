@@ -212,6 +212,6 @@ function buildSkeleton(root) {
 }
 const CHAR_SK = { CT: [], T: [], H: [] };
 function skinMat(team, si) {
-  if (!CHAR_SK[team][si]) { const m = CHAR[team][si].clone(); m.skinning = true; m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'clothSk'; CHAR_SK[team][si] = m; }
+  if (!CHAR_SK[team][si]) { const m = charMat(team, si).clone(); m.skinning = true; m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'clothSk'; CHAR_SK[team][si] = m; }
   return CHAR_SK[team][si];
 }

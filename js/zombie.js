@@ -7,44 +7,57 @@
 // ======================================================================
 const isZm = () => game.mode === 'zm';
 const ZM_MAPS = ['dust', 'town', 'harbor'];
-// 難度:普通殭屍抓一下的傷害、撲咬每下傷害、屍潮數量與間隔、平時遊蕩的數量、巨屍血量倍率、撤離倒數
+// 難度:普通殭屍抓一下的傷害、撲咬每下傷害、屍潮數量與間隔、平時遊蕩的數量、巨屍血量倍率、警報要撐的秒數、特殊殭屍重生間隔
 const ZM_D = {
-  easy: { dmg: 2, pin: 3, horde: 14, gap: [100, 140], amb: 10, bruteHp: 0.7, fin: 75, sp: [40, 60] },
-  normal: { dmg: 3, pin: 5, horde: 20, gap: [80, 115], amb: 14, bruteHp: 1, fin: 90, sp: [28, 45] },
-  hard: { dmg: 6, pin: 8, horde: 28, gap: [65, 90], amb: 18, bruteHp: 1.5, fin: 110, sp: [20, 32] },
+  easy: { dmg: 2, pin: 3, horde: 14, gap: [100, 140], amb: 10, bruteHp: 0.7, fin: 35, sp: [40, 60] },
+  normal: { dmg: 3, pin: 5, horde: 20, gap: [80, 115], amb: 14, bruteHp: 1, fin: 45, sp: [28, 45] },
+  hard: { dmg: 6, pin: 8, horde: 28, gap: [65, 90], amb: 18, bruteHp: 1.5, fin: 55, sp: [20, 32] },
 };
 const zmD = () => ZM_D[game.diff] || ZM_D.normal;
 const ZK = {
-  common: { name: '殭屍', hp: 50, run: 5.6, walk: 1.0, reach: 1.4, rate: 1.0, wid: '抓咬', skins: [5, 6, 7] },
-  leaper: { name: '撲咬者', hp: 250, run: 6.6, walk: 2.5, reach: 1.4, rate: 0.9, wid: '撲咬', skin: 8 },
-  bloater: { name: '爆裂者', hp: 60, run: 3.0, walk: 1.2, reach: 2.0, rate: 1.2, wid: '屍液', skin: 9 },
-  spitter: { name: '酸液者', hp: 120, run: 5.0, walk: 1.6, reach: 1.4, rate: 1.0, wid: '酸液', skin: 10 },
-  brute: { name: '巨屍', hp: 3200, run: 5.9, walk: 3.0, reach: 2.4, rate: 1.5, wid: '巨屍重拳', skin: 11 },
+  common: { name: '殭屍', hp: 50, run: 5.6, walk: 1.0, reach: 1.4, rate: 1.0, wid: '抓咬', skins: [] },
+  leaper: { name: '撲咬者', hp: 250, run: 6.6, walk: 2.5, reach: 1.4, rate: 0.9, wid: '撲咬', skin: 0 },
+  bloater: { name: '爆裂者', hp: 60, run: 3.0, walk: 1.2, reach: 2.0, rate: 1.2, wid: '屍液', skin: 0 },
+  spitter: { name: '酸液者', hp: 120, run: 5.0, walk: 1.6, reach: 1.4, rate: 1.0, wid: '酸液', skin: 0 },
+  screamer: { name: '尖叫者', hp: 90, run: 6.2, walk: 1.5, reach: 1.4, rate: 1.0, wid: '抓咬', skin: 0 },
+  brute: { name: '巨屍', hp: 3200, run: 5.9, walk: 3.0, reach: 2.4, rate: 1.5, wid: '巨屍重拳', skin: 0 },
 };
+// 普通殭屍的變種:防暴屍 (正面有防彈護具,要打背後或腿)、爬行者 (腿斷了在地上爬)、狂奔者 (跑很快但比較脆)
+const ZV = { riot: { name: '防暴屍', hp: 110, run: 5.0 }, crawler: { name: '爬行者', hp: 50, run: 3.4 }, runner: { name: '狂奔者', hp: 40, run: 7.4 } };
+const ZM_SPECIALS = ['leaper', 'bloater', 'spitter', 'screamer'];
 const ZM_HEAL_T = 4, ZM_REV_T = 4;
 const ZM_TIER = [['m3', 'ump45', 'p90'], ['ak47', 'm4a1', 'xm1014', 'scout'], ['m249', 'awp', 'sg552', 'aug']];
-const ZM = { pts: [], stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: 0, hordeLeft: 0, hordeSpT: 0, hordeSpot: null, hordeSpotT: 0, ambT: 0, spT: {}, spec: {}, brute: null, brute1: false, brute2: false, pools: [], spits: [], meshes: [], win: false, endMsg: '' };
+const ZM = { pts: [], stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: 0, hordeLeft: 0, hordeSpT: 0, hordeSpot: null, hordeSpotT: 0, ambT: 0, spT: {}, spec: {}, brute: null, brute1: false, brute2: false, brute3: false, pools: [], spits: [], meshes: [], room: null, win: false, endMsg: '', farT: 0, sirenT: 0 };
 const zmSv = () => actors.filter(a => a.team === 'CT' && !a.isHostage);
 const zmStanding = s => s.alive && !s.downed && !s.zmPin;
 
 // ---------------------------------------------------------------------
-//  外觀:殭屍皮膚、衣服沾血 (加在 T 陣營外觀清單後面,選單不會列出)
+//  外觀:殭屍皮膚、衣服沾血 (加在 T 陣營外觀清單後面,選單不會列出;第一次用到才產生貼圖)
 // ---------------------------------------------------------------------
 {
-  const B = SKINS.T.length;
-  ZK.common.skins = [B, B + 1, B + 2]; ZK.leaper.skin = B + 3; ZK.bloater.skin = B + 4; ZK.spitter.skin = B + 5; ZK.brute.skin = B + 6;
-  const zs = (o) => Object.assign({ zkind: 'common', face: 'zombie', head: 'none', noVest: true, gore: true, vest: [0.3, 0.3, 0.3], gear: [0.2, 0.18, 0.15], hair: [0.12, 0.1, 0.08], boots: [0.12, 0.1, 0.08], skin: [0.46, 0.47, 0.4] }, o, { glove: o.skin || [0.46, 0.47, 0.4], hat: o.skin || [0.46, 0.47, 0.4] });
-  SKINS.T.push(
-    zs({ name: '殭屍 (上班族)', shirt: { color: [0.62, 0.6, 0.52], plain: true }, pants: { color: [0.17, 0.17, 0.2], plain: true } }),
-    zs({ name: '殭屍 (工人)', shirt: { color: [0.22, 0.3, 0.42], plain: true }, pants: { color: [0.26, 0.3, 0.38], plain: true }, skin: [0.5, 0.48, 0.42], hair: [0.3, 0.22, 0.12] }),
-    zs({ name: '殭屍 (路人)', shirt: { color: [0.48, 0.34, 0.24], plain: true }, pants: { color: [0.3, 0.27, 0.2], plain: true }, skin: [0.43, 0.45, 0.39], hair: [0.05, 0.05, 0.05] }),
-    zs({ zkind: 'leaper', name: '撲咬者', shirt: { color: [0.16, 0.17, 0.19], plain: true }, pants: { color: [0.12, 0.12, 0.14], plain: true }, skin: [0.42, 0.42, 0.4], head: 'hood', hat: [0.15, 0.16, 0.18] }),
-    zs({ zkind: 'bloater', name: '爆裂者', shirt: { color: [0.5, 0.48, 0.32], plain: true }, pants: { color: [0.3, 0.26, 0.2], plain: true }, skin: [0.52, 0.52, 0.36], scale: [1.38, 1.0, 1.42] }),
-    zs({ zkind: 'spitter', name: '酸液者', shirt: { color: [0.34, 0.2, 0.3], plain: true }, pants: { color: [0.2, 0.15, 0.2], plain: true }, skin: [0.48, 0.5, 0.34], hair: [0.35, 0.3, 0.12] }),
-    zs({ zkind: 'brute', name: '巨屍', shirt: { color: [0.5, 0.5, 0.4], plain: true }, pants: { color: [0.22, 0.2, 0.18], plain: true }, skin: [0.48, 0.44, 0.4], scale: 1.45 }),
-  );
-  // 讓上衣跟皮膚同色 (巨屍沒穿上衣)
-  SKINS.T[SKINS.T.length - 1].shirt.color = SKINS.T[SKINS.T.length - 1].skin;
+  const B = SKINS.T.length, PALE = [0.5, 0.5, 0.46], GRAY = [0.45, 0.47, 0.42], BLUE = [0.43, 0.46, 0.49];
+  const zs = (o) => { const sk = o.skin || PALE; return Object.assign({ zkind: 'common', face: 'zombie', head: 'none', noVest: true, gore: true, vest: [0.3, 0.3, 0.3], gear: [0.2, 0.18, 0.15], hair: [0.1, 0.09, 0.08], boots: [0.12, 0.1, 0.08], skin: sk }, o, { glove: sk, hat: o.hat || sk }); };
+  const pl = c => ({ color: c, plain: true });
+  const list = [
+    zs({ name: '殭屍 (上班族)', shirt: pl([0.62, 0.6, 0.52]), pants: pl([0.17, 0.17, 0.2]) }),
+    zs({ name: '殭屍 (工人)', shirt: pl([0.22, 0.3, 0.42]), pants: pl([0.26, 0.3, 0.38]), skin: GRAY, hair: [0.3, 0.22, 0.12] }),
+    zs({ name: '殭屍 (路人)', shirt: pl([0.48, 0.34, 0.24]), pants: pl([0.3, 0.27, 0.2]), skin: BLUE }),
+    zs({ name: '殭屍 (醫護)', shirt: pl([0.42, 0.6, 0.58]), pants: pl([0.4, 0.58, 0.56]), skin: PALE, hair: [0.25, 0.18, 0.1] }),
+    zs({ name: '殭屍 (囚犯)', shirt: pl([0.78, 0.4, 0.12]), pants: pl([0.74, 0.38, 0.12]), skin: GRAY, hair: [0.02, 0.02, 0.02] }),
+    zs({ name: '殭屍 (病患)', shirt: pl([0.7, 0.74, 0.76]), pants: pl([0.62, 0.66, 0.68]), skin: BLUE, hair: [0.35, 0.33, 0.3] }),
+    zs({ name: '殭屍 (警察)', shirt: pl([0.13, 0.16, 0.27]), pants: pl([0.1, 0.11, 0.16]), skin: PALE, boots: [0.04, 0.04, 0.04] }),
+    zs({ name: '殭屍 (西裝)', shirt: pl([0.09, 0.09, 0.1]), pants: pl([0.08, 0.08, 0.09]), skin: GRAY, hair: [0.2, 0.2, 0.2] }),
+    zs({ name: '防暴屍', zvar: 'riot', shirt: pl([0.1, 0.12, 0.17]), pants: pl([0.09, 0.1, 0.13]), noVest: false, vest: [0.1, 0.1, 0.11], gear: [0.08, 0.08, 0.09], head: 'helmet', hat: [0.1, 0.1, 0.12], skin: BLUE, boots: [0.04, 0.04, 0.04] }),
+    zs({ zkind: 'leaper', name: '撲咬者', shirt: pl([0.16, 0.17, 0.19]), pants: pl([0.12, 0.12, 0.14]), skin: [0.42, 0.42, 0.4], head: 'hood', hat: [0.15, 0.16, 0.18], eye: 0xff5030 }),
+    zs({ zkind: 'bloater', name: '爆裂者', shirt: pl([0.5, 0.48, 0.32]), pants: pl([0.3, 0.26, 0.2]), skin: [0.52, 0.52, 0.36], scale: [1.38, 1.0, 1.42] }),
+    zs({ zkind: 'spitter', name: '酸液者', shirt: pl([0.34, 0.2, 0.3]), pants: pl([0.2, 0.15, 0.2]), skin: [0.48, 0.5, 0.34], hair: [0.35, 0.3, 0.12], eye: 0xb8ff40 }),
+    zs({ zkind: 'screamer', name: '尖叫者', shirt: pl([0.76, 0.76, 0.72]), pants: pl([0.6, 0.6, 0.58]), skin: [0.58, 0.58, 0.56], hair: [0.03, 0.03, 0.03], eye: 0xffffff }),
+    zs({ zkind: 'brute', name: '巨屍', shirt: pl([0.48, 0.44, 0.4]), pants: pl([0.22, 0.2, 0.18]), skin: [0.48, 0.44, 0.4], scale: 1.45, eye: 0xff3018 }),
+  ];
+  SKINS.T.push(...list);
+  list.forEach((sk, i) => { if (sk.zkind === 'common') ZK.common.skins.push(B + i); else ZK[sk.zkind].skin = B + i; });
+  ZK.riotSkin = B + list.findIndex(sk => sk.zvar === 'riot');
+  ZK.common.skins = ZK.common.skins.filter(i => i !== ZK.riotSkin);
 }
 const zmScaleOf = sk => !sk || !sk.scale ? 1 : Array.isArray(sk.scale) ? sk.scale[1] : sk.scale;
 
@@ -78,16 +91,31 @@ SFX.zRoar = [1, sr => { const o = DSP.arr(sr, 2.8); DSP.mix(o, zVoice(sr, 2.5, 5
 SFX.zSplat = [2, sr => { const o = DSP.arr(sr, 0.9); DSP.mix(o, sN(sr, 0.6, { type: 'lp', f0: 900, f1: 200, decay: 0.25, attack: 0.005 }), 0, 1); DSP.mix(o, sGR(sr, 0.6, { count: 30, glen: 0.03, f0: 300, f1: 1500 }), 0.02 * sr, 0.5); return DSP.norm(o, 0.9); }];
 SFX.zSpit = [2, sr => { const o = DSP.arr(sr, 0.5); DSP.mix(o, sN(sr, 0.35, { type: 'bp', f0: 1400, f1: 500, q: 1.2, decay: 0.12, attack: 0.01 }), 0, 1); return DSP.norm(o, 0.8); }];
 SFX.zAcid = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sGR(sr, 1.1, { count: 60, glen: 0.02, f0: 600, f1: 2600 }), 0, 1); DSP.mix(o, sN(sr, 1.1, { type: 'hp', f0: 3000, decay: 0.5 }), 0, 0.4); return DSP.norm(o, 0.7); }];
+SFX.zAlert = [4, sr => zVoice(sr, rand(0.6, 0.9), rand(300, 420), rand(160, 220), { rough: 0.75, att: 0.02, rel: 0.3, drive: 4, form: [[rand(800, 1000), 3, 1], [rand(1700, 2100), 4, 0.8], [3200, 5, 0.4]] })];
+SFX.zShriek = [1, sr => { const o = DSP.arr(sr, 2.6); for (let k = 0; k < 3; k++) DSP.mix(o, zVoice(sr, 2.2, 620 + k * 40, 900 + k * 60, { rough: 0.5, vib: 11, att: 0.08, rel: 0.6, drive: 5, form: [[1400, 2.5, 1], [2600, 3, 0.9], [4200, 4, 0.5]] }), k * 0.05 * sr, 1); return DSP.norm(o, 0.95); }];
+SFX.zFar = [4, sr => { const o = DSP.arr(sr, 3.5); const v = zVoice(sr, rand(1.5, 2.6), rand(200, 380), rand(100, 160), { rough: 0.7, att: 0.2, rel: 1, drive: 3, form: [[rand(600, 900), 3, 1], [rand(1300, 1800), 4, 0.6]] }); DSP.mix(o, v, 0, 1); DSP.mix(o, v, 0.18 * sr, 0.35); DSP.mix(o, v, 0.41 * sr, 0.15); return DSP.norm(o, 0.8); }];
+SFX.zAlarm = [1, sr => { const a = DSP.arr(sr, 2.4); let ph = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, f = 640 + 380 * (0.5 - 0.5 * Math.cos(t * TAU / 1.2)); ph += f / sr; a[i] = (((ph % 1) < 0.5 ? 1 : -1) * 0.6 + Math.sin(ph * TAU) * 0.4) * Math.min(1, t / 0.05, (2.4 - t) / 0.1); } return DSP.norm(a, 0.6); }];
+SFX.zDoor = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sM(sr, 1.1, [[92, 0.35, 1], [180, 0.25, 0.6], [410, 0.12, 0.4], [1230, 0.05, 0.2]]), 0, 1); DSP.mix(o, sN(sr, 0.3, { type: 'lp', f0: 700, decay: 0.08, attack: 0.002 }), 0, 0.8); return DSP.norm(o, 0.95); }];
 function zmSnd(a, name, vol = 0.8, range = 9) { if (nearCam(a.pos, range * 6)) Snd.play(name, { pos: new V3(a.pos.x, a.pos.y + 1.5, a.pos.z), vol, range, curve: 1.5, rev: 0.12 }); }
 
 // ---------------------------------------------------------------------
 //  角色:倖存者 (CT) + 殭屍池 (T)
 // ---------------------------------------------------------------------
-function zmMake(kind) {
-  const K = ZK[kind], skin = kind === 'common' ? pick(K.skins) : K.skin;
-  const a = makeActor(K.name, 'T', true, skin);
-  const sc = SKINS.T[skin].scale; a.zSeed = Math.random() * 100; a.zkind = kind; a.zScale = zmScaleOf(SKINS.T[skin]); a.zW = Array.isArray(sc) ? sc[0] : a.zScale; a.squad = 100; a.model.visible = false; a.weapons = [null, null, null, null, null];
+function zmMake(kind, zvar) {
+  const K = ZK[kind], skin = zvar === 'riot' ? ZK.riotSkin : kind === 'common' ? pick(K.skins) : K.skin;
+  const a = makeActor(zvar ? ZV[zvar].name : K.name, 'T', true, skin);
+  zmInitLook(a, skin); a.zBornVar = zvar || ''; a.squad = 100; a.model.visible = false; a.weapons = [null, null, null, null, null];
   actors.push(a); return a;
+}
+// 依外觀設定殭屍種類與體型 (主機和客人都用這個,結果一致)
+function zmInitLook(a, skin) {
+  const sk = SKINS.T[skin], sc = sk.scale;
+  a.zkind = sk.zkind; a.zScale = zmScaleOf(sk); a.zW = Array.isArray(sc) ? sc[0] : a.zScale; a.zVar = sk.zvar || '';
+}
+// 編號決定的個性 (主機和客人一致):種子、手勢
+function zmInitSeed(a, n = a.nid | 0) {
+  a.zSeed = n * 7.31 + 3.7;
+  a.zPose = a.zkind === 'brute' ? 0 : a.zkind !== 'common' ? 0 : (n * 5 + 1) % 4;
 }
 function zmSetupActors() {
   const names = shuffle(BOT_NAMES.slice()), hum = [{ me: 1 }];
@@ -100,10 +128,11 @@ function zmSetupActors() {
     a.squad = 0; actors.push(a);
   }
   const nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 : 36;
-  for (let i = 0; i < nC; i++) zmMake('common');
-  for (const k of ['leaper', 'bloater', 'spitter', 'brute']) ZM.spec[k] = zmMake(k);
+  for (let i = 0; i < nC; i++) zmMake('common', i % 9 === 4 ? 'riot' : i % 9 === 7 ? 'crawler' : i % 9 === 2 ? 'runner' : '');
+  for (const k of ZM_SPECIALS.concat('brute')) ZM.spec[k] = zmMake(k);
   ZM.brute = ZM.spec.brute;
-  for (const a of actors) { a.skill = DIFF[game.diff]; a.alive = false; }
+  NET.number();
+  for (const a of actors) { a.skill = DIFF[game.diff]; a.alive = false; if (a.zkind) zmInitSeed(a); }
   return pskin;
 }
 function zmLoadout(a, prim) {
@@ -128,27 +157,183 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
 }
 
 // ---------------------------------------------------------------------
-//  路線:起點 → 補給點 1 → 補給點 2 → 撤離點 (用地圖的包點與兩隊出生點)
+//  路線:起點 → 前進點 → 補給點 1 → 警報點 (撐到警報停) → 前進點 → 補給點 2 → 安全屋
+//  點從地圖的具名位置與路網挑,每段 32~80 m,後面的點不會落在前面走過的路上
 // ---------------------------------------------------------------------
+const ZM_ROUTE = [['way', '前進點 1'], ['cp', '補給點 1'], ['alarm', '警報點'], ['way', '前進點 2'], ['cp', '補給點 2']];
+const zmSegD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, 0, 1); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
+function zmComp(x, z) { const n = nearestNode(x, z, topGround(x, z)); return n ? n.c : -1; }
 function zmBuildRoute() {
-  const s = PTS.tsp, c = ['A', 'B', 'ctsp'].map(k => PTS[k]).filter(Boolean);
-  // 排列三個點 (補給點 1、補給點 2、撤離點):後面的點不能落在前面走過的路段旁邊 (不然還沒到就先經過了),同條件下挑總路程較短的
-  const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, 0, 1); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
-  let best = null, bs = 1e9;
-  const perms = c.length === 3 ? [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] : [c.map((_, i) => i)];
-  for (const o of perms) {
-    const r = [s].concat(o.map(i => c[i]));
-    let len = 0, bad = 0;
-    for (let k = 1; k < r.length; k++) {
-      len += Math.hypot(r[k][0] - r[k - 1][0], r[k][1] - r[k - 1][1]);
-      for (let m = k + 1; m < r.length; m++) if (segD(r[m], r[k - 1], r[k]) < 20) bad++;
+  const S = PTS.tsp, R = ZM.room, E = [R.ex, R.ez], comp = zmComp(S[0], S[1]);
+  // 候選點:地圖具名位置 + 每 10 m 取一個路網點 (要空曠、和起點連通、不在安全屋裡)
+  const cand = [];
+  for (const k in PTS) if (k !== 'tsp') cand.push(PTS[k]);
+  for (const n of NAV.nodes) if (Math.round(n.x) % 10 === 0 && Math.round(n.z) % 10 === 0) cand.push([n.x, n.z]);
+  const C = cand.filter(p => !zmInRoomXZ(p[0], p[1], 3) && zmComp(p[0], p[1]) === comp && areaFree(p[0], p[1], 1.2, topGround(p[0], p[1])));
+  let best = null, bs = -1e9;
+  for (let tr = 0; tr < 500; tr++) {
+    const r = [S]; let ok = true;
+    for (let k = 0; k < ZM_ROUTE.length && ok; k++) {
+      const prev = r[r.length - 1], last = k === ZM_ROUTE.length - 1;
+      const opts = C.filter(p => { const d = Math.hypot(p[0] - prev[0], p[1] - prev[1]); if (d < 32 || d > 80) return false; if (r.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 26)) return false; const de = Math.hypot(p[0] - E[0], p[1] - E[1]); return last ? de > 28 && de < 80 : de > 30; });
+      if (!opts.length) ok = false; else r.push(pick(opts));
     }
-    const sc = len + bad * 1000; if (sc < bs) { bs = sc; best = r; }
+    if (!ok) continue;
+    r.push(E);
+    let len = 0, bad = 0;
+    for (let k = 1; k < r.length; k++) { len += Math.hypot(r[k][0] - r[k - 1][0], r[k][1] - r[k - 1][1]); for (let m = k + 1; m < r.length; m++) if (zmSegD(r[m], r[k - 1], r[k]) < 14) bad++; }
+    const sc = len - bad * 400 + rand(0, 40); if (sc > bs) { bs = sc; best = r; }
   }
-  ZM.pts = best.map((p, i) => ({ x: p[0], z: p[1], kind: i === 0 ? 'start' : i === best.length - 1 ? 'end' : 'cp', name: i === 0 ? '起點' : i === best.length - 1 ? '撤離點' : '補給點 ' + i }));
-  ZM.pts.forEach((P, i) => { P.i = i; P.y = topGround(P.x, P.z); P.kits = 4; });
+  if (!best) {      // 找不到就退回舊路線 (包點 → 包點 → 安全屋)
+    best = [S].concat(['A', 'B'].map(k => PTS[k]).filter(Boolean), [E]);
+    while (best.length < ZM_ROUTE.length + 2) best.splice(best.length - 1, 0, best[best.length - 2]);
+  }
+  ZM.pts = best.map((p, i) => {
+    const k = i === 0 ? ['start', '起點'] : i === best.length - 1 ? ['end', '安全屋'] : ZM_ROUTE[i - 1];
+    return { x: p[0], z: p[1], kind: k[0], name: k[1] };
+  });
+  zmPtsInit();
 }
-// 補給箱 (彈藥箱 + 急救包) 與目標光柱
+function zmBuildRouteNoRoom(P) {
+  ZM.room = { cx: P[0], cz: P[1], ex: P[0], ez: P[1], fake: true };
+  zmBuildRoute(); ZM.room = null;
+}
+function zmPtsInit() {
+  ZM.pts.forEach((P, i) => { P.i = i; P.y = P.kind === 'end' && ZM.room ? ZM.room.y : topGround(P.x, P.z); P.kits = 4; });
+  let cp = 0; for (const P of ZM.pts) if (P.kind === 'cp') P.tier = ++cp;
+}
+
+// ---------------------------------------------------------------------
+//  安全屋:鋼筋水泥小屋 + 可以開關的鐵門 (關門時門是一塊碰撞方塊)
+//  rot 0:門在 -z 面;1:門在 +x 面;2:門在 +z 面;3:門在 -x 面
+// ---------------------------------------------------------------------
+const ZM_RW = 8.2, ZM_RD = 6.6, ZM_RH = 3.1, ZM_RT = 0.28, ZM_DW = 1.9, ZM_DH = 2.4;
+function zmRoomAxes(rot) {   // 門的外側方向 (fx,fz) 與沿牆方向 (sx,sz)
+  return [[0, -1, 1, 0], [1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1]][rot];
+}
+function zmRoomHalf(rot) { return rot % 2 ? [ZM_RD / 2, ZM_RW / 2] : [ZM_RW / 2, ZM_RD / 2]; }
+function zmRoomFits(cx, cz, rot) {
+  const [hx, hz] = zmRoomHalf(rot), y = topGround(cx, cz), m = 1.6;
+  for (let x = cx - hx - m; x <= cx + hx + m + 0.01; x += 1) for (let z = cz - hz - m; z <= cz + hz + m + 0.01; z += 1) {
+    if (!isWalkCell(x, z)) return false;
+    if (Math.abs(groundAt(x, z, y + 1) - y) > 0.3) return false;
+    if (!boxFree(x, z, 0.3, y + 0.1, y + ZM_RH + 0.6)) return false;
+  }
+  const [fx, fz] = zmRoomAxes(rot), dd = (rot % 2 ? hx : hz);
+  for (let k = 1; k <= 4; k++) { const x = cx + fx * (dd + k), z = cz + fz * (dd + k); if (!isWalkCell(x, z) || !areaFree(x, z, 0.8, y)) return false; }
+  return { y };
+}
+function zmFindRoom() {
+  const S = PTS.tsp, out = [];
+  let far = 0; for (const n of NAV.nodes) far = Math.max(far, Math.hypot(n.x - S[0], n.z - S[1]));
+  const st = NAV.step || 2, x0 = MAP.minX + 1, z0 = MAP.minZ + 1;
+  for (let k = 0; k < NAV.nodes.length; k += 3) {
+    const n = NAV.nodes[k], d = Math.hypot(n.x - S[0], n.z - S[1]);
+    if (d < far * 0.55) continue;
+    for (const rot of [0, 1, 2, 3]) {
+      // 門的中心對齊路網格線,門口一定有路網節點穿過
+      const [fx, fz, sx] = zmRoomAxes(rot);
+      let cx = n.x, cz = n.z;
+      if (sx) cx = x0 + Math.round((cx - x0) / st) * st; else cz = z0 + Math.round((cz - z0) / st) * st;
+      const f = zmRoomFits(cx, cz, rot); if (f) out.push({ cx, cz, rot, y: f.y, d });
+    }
+  }
+  out.sort((a, b) => b.d - a.d);
+  return out.length ? pick(out.slice(0, 8)) : null;
+}
+function zmRoomMats() {
+  const M = zmMats();
+  if (!M.door) {
+    const c = makeCanvas(128, 160), g = c.getContext('2d');
+    g.fillStyle = '#3a4a3c'; g.fillRect(0, 0, 128, 160);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${90 + Math.random() * 60 | 0},${40 + Math.random() * 30 | 0},20,${Math.random() * 0.25})`; g.fillRect(Math.random() * 128, Math.random() * 160, 2 + Math.random() * 5, 1 + Math.random() * 3); }
+    g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3; g.strokeRect(6, 6, 116, 148); g.strokeRect(14, 14, 100, 60); g.strokeRect(14, 86, 100, 60);
+    g.fillStyle = 'rgba(235,235,220,.85)'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('安全屋', 64, 54);
+    M.door = std({ map: canvasTex(c, { srgb: true, repeat: false }), roughness: 0.55, metalness: 0.55 });
+    M.lamp = new THREE.MeshBasicMaterial({ color: 0x8cff9a, toneMapped: false });
+    M.lampOff = new THREE.MeshBasicMaterial({ color: 0xff5a40, toneMapped: false });
+    M.cot = std({ color: 0x4d5a3c, roughness: 0.9 });
+  }
+  return M;
+}
+// 建造 (主機、客人都跑這個):碰撞方塊加進世界,重建碰撞格與路網
+function zmBuildRoom(R) {
+  const M = zmRoomMats(), [fx, fz, sx, sz] = zmRoomAxes(R.rot), [hx, hz] = zmRoomHalf(R.rot), y = R.y, t = ZM_RT;
+  R.boxes = []; R.hx = hx; R.hz = hz;
+  const box = (x1, z1, x2, z2, y1, y2, mat, vis = true) => {
+    const b = { min: { x: Math.min(x1, x2), y: y1, z: Math.min(z1, z2) }, max: { x: Math.max(x1, x2), y: y2, z: Math.max(z1, z2) }, mat: 'concrete' };
+    boxes.push(b); R.boxes.push(b);
+    if (vis) { const w = b.max.x - b.min.x, h = y2 - y1, d = b.max.z - b.min.z, cx = (b.min.x + b.max.x) / 2, cy = (y1 + y2) / 2, cz = (b.min.z + b.max.z) / 2, geo = mapGeo(w, h, d, cx, cy, cz, TEXSCALE.concrete || 3, false); geo.translate(cx, cy, cz); const m = zmAddMesh(new THREE.Mesh(geo, mat)); m.castShadow = true; m.receiveShadow = true; }
+    return b;
+  };
+  const wm = MATS.concrete || MATS.wall, X0 = R.cx - hx, X1 = R.cx + hx, Z0 = R.cz - hz, Z1 = R.cz + hz, top = y + ZM_RH;
+  // 四面牆 (門那面留一個門洞) + 屋頂
+  const walls = [['-z', X0, Z0, X1, Z0 + t], ['+z', X0, Z1 - t, X1, Z1], ['-x', X0, Z0, X0 + t, Z1], ['+x', X1 - t, Z0, X1, Z1]];
+  const doorSide = ['-z', '+x', '+z', '-x'][R.rot], half = ZM_DW / 2;
+  for (const [side, a, b, c, d] of walls) {
+    if (side !== doorSide) { box(a, b, c, d, y, top, wm); continue; }
+    if (sx) { box(a, b, R.cx - half, d, y, top, wm); box(R.cx + half, b, c, d, y, top, wm); box(R.cx - half, b, R.cx + half, d, y + ZM_DH, top, wm); }
+    else { box(a, b, c, R.cz - half, y, top, wm); box(a, R.cz + half, c, d, y, top, wm); box(a, R.cz - half, c, R.cz + half, y + ZM_DH, top, wm); }
+  }
+  box(X0 - 0.15, Z0 - 0.15, X1 + 0.15, Z1 + 0.15, top, top + 0.25, wm);
+  // 門:鉸鏈在門洞一側,開門時往外轉 100°
+  const wallC = sx ? (R.rot === 0 ? Z0 + t / 2 : Z1 - t / 2) : (R.rot === 1 ? X1 - t / 2 : X0 + t / 2);
+  const dx = sx ? R.cx : wallC, dz = sx ? wallC : R.cz;
+  R.door = { x: dx, z: dz, closed: false, ang: 0 };
+  R.door.box = sx ? { min: { x: R.cx - half, y, z: wallC - 0.08 }, max: { x: R.cx + half, y: y + ZM_DH, z: wallC + 0.08 }, mat: 'metal' } : { min: { x: wallC - 0.08, y, z: R.cz - half }, max: { x: wallC + 0.08, y: y + ZM_DH, z: R.cz + half }, mat: 'metal' };
+  const hinge = new THREE.Group(); hinge.position.set(dx - sx * half, y, dz - sz * half); hinge.rotation.y = Math.atan2(-sz, sx); R.door.baseY = hinge.rotation.y; R.door.ang = 1.75; hinge.rotation.y -= 1.75;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(ZM_DW - 0.06, ZM_DH - 0.04, 0.09), M.door); leaf.position.set((ZM_DW - 0.06) / 2, ZM_DH / 2, 0); leaf.castShadow = true; hinge.add(leaf);
+  const knob = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.25, 0.14), M.canM); knob.position.set(ZM_DW - 0.25, 1.05, 0); hinge.add(knob);
+  zmAddMesh(hinge); R.door.hinge = hinge;
+  // 門上方的燈:沒關門紅燈,關上變綠燈
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.14), M.lampOff); lamp.position.set(dx + fx * 0.25, y + ZM_DH + 0.3, dz + fz * 0.25); zmAddMesh(lamp); R.door.lamp = lamp;
+  // 室內:行軍床、暖色燈
+  const bk = ZM_RD / 2 - 1.25;
+  for (const k of [-2.6, -1.4]) { const cot = new THREE.Mesh(new THREE.BoxGeometry(sx ? 0.8 : 1.9, 0.42, sx ? 1.9 : 0.8), M.cot); cot.position.set(R.cx - fx * bk + sx * k, y + 0.21, R.cz - fz * bk + sz * k); cot.receiveShadow = true; zmAddMesh(cot); }
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })); bulb.position.set(R.cx, top - 0.25, R.cz); zmAddMesh(bulb);
+  const pl = new THREE.PointLight(0xffc890, 1.6, 10, 1.6); pl.position.set(R.cx, top - 0.45, R.cz); zmAddMesh(pl);
+  // 室內中心 (目標點) 與門外一點
+  R.ix = R.cx; R.iz = R.cz; R.ex = R.cx; R.ez = R.cz;
+  buildCollisionGrid();
+  NAV.nodes = []; NAV.grid = []; buildNav();
+}
+function zmRemoveRoom() {
+  const R = ZM.room; if (!R) return;
+  const rm = new Set(R.boxes); if (R.door && R.door.closed) rm.add(R.door.box);
+  for (let i = boxes.length - 1; i >= 0; i--) if (rm.has(boxes[i])) boxes.splice(i, 1);
+  ZM.room = null;
+  buildCollisionGrid(); NAV.nodes = []; NAV.grid = []; buildNav();
+}
+function zmInRoomXZ(x, z, pad = 0) { const R = ZM.room; return !!R && Math.abs(x - R.cx) < R.hx - ZM_RT + pad && Math.abs(z - R.cz) < R.hz - ZM_RT + pad; }
+function zmInRoom(a) { const R = ZM.room; return !!R && zmInRoomXZ(a.pos.x, a.pos.z, -0.15) && Math.abs(a.pos.y - R.y) < 1.5; }
+function zmDoorNear(a) { const D = ZM.room && ZM.room.door; return D && Math.hypot(a.pos.x - D.x, a.pos.z - D.z) < 2.1 && Math.abs(a.pos.y - ZM.room.y) < 1.6 ? D : null; }
+// 開關門 (只有主機改狀態);門口有人或殭屍擋著就關不上
+function zmDoorToggle(a, want) {
+  const R = ZM.room, D = R && R.door; if (!D) return false;
+  const close = want == null ? !D.closed : !!want; if (close === D.closed) return false;
+  if (close) {
+    const b = D.box;
+    for (const o of actors) if (o.alive && o.pos.x + 0.4 > b.min.x && o.pos.x - 0.4 < b.max.x && o.pos.z + 0.4 > b.min.z && o.pos.z - 0.4 < b.max.z && Math.abs(o.pos.y - R.y) < 1.5) { if (a) hintA(a, '門口有' + (o.zkind ? '殭屍' : '人') + '擋住,關不上', 1.5); return false; }
+  }
+  zmDoorSet(close, a);
+  NET.ev({ t: 'zdr', c: close ? 1 : 0, a: a ? a.nid : -1 });
+  return true;
+}
+function zmDoorSet(close, a) {
+  const R = ZM.room, D = R && R.door; if (!D || D.closed === close) return;
+  D.closed = close;
+  { const i = boxes.indexOf(D.box); if (close && i < 0) boxes.push(D.box); if (!close && i >= 0) boxes.splice(i, 1); buildCollisionGrid(); }
+  D.lamp.material = close ? zmRoomMats().lamp : zmRoomMats().lampOff;
+  Snd.play('zDoor', { pos: new V3(D.x, R.y + 1.2, D.z), vol: 1, range: 14, curve: 1.3, rev: 0.15 });
+  if (a && a !== player && nearCam(new V3(D.x, R.y, D.z), 40)) HUD.hint(a.name + (close ? ' 關上了安全屋的門' : ' 打開了安全屋的門'), 2);
+}
+function zmDoorAnim(dt) {
+  const D = ZM.room && ZM.room.door; if (!D) return;
+  D.ang += ((D.closed ? 0 : 1.75) - D.ang) * Math.min(1, dt * 6);
+  D.hinge.rotation.y = D.baseY - D.ang;
+}
+
+// 補給箱 (彈藥箱 + 急救包)、警報器、目標光柱
 let ZM_GEO = null;
 function zmMats() {
   if (ZM_GEO) return ZM_GEO;
@@ -163,34 +348,59 @@ function zmMats() {
     pool: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
     poolM: new THREE.MeshBasicMaterial({ color: 0x8cff2a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false }),
     spitM: new THREE.SpriteMaterial({ map: TEX.spark, color: 0x9cff3a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }),
+    sirenM: new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }), poleM: std({ color: 0x55585c, roughness: 0.5, metalness: 0.6 }),
   };
   return ZM_GEO;
 }
 function zmAddMesh(m) { scene.add(m); ZM.meshes.push(m); return m; }
+function zmCrateAt(P, x, z, ry) {
+  const M = zmMats(), y = topGround(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
+  const cr = new THREE.Mesh(M.crate, M.crateM); cr.position.y = 0.25; g.add(cr);
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(M.can, M.canM); m.position.set(-0.32 + (i % 2) * 0.62, 0.63, (i < 2 ? -0.13 : 0.13)); g.add(m); }
+  const kits = [];
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(M.kit, M.kitM); m.position.set(-0.36 + i * 0.24, 0.81 + (i % 2) * 0.01, 0); m.rotation.y = rand(-0.2, 0.2); g.add(m); kits.push(m); }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  zmAddMesh(g); P.crate = { x, y, z, g, kits };
+}
 function zmBuildProps() {
   const M = zmMats();
   for (const P of ZM.pts) {
-    if (P.kind === 'end') continue;
-    // 補給箱放在旁邊不擋路的空地
-    let x = P.x, z = P.z;
-    for (let k = 0; k < 30; k++) { const a = Math.random() * TAU, r = rand(2, 4.5), xx = P.x + Math.cos(a) * r, zz = P.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - P.y) < 0.4 && boxFree(xx, zz, 0.9, yy + 0.05, yy + 1.4)) { x = xx; z = zz; break; } }
-    const y = topGround(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rand(0, TAU);
-    const cr = new THREE.Mesh(M.crate, M.crateM); cr.position.y = 0.25; g.add(cr);
-    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(M.can, M.canM); m.position.set(-0.32 + (i % 2) * 0.62, 0.63, (i < 2 ? -0.13 : 0.13)); g.add(m); }
-    const kits = [];
-    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(M.kit, M.kitM); m.position.set(-0.36 + i * 0.24, 0.81 + (i % 2) * 0.01, 0); m.rotation.y = rand(-0.2, 0.2); g.add(m); kits.push(m); }
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    zmAddMesh(g); P.crate = { x, y, z, g, kits };
+    if (P.kind === 'cp') {
+      // 補給箱放在旁邊不擋路的空地
+      let x = P.x, z = P.z;
+      for (let k = 0; k < 30; k++) { const a = Math.random() * TAU, r = rand(2, 4.5), xx = P.x + Math.cos(a) * r, zz = P.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - P.y) < 0.4 && boxFree(xx, zz, 0.9, yy + 0.05, yy + 1.4)) { x = xx; z = zz; break; } }
+      zmCrateAt(P, x, z, rand(0, TAU));
+    } else if (P.kind === 'end' && ZM.room) {
+      const R = ZM.room, [fx, fz, sx, sz] = zmRoomAxes(R.rot), bk = ZM_RD / 2 - 0.9, sd = ZM_RW / 2 - 1.3;      // 安全屋裡靠牆放一個補給箱
+      zmCrateAt(P, R.cx - fx * bk + sx * sd, R.cz - fz * bk + sz * sd, Math.atan2(sx, sz));
+    } else if (P.kind === 'alarm') {
+      // 警報器:鐵柱 + 會轉的紅燈
+      const g = new THREE.Group(), y = topGround(P.x, P.z); g.position.set(P.x + 1.5, y, P.z + 1.5);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 10), M.poleM); pole.position.y = 1.6; g.add(pole);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.3), M.poleM); box.position.y = 1.2; g.add(box);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12), M.sirenM); lamp.position.y = 3.3; g.add(lamp);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.4, 12, 1, true), M.poleM); horn.rotation.z = Math.PI / 2; horn.position.set(0.25, 2.9, 0); g.add(horn);
+      zmAddMesh(g); P.siren = lamp;
+    }
   }
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
 }
 function zmCrateKits(P) { if (P.crate) P.crate.kits.forEach((m, i) => { m.visible = i < P.kits; }); }
 function zmClear() {
+  zmRemoveRoom();
   for (const m of ZM.meshes) scene.remove(m); ZM.meshes = [];
   for (const p of ZM.pools) scene.remove(p.mesh); ZM.pools = [];
   for (const s of ZM.spits) scene.remove(s.mesh); ZM.spits = [];
   ZM.beam = null;
   const b = $('zmBar'); if (b) b.classList.add('hide'); const tp = $('zmTeam'); if (tp) tp.classList.add('hide'); const bl = $('zmBile'); if (bl) bl.style.opacity = 0;
+}
+// 黃昏、起霧:整張地圖暗下來
+function zmAtmos() {
+  const def = MAPDEFS[CUR_MAP] || MAPDEFS.dust, th = def.theme, sd = th.sunDir;
+  applyTheme(Object.assign({}, th, {
+    sun: 0xff8a5a, sunI: 0.85, hemi: [0x56607a, 0x2c2826, 0.5], fog: 0x3e4246, fogD: 0.0145, sunDir: [sd[0], 0.2, sd[2]],
+    sky: { zen: [0.1, 0.11, 0.16], hor: [0.4, 0.33, 0.31], gnd: [0.2, 0.18, 0.16], glow: [1, 0.42, 0.22], glowI: 0.75, cld: [0.28, 0.28, 0.32], cldLit: [0.85, 0.45, 0.32], cldK: 0.7 },
+  }));
 }
 function zmGroundItems(P, list) {
   for (const id of list) {
@@ -207,10 +417,15 @@ function zmGroundItems(P, list) {
 function zmStart() {
   game.round = 1;
   clearRoundObjects(); if (decals.length > 140) clearDecals();
-  zmClear(); zmBuildRoute(); zmBuildProps();
+  zmClear(); zmAtmos();
+  const R = zmFindRoom();
+  if (R) { ZM.room = R; zmBuildRoom(R); }
+  else { const P = PTS.B || PTS.A; ZM.room = null; ZM.noRoom = P; }
+  if (!ZM.room) { const P = ZM.noRoom; ZM.room = null; zmBuildRouteNoRoom(P); } else zmBuildRoute();
+  zmBuildProps();
   const t = game.time, D = zmD();
-  Object.assign(ZM, { stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: t + rand(50, 70), hordeLeft: 0, hordeSpT: 0, hordeSpot: null, ambT: t + 2, brute1: false, brute2: false, win: false, endMsg: '', over: false });
-  ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75) };
+  Object.assign(ZM, { stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: t + rand(50, 70), hordeLeft: 0, hordeSpT: 0, hordeSpot: null, ambT: t + 2, brute1: false, brute2: false, brute3: false, win: false, endMsg: '', over: false, farT: t + 6, sirenT: 0, inT: 0 });
+  ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75), screamer: t + rand(70, 95) };
   const S = ZM.pts[0], sv = zmSv(), sp = spawnPoints('T');
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
   sv.forEach((a, i) => { a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)]; zmSpawnSurv(a, p[0], p[1], face, 100, a.isBot ? pick(['mp5', 'm3', 'ump45', 'tmp']) : 'mp5'); });
@@ -223,7 +438,7 @@ function zmStart() {
   $('deadInfo').classList.add('hide');
 }
 function zmIntro() {
-  HUD.center('屍潮求生', `和隊友穿過屍群,經過補給點抵達撤離點 · H 急救包 · 按住 E 救起倒地隊友 · 補給箱按 E 補彈藥`, 8, '#a6f07a');
+  HUD.center('屍潮求生', `天快黑了 — 和隊友穿過屍群,經過補給點、撐過警報,躲進安全屋把門關上 · H 急救包 · 按住 E 救人 · 補給箱按 E`, 8, '#a6f07a');
 }
 
 // ---------------------------------------------------------------------
@@ -236,7 +451,7 @@ function zmHiddenSpot(minD, maxD, ahead) {
   for (let k = 0; k < 45; k++) {
     const n = N[(Math.random() * N.length) | 0]; let dmin = 1e9;
     for (const s of sv) dmin = Math.min(dmin, Math.hypot(n.x - s.pos.x, n.z - s.pos.z));
-    if (dmin < minD || dmin > maxD) continue;
+    if (dmin < minD || dmin > maxD || zmInRoomXZ(n.x, n.z, 1)) continue;
     if (ahead && k < 30 && Math.hypot(n.x - obj.x, n.z - obj.z) > objD + 6) continue;   // 多半出現在前進方向
     const y = n.y != null ? n.y : topGround(n.x, n.z);
     if (sv.some(s => los(s.pos.x, s.pos.y + s.eyeH, s.pos.z, n.x, y + 1.5, n.z) || los(s.pos.x, s.pos.y + s.eyeH, s.pos.z, n.x, y + 0.4, n.z))) continue;
@@ -250,9 +465,11 @@ function zmSpawnAt(z, P, rush) {
   let x = P.x + rand(-1.5, 1.5), zz = P.z + rand(-1.5, 1.5), y = groundAt(x, zz, P.y + 1.5);
   if (Math.abs(y - P.y) > 0.6 || !boxFree(x, zz, PR, y + 0.05, y + STAND_H)) { x = P.x; zz = P.z; y = P.y; }
   z.pos.set(x, y, zz); z.vel.set(0, 0, 0); z.tp = (z.tp | 0) + 1; z.inp = null; z.yaw = rand(0, TAU); z.pitch = 0;
-  z.hp = Math.round(K.hp * (z.zkind === 'brute' ? zmD().bruteHp : 1)); z.alive = true; z.downed = false; z.crouch = false; z.height = STAND_H; z.eyeH = STAND_EYE; z.onGround = true;
+  z.zCrawl = z.zBornVar === 'crawler';
+  const V = ZV[z.zBornVar || z.zVar];
+  z.hp = V ? V.hp : Math.round(K.hp * (z.zkind === 'brute' ? zmD().bruteHp : 1)); z.alive = true; z.downed = false; z.crouch = false; z.height = STAND_H; z.eyeH = STAND_EYE; z.onGround = true;
   z.deathT = 0; z.sched = []; z.target = null; z.targetVis = false; z.path = null; z.zst = rush ? 'chase' : 'idle'; z.zRush = !!rush; z.lp = 0; z.zPin = null;
-  z.atkT = t + 0.4; z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
+  z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
   z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0);
   return true;
@@ -272,7 +489,7 @@ function zmFreeCommon() {
 function zmRecycle(z) { z.alive = false; z.hp = 0; z.zDeadT = game.time - 30; z.model.visible = false; z.tp = (z.tp | 0) + 1; z.pos.y = -60; }
 function zmLive(kind) { let n = 0; for (const z of actors) if (z.zkind === kind && z.alive) n++; return n; }
 function zmAggro(z, s) {
-  if (z.zst !== 'chase') { z.zst = 'chase'; if (Math.random() < 0.5) zmSnd(z, 'zGroan', 0.8, 10); }
+  if (z.zst !== 'chase') { z.zst = 'chase'; if (Math.random() < 0.55) { zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); NET.ev({ t: 'zal', i: z.nid }); } }
   if (s) z.target = s;
 }
 // 開槍、腳步聲:附近的殭屍會被吸引過來
@@ -280,10 +497,20 @@ function zmHear(src, pos, radius) {
   const r = radius * 0.6;
   for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < r) zmAggro(z, src && src.team === 'CT' ? src : null);
 }
-function zmOnHurt(z, att) {
+function zmOnHurt(z, att, part) {
   if (!z.zkind) return;
   zmAggro(z, att && att.team === 'CT' ? att : null);
   if (z.zkind === 'common') z.stunT = game.time + 0.12;          // 中彈會踉蹌一下
+  // 腿被打斷:倒在地上用爬的繼續追
+  if (z.zkind === 'common' && part === 'legs' && !z.zCrawl && z.hp > 0 && z.zVar !== 'riot' && Math.random() < 0.45) { z.zCrawl = true; z.stunT = game.time + 0.6; zmSnd(z, 'zAlert', 1, 9); }
+}
+// 防暴屍:正面有護具,子彈打在身體、頭盔正面幾乎無效
+function zmArmor(v, att, part) {
+  if (v.zVar !== 'riot' || !att || part === 'legs') return 1;
+  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), dx = att.pos.x - v.pos.x, dz = att.pos.z - v.pos.z, d = Math.hypot(dx, dz) || 1;
+  if ((fx * dx + fz * dz) / d < 0.35) return 1;                 // 從側面、背後打
+  if (nearCam(v.pos, 30)) Snd.play('kevlar', { pos: new V3(v.pos.x, v.pos.y + 1.3, v.pos.z), vol: 0.7, range: 6, curve: 1.6 });
+  return part === 'head' ? 0.25 : 0.1;
 }
 function zmPickTarget(z) {
   const t = game.time; let best = null, bd = 1e9;
@@ -340,10 +567,11 @@ function zmZombie(z, dt) {
   else if (z.zst === 'chase' && tg && tg.alive) {
     const dx = tg.pos.x - z.pos.x, dz = tg.pos.z - z.pos.z, d = Math.hypot(dx, dz) || 0.01, dy = tg.pos.y - z.pos.y;
     if (z.zkind === 'leaper' && zmLeaper(z, tg, d, dx, dz, dy, dt)) return;
+    if (z.zkind === 'screamer' && zmScreamer(z, tg, d, dt)) return;
     if (z.zkind === 'bloater' && d < 1.9 && Math.abs(dy) < 1.6) { killActor(z, null, '自爆'); return; }
     let keep = 0;
-    if (z.zkind === 'spitter') {
-      if (z.see && d < 30 && t > z.spCD) { z.spCD = t + rand(6, 9); zmSpit(z, tg); }
+    if (z.zkind === 'spitter' || z.zkind === 'screamer') {
+      if (z.zkind === 'spitter' && z.see && d < 30 && t > z.spCD) { z.spCD = t + rand(6, 9); zmSpit(z, tg); }
       if (z.see && d < 11) keep = -1; else if (z.see && d < 24) keep = 0.0001;
     }
     if (d < K.reach && Math.abs(dy) < 1.6 && !keep) {
@@ -353,7 +581,7 @@ function zmZombie(z, dt) {
     } else if (keep < 0) { wx = -dx / d; wz = -dz / d; spd = K.run * 0.7; face = yawTo(dx, dz); }
     else if (keep > 0) { face = yawTo(dx, dz); wx = Math.cos(face) * Math.sin(t * 0.7 + z.zSeed); wz = -Math.sin(face) * Math.sin(t * 0.7 + z.zSeed); spd = 1.4; }
     else {
-      spd = K.run * (z.zkind === 'common' ? 0.92 + 0.16 * (z.zSeed % 1) : 1);
+      spd = zmRun(z);
       const wp = !z.direct && z.path && z.path[z.pathIdx];
       if (wp) {
         const ex = wp.x - z.pos.x, ez = wp.z - z.pos.z, ed = Math.hypot(ex, ez);
@@ -388,6 +616,27 @@ function zmZombie(z, dt) {
     z.lastPos.copy(z.pos); z.stuckCheckT = t + 0.6;
   }
   if (z.pos.y < -30) zmRecycle(z);
+}
+function zmRun(z) {
+  if (z.zCrawl) return ZV.crawler.run;
+  const V = ZV[z.zBornVar || z.zVar]; if (V) return V.run * (0.95 + 0.1 * (z.zSeed % 1));
+  return ZK[z.zkind].run * (z.zkind === 'common' ? 0.92 + 0.16 * (z.zSeed % 1) : 1);
+}
+// 尖叫者:遠遠看到倖存者就停下來尖叫,引來一大群殭屍;要趁牠叫完之前打死
+function zmScreamer(z, tg, d, dt) {
+  const t = game.time;
+  if (z.scT) {
+    z.vel.x *= 0.7; z.vel.z *= 0.7; moveActor(z, dt);
+    z.yaw += clamp(angDiff(z.yaw, yawTo(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z)), -6 * dt, 6 * dt);
+    if (t >= z.scT) { z.scT = 0; z.scCD = t + rand(14, 20); ZM.hordeLeft += 14; ZM.hordeSpot = null; zmScreamFx(z, true); NET.ev({ t: 'zsc', i: z.nid, d: 1 }); }
+    return true;
+  }
+  if (z.see && d > 7 && d < 38 && t > z.scCD) { z.scT = t + 2.2; z.zAtkAt = t; zmScreamFx(z, false); NET.ev({ t: 'zsc', i: z.nid, d: 0 }); return true; }
+  return false;
+}
+function zmScreamFx(z, done) {
+  if (!done) { zmSnd(z, 'zShriek', 1.2, 30); if (nearCam(z.pos, 60)) HUD.hint('尖叫者在尖叫!快打死牠,不然會引來屍群', 2.2); }
+  else HUD.center('', '尖叫者引來了屍群!', 2.5, '#ff8a5a');
 }
 // 撲咬者:蹲低蓄力,往目標撲過去;撲中就壓住不放,要隊友把它打死
 function zmLeaper(z, tg, d, dx, dz, dy, dt) {
@@ -513,7 +762,7 @@ function zmDirector(dt) {
   }
   // 屍潮
   if (t > ZM.hordeT) {
-    ZM.hordeT = t + (ZM.finEnd ? rand(20, 26) : rand(D.gap[0], D.gap[1]));
+    ZM.hordeT = t + (ZM.finEnd ? rand(17, 22) : rand(D.gap[0], D.gap[1]));
     ZM.hordeLeft += Math.round(D.horde * (ZM.finEnd ? 1.25 : 1)); ZM.hordeSpot = null;
     zmHordeFx(); NET.ev({ t: 'zhd' });
   }
@@ -524,13 +773,14 @@ function zmDirector(dt) {
   }
   // 屍體:過一陣子、離鏡頭遠了就收掉
   // 特殊殭屍
-  for (const k of ['leaper', 'bloater', 'spitter']) {
+  for (const k of ZM_SPECIALS) {
     const z = ZM.spec[k]; if (!z || z.alive || t < ZM.spT[k]) continue;
     if (zmSpawnAt(z, zmHiddenSpot(22, 45, true), true)) ZM.spT[k] = 1e9; else ZM.spT[k] = t + 3;
   }
   // 巨屍:抵達第一個補給點之後一陣子,以及撤離倒數的一半
   if (!ZM.brute1 && ZM.stage >= 1 && ZM.cpT && t > ZM.cpT + 40 && !ZM.finEnd) { if (zmBruteSpawn()) ZM.brute1 = true; }
   if (ZM.finEnd && !ZM.brute2 && t > (ZM.finT0 + ZM.finEnd) / 2) { if (zmBruteSpawn()) ZM.brute2 = true; }
+  if (!ZM.brute3 && ZM.stage === ZM.pts.length - 2 && t > ZM.cpT + 30) { if (zmBruteSpawn()) ZM.brute3 = true; }
 }
 function zmBruteSpawn() {
   const z = ZM.brute; if (!z || z.alive) return true;
@@ -604,42 +854,63 @@ function zmSurvivors(dt) {
       if (P) { const w = s.weapons[0]; if ((w && w.res < (w.def.mag || 30) * 3) || (!s.zKit && P.kits) || !s.nades.he) zmUse(s); }
     }
   }
-  // 抵達下一個目標
+  // 警報:撐到時間到
+  if (ZM.finEnd && t >= ZM.finEnd) { ZM.finEnd = 0; zmAlarmOff(); }
+  // 抵達下一個目標 (安全屋要走進屋裡)
   const N = ZM.pts[ZM.stage + 1];
-  if (N && zmSv().some(s => zmStanding(s) && Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < (N.kind === 'end' ? 9 : 7) && Math.abs(s.pos.y - N.y) < 3)) {
+  const hit = N && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < 7 && Math.abs(s.pos.y - N.y) < 3));
+  if (hit) {
     ZM.stage++; ZM.cpT = t;
-    if (N.kind === 'end') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin; ZM.hordeT = t + 8; game.roundEnd = ZM.finEnd; }
-    else zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, ZM.stage)]);
-    // 陣亡的隊友在這裡歸隊
-    for (const s of zmSv()) if (!s.alive) {
+    if (N.kind === 'alarm') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin; ZM.hordeT = t + 3; ZM.hordeLeft += 6; }
+    if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
+    if (N.kind === 'cp') zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]);
+    // 陣亡的隊友在補給點、安全屋歸隊
+    if (N.kind === 'cp' || N.kind === 'end') for (const s of zmSv()) if (!s.alive) {
       let x = N.x, z = N.z;
-      for (let k = 0; k < 20; k++) { const a = Math.random() * TAU, r = rand(1, 4), xx = N.x + Math.cos(a) * r, zz = N.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - N.y) < 0.6 && boxFree(xx, zz, PR, yy + 0.05, yy + STAND_H)) { x = xx; z = zz; break; } }
+      for (let k = 0; k < 20; k++) { const a = Math.random() * TAU, r = rand(1, N.kind === 'end' ? 2 : 4), xx = N.x + Math.cos(a) * r, zz = N.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - N.y) < 0.6 && boxFree(xx, zz, PR, yy + 0.05, yy + STAND_H)) { x = xx; z = zz; break; } }
       zmSpawnSurv(s, x, z, rand(0, TAU), 50, 'mp5');
     }
     zmStageFx(ZM.stage, ZM.finEnd);
     NET.ev({ t: 'zst', s: ZM.stage, f: ZM.finEnd ? r2n(ZM.finEnd) : 0 });
   }
 }
+function zmAlarmOff() {
+  HUD.center('警報停了', '繼續前進 — 往下一個目標走', 3.5, '#a6f07a');
+  Snd.play('pickup', { vol: 0.6 });
+}
 function zmStageFx(st, fin) {
   ZM.stage = st;
   const P = ZM.pts[st]; if (!P) return;
-  if (P.kind === 'end') { ZM.finEnd = fin; game.roundEnd = fin; HUD.center('抵達撤離點!', `救援 ${Math.round(fin - game.time)} 秒後抵達 — 守在這裡撐住,屍潮會一波接一波`, 5, '#ffd27a'); Snd.play('zScream', { vol: 0.7, rev: 0.4 }); }
+  if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('觸發警報了!', `撐住 ${Math.round(fin - game.time)} 秒,警報停了才能繼續前進 — 屍群會從四面八方湧來`, 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'end') { HUD.center('進到安全屋了!', '等所有隊友都進來,再按 E 把門關上 — 屋裡不能有殭屍', 5, '#ffd27a'); Snd.play('pickup', { vol: 0.6 }); return; }
+  if (P.kind === 'way') HUD.center('抵達' + P.name, '繼續往綠色光柱前進', 3, '#a6f07a');
   else HUD.center('抵達' + P.name, '補給箱按 E 補充彈藥和急救包 · 地上有更好的武器 · 陣亡的隊友在這裡歸隊', 5, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
+}
+// 勝利:安全屋的門關上,站著的倖存者都在屋裡,屋裡沒有殭屍
+function zmRoomState() {
+  const R = ZM.room, sv = zmSv(), st = sv.filter(zmStanding);
+  const inside = st.filter(zmInRoom), out = st.filter(s => !zmInRoom(s));
+  const zin = actors.filter(z => z.zkind && z.alive && zmInRoom(z)).length;
+  return { R, inside, out, zin, closed: !!(R && R.door && R.door.closed) };
 }
 function zmCheckEnd() {
   if (game.state !== 'live') return;
   const sv = zmSv();
   if (!sv.some(zmStanding)) { zmFinish(false, sv.some(s => s.alive) ? '所有倖存者都倒下了' : '所有倖存者都陣亡了'); return; }
-  if (ZM.finEnd && game.time >= ZM.finEnd) {
-    const n = sv.filter(s => s.alive).length;
-    zmFinish(true, `救援抵達!${n} 名倖存者成功撤離`);
+  if (ZM.stage < ZM.pts.length - 1) return;
+  if (!ZM.room) { zmFinish(true, `${sv.filter(zmStanding).length} 名倖存者成功抵達`); return; }
+  const S = zmRoomState();
+  if (S.closed && S.inside.length && !S.out.length) {
+    if (S.zin) { if (game.time > (ZM.inT || 0)) { ZM.inT = game.time + 4; HUD.hint('安全屋裡還有殭屍!把牠解決掉', 2); NET.ev({ t: 'hi', s: '安全屋裡還有殭屍!把牠解決掉', d: 2 }); } return; }
+    const left = sv.length - S.inside.length;
+    zmFinish(true, `${S.inside.length} 名倖存者躲進了安全屋` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊'));
   }
 }
 function zmFinish(win, msg) {
   if (game.state !== 'live') return;
   ZM.win = win; ZM.endMsg = msg; game.state = 'end'; game.endAt = game.time + 5;
-  HUD.center(win ? '成功撤離!' : '全員陣亡', msg, 5, win ? '#9fe86a' : '#ff6a5a');
+  HUD.center(win ? '安全了!' : '全員陣亡', msg, 5, win ? '#9fe86a' : '#ff6a5a');
   NET.ev({ t: 'zend', w: win ? 1 : 0, s: msg });
   if (win) for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase') zmRecycle(z);
 }
@@ -650,7 +921,7 @@ function zmGameOver() {
 }
 function zmShowOver(win) {
   game.state = 'over';
-  $('overTitle').textContent = win ? '成功撤離!' : '全員陣亡';
+  $('overTitle').textContent = win ? '安全了!' : '全員陣亡';
   $('overTitle').style.color = win ? '#7fe07f' : '#ff7a6a';
   const rows = zmSv().sort((a, b) => b.kills - a.kills).map(a => `<tr${a === player ? ' style="color:#ffd27a"' : ''}><td style="text-align:left">${esc(a.name)}</td><td>${a.kills | 0}</td><td>${a.zSpec | 0}</td><td>${a.revives | 0}</td><td>${a.alive ? (a.downed ? '倒地' : '存活') : '陣亡'}</td></tr>`).join('');
   $('overSub').innerHTML = `${esc(ZM.endMsg || '')}<br><table style="margin:10px auto;border-collapse:collapse;font-size:14px;min-width:420px"><tr style="color:#aaa"><th style="text-align:left">倖存者</th><th>殺殭屍</th><th>特殊殭屍</th><th>救援</th><th>狀態</th></tr>${rows}</table>`;
@@ -664,7 +935,7 @@ function zmOnKill(v, k) {
   if (v.team === 'CT') {
     v.downed = false; brStopRevive(v); v.revivedBy = null; v.zHeal = 0;
     if (v.zmPin) { const z = v.zmPin; v.zmPin = null; if (z.zPin === v) z.zPin = null; }
-    if (v !== player && v.team === player.team) HUD.hint(v.name + ' 陣亡了 — 抵達下一個補給點時會歸隊', 3);
+    if (v !== player && v.team === player.team) HUD.hint(v.name + ' 陣亡了 — 抵達下一個補給點或安全屋時會歸隊', 3);
     return;
   }
   v.zDeadT = t;
@@ -702,13 +973,14 @@ function zmLead(b) {
   return zmSv().filter(s => s !== b && zmStanding(s) && !s.isBot).sort((p, q) => Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) - Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z))[0] || null;
 }
 // 邊打邊移動:殭屍沒有貼身時,繼續沿路徑跟上隊伍
-function zmPush(b, d) { return d > 3.5 && !!b.curGoal && !b.curGoal.revive && !ZM.finEnd; }
+function zmPush(b, d) { return d > 3.5 && !!b.curGoal && !b.curGoal.revive && !ZM.finEnd && !b.curGoal.door; }
 function zmBotThink(b) {
   const t = game.time;
   const g = b.curGoal;
   // 跟隨真人:離太遠就直接找路追上 (交戰中也會邊打邊走)
+  if (!b.downed && zmBotRoom(b)) return;
   const lead = !b.downed && !(g && g.revive) && zmLead(b);
-  if (lead && !ZM.finEnd) {
+  if (lead && !ZM.finEnd && !(ZM.room && zmInRoom(lead))) {
     const d = Math.hypot(lead.pos.x - b.pos.x, lead.pos.z - b.pos.z);
     if (d > 8 && (!g || !g.follow || Math.hypot(lead.pos.x - g.p[0], lead.pos.z - g.p[1]) > 5 || !b.path)) {
       const a = Math.random() * TAU, r = rand(1.5, 3); b.curGoal = { p: [lead.pos.x + Math.cos(a) * r, lead.pos.z + Math.sin(a) * r], follow: lead }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]);
@@ -725,10 +997,33 @@ function zmBotThink(b) {
     if (dv && !close) { b.curGoal = { p: [dv.pos.x, dv.pos.z], revive: dv }; setBotGoal(b, dv.pos.x, dv.pos.z); }
   }
 }
+// 最後一段:跟著進安全屋;大家都進來了就關門,被關在外面就開門
+function zmRoomGoal(b) { const R = ZM.room, a = Math.random() * TAU, r = rand(0, 1.6); return [R.cx + Math.cos(a) * r, R.cz + Math.sin(a) * r]; }
+function zmBotRoom(b) {
+  const R = ZM.room; if (!R || !R.door || ZM.stage < ZM.pts.length - 2 || b.zmPin || b.zHeal) return false;
+  const g = b.curGoal; if (g && g.revive) return false;
+  const t = game.time, D = R.door, inMe = zmInRoom(b), S = zmRoomState(), lead = zmLead(b);
+  const leadIn = !lead || zmInRoom(lead) || Math.hypot(lead.pos.x - R.cx, lead.pos.z - R.cz) < 14 || ZM.stage === ZM.pts.length - 1;
+  if (!leadIn) return false;
+  if (inMe) {
+    if (!D.closed && !S.out.length && !S.zin) {      // 都到齊了:去關門
+      if (zmDoorNear(b)) { if (t > (b.zDoorT || 0)) { b.zDoorT = t + 1; zmDoorToggle(b, true); } return true; }
+      const [fx, fz] = zmRoomAxes(R.rot), p = [D.x - fx * 0.9, D.z - fz * 0.9];
+      if (!g || !g.door) { b.curGoal = { p, door: 1 }; setBotGoal(b, p[0], p[1]); }
+      return true;
+    }
+    if (!g || !g.room) { b.curGoal = { p: zmRoomGoal(b), room: 1, hold: rand(2, 4) }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); }
+    return true;
+  }
+  if (D.closed && zmDoorNear(b)) { if (t > (b.zDoorT || 0)) { b.zDoorT = t + 1.5; zmDoorToggle(b, false); } return true; }
+  if (!g || !g.room) { b.curGoal = { p: zmRoomGoal(b), room: 1 }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); }
+  return true;
+}
 function zmNextGoal(b) {
   const t = game.time, sv = zmSv();
-  // 撤離倒數中:守在撤離點
-  if (ZM.finEnd) { const E = ZM.pts[ZM.pts.length - 1], a = Math.random() * TAU, r = rand(1, 5); b.curGoal = { p: [E.x + Math.cos(a) * r, E.z + Math.sin(a) * r], hold: rand(3, 6) }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); return; }
+  if (zmBotRoom(b)) { if (b.curGoal && b.curGoal.room && zmInRoom(b)) { b.curGoal = null; b.path = null; b.holdUntil = t + rand(1.5, 3); b.holdYaw = rand(0, TAU); } return; }
+  // 警報中:守在警報點附近
+  if (ZM.finEnd) { const E = ZM.pts[ZM.stage], a = Math.random() * TAU, r = rand(1, 5); b.curGoal = { p: [E.x + Math.cos(a) * r, E.z + Math.sin(a) * r], hold: rand(3, 6) }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); return; }
   const lead = sv.filter(s => s !== b && zmStanding(s) && !s.isBot).sort((p, q) => Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) - Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z))[0];
   if (lead) {
     const d = Math.hypot(lead.pos.x - b.pos.x, lead.pos.z - b.pos.z);
@@ -751,6 +1046,7 @@ function zmTick(dt) {
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
+  zmDoorAnim(dt); zmAmbience(dt);
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
     ZM.beam.visible = !!P && game.state === 'live'; if (P) ZM.beam.position.set(P.x, P.y + 20, P.z);
@@ -763,17 +1059,41 @@ function zmTick(dt) {
   zmCheckEnd();
 }
 
+// 氣氛:遠處的哀嚎、警報器的笛聲與紅燈
+function zmAmbience(dt) {
+  const t = game.time;
+  if (game.state === 'live' && t > ZM.farT) {
+    ZM.farT = t + rand(7, 16);
+    const a = Math.random() * TAU, d = rand(25, 45), c = camera.position;
+    Snd.play(Math.random() < 0.3 ? 'zScream' : 'zFar', { pos: new V3(c.x + Math.cos(a) * d, c.y, c.z + Math.sin(a) * d), vol: rand(0.35, 0.6), range: 60, curve: 0.8, rev: 0.6 });
+  }
+  for (const P of ZM.pts) if (P.siren) {
+    const on = ZM.finEnd && ZM.pts[ZM.stage] === P;
+    P.siren.material.color.setHex(on && Math.sin(t * 12) > 0 ? 0xff2a1a : 0x4a1410);
+    if (on && t > ZM.sirenT) { ZM.sirenT = t + 2.3; Snd.play('zAlarm', { pos: new V3(P.x, P.y + 3, P.z), vol: 0.9, range: 45, curve: 0.9, rev: 0.3 }); }
+  }
+}
+
 // ---------------------------------------------------------------------
 //  動畫:駝背、手往前伸、出手時揮爪
 // ---------------------------------------------------------------------
 function zmAnim(a, u) {
-  const sd = a.zSeed || 0;
+  const sd = a.zSeed || 0, k3 = (sd * 3.17) % 1;
   const t = game.time, spd = Math.hypot(a.vel.x, a.vel.z), run = clamp((spd - 2) / 3, 0, 1);
-  u.spine.rotation.x += 0.22 + 0.25 * run; u.spine.rotation.z += Math.sin(t * 0.8 + sd) * 0.06;
-  u.head.rotation.x += 0.1 + Math.sin(t * 1.3 + sd) * 0.12; u.head.rotation.z += Math.sin(t * 0.9 + sd * 1.7) * 0.18;
+  if (a.zCrawl && a.alive) {      // 爬行:手往前扒,頭抬起來看人
+    const c = Math.sin(a.walkPhase * 2 + sd);
+    u.arms.rotation.set(-1.3 + c * 0.45, c * 0.25, 0); u.head.rotation.x -= 0.9; u.head.rotation.z += Math.sin(t * 2 + sd) * 0.2;
+    return;
+  }
+  u.spine.rotation.x += 0.22 + 0.25 * run + (a.zkind === 'screamer' ? -0.1 : 0); u.spine.rotation.z += Math.sin(t * 0.8 + sd) * 0.06 + (k3 - 0.5) * 0.25;
+  // 頭不時抽搐、猛然一甩
+  const tw = Math.sin(t * 0.7 + sd * 2.3), snap = tw > 0.93 ? Math.sin(t * 47 + sd) * 0.35 : 0;
+  u.head.rotation.x += 0.1 + Math.sin(t * 1.3 + sd) * 0.12 + snap * 0.5; u.head.rotation.z += Math.sin(t * 0.9 + sd * 1.7) * 0.18 + (k3 - 0.5) * 0.5 + snap;
+  u.head.rotation.y += Math.sin(t * 0.6 + sd) * 0.15 + snap * 0.6;
   let ax = -0.1 - 0.12 * run + Math.sin(a.walkPhase * 2 + sd) * 0.1, ay = Math.sin(t * 1.1 + sd) * 0.12;
   const at = t - (a.zAtkAt || -9);
-  if (at < 0.5) { const k = at < 0.16 ? -sst(0, 0.16, at) : at < 0.3 ? -1 + 2.2 * sst(0.16, 0.3, at) : 1.2 * (1 - sst(0.3, 0.5, at)); ax -= k * 0.75; ay += k * 0.3 * ((sd | 0) % 2 ? 1 : -1); u.spine.rotation.x += Math.max(0, k) * 0.2; }
+  if (a.zkind === 'screamer' && at < 2.3) { u.head.rotation.x -= 0.7; u.spine.rotation.x -= 0.35; ax -= 0.6; ay += Math.sin(t * 40) * 0.08; }
+  else if (at < 0.5) { const k = at < 0.16 ? -sst(0, 0.16, at) : at < 0.3 ? -1 + 2.2 * sst(0.16, 0.3, at) : 1.2 * (1 - sst(0.3, 0.5, at)); ax -= k * 0.75; ay += k * 0.3 * ((sd | 0) % 2 ? 1 : -1); u.spine.rotation.x += Math.max(0, k) * 0.2; }
   if (a.zkind === 'leaper' && a.crouch) { ax -= 0.3; u.spine.rotation.x += 0.3; }
   u.arms.rotation.set(ax, ay, 0);
 }
@@ -796,7 +1116,13 @@ function zmHUD() {
   const p = player, t = game.time;
   bile.style.opacity = p.alive && p.zBile > t ? Math.min(1, (p.zBile - t) / 4) : 0;
   const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)], v = p.alive ? p : (specTarget || p);
-  let top = ZM.finEnd ? `<b style="color:#ffd27a">撐住!救援還有 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒</b>` : `目標:<b style="color:#a6f07a">${N.name}</b> · ${Math.round(Math.hypot(N.x - v.pos.x, N.z - v.pos.z))} m <small style="color:#bbb">(綠色光柱)</small>`;
+  const segs = ZM.pts.length - 1, seg = `<small style="color:#aaa">第 ${Math.min(segs, ZM.stage + 1)}/${segs} 段</small> · `;
+  let top;
+  if (ZM.finEnd) top = `<b style="color:#ff8a5a">警報響起!撐住 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒</b>`;
+  else if (ZM.stage >= ZM.pts.length - 1 && ZM.room) {
+    const S = zmRoomState();
+    top = S.closed ? (S.out.length ? `<b style="color:#ff9a7a">還有 ${S.out.length} 名隊友在門外!</b>` : S.zin ? '<b style="color:#ff9a7a">安全屋裡還有殭屍!</b>' : '<b style="color:#9fe86a">門關好了</b>') : S.out.length ? `<b style="color:#ffd27a">等隊友進安全屋 (還有 ${S.out.length} 人在外面)</b>` : '<b style="color:#9fe86a">全員到齊 — 按 E 關上安全屋的門!</b>';
+  } else top = seg + `目標:<b style="color:#a6f07a">${N.name}</b> · ${Math.round(Math.hypot(N.x - v.pos.x, N.z - v.pos.z))} m <small style="color:#bbb">(綠色光柱)</small>`;
   if (ZM.hordeOn) top += ' · <b style="color:#ff8a5a">屍潮來襲!</b>';
   let sub = '';
   if (p.alive) {
@@ -808,6 +1134,7 @@ function zmHUD() {
       const bits = [];
       if (brReviveCand(p)) bits.push('<b style="color:#9fe8b0">按住 E 救起隊友</b>');
       if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按 E 補給</b>');
+      else if (zmDoorNear(p)) bits.push(`<b style="color:#ffd27a">按 E ${ZM.room.door.closed ? '開門' : '關門'}</b>`);
       if (p.zKit) bits.push(p.hp < 100 ? '<b>H</b> 急救包' : '有急救包');
       if ((p.zDowns | 0) >= 2) bits.push('<span style="color:#ff6a5a">瀕死:再倒下就會死亡,快用急救包</span>');
       sub = bits.join(' · ');
@@ -828,12 +1155,13 @@ function zmRadar(c) {
   const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   c.strokeStyle = 'rgba(120,255,140,.9)'; c.lineWidth = 0.9; c.beginPath(); c.arc(N.x, N.z, N.kind === 'end' ? 9 : 7, 0, TAU); c.stroke();
   for (const P of ZM.pts) if (P.crate && P.i <= ZM.stage) { c.fillStyle = '#ffd27a'; c.fillRect(P.crate.x - 1.2, P.crate.z - 1.2, 2.4, 2.4); }
+  const R = ZM.room; if (R && R.boxes) { c.strokeStyle = 'rgba(255,210,122,.95)'; c.lineWidth = 1.2; c.strokeRect(R.cx - R.hx, R.cz - R.hz, R.hx * 2, R.hz * 2); }
   for (const P of ZM.pools) { c.fillStyle = 'rgba(140,255,40,.6)'; c.beginPath(); c.arc(P.x, P.z, P.r, 0, TAU); c.fill(); }
 }
 function zmScoreboard() {
   const rows = zmSv().map(a => `<tr class="${a.alive ? '' : 'dead'} ${a === player ? 'me' : ''}"><td class="cCT">${esc(a.name)}</td><td>${a.kills | 0}</td><td>${a.zSpec | 0}</td><td>${a.revives | 0}</td><td>${!a.alive ? '陣亡' : a.downed ? '倒地' : a.zmPin ? '被壓制' : '❤ ' + a.hp}</td><td>${a.ping != null && a.ping >= 0 ? a.ping + ' ms' : a.isBot ? 'BOT' : ''}</td></tr>`).join('');
   const left = actors.filter(z => z.zkind && z.alive).length;
-  return `<h2>屍潮求生 — ${MAPDEFS[game.map] ? MAPDEFS[game.map].name : ''} · ${ZM.finEnd ? '撤離倒數 ' + Math.max(0, Math.ceil(ZM.finEnd - game.time)) + ' 秒' : '前往 ' + (ZM.pts[ZM.stage + 1] || {}).name} · 附近殭屍 ${left}</h2><table><tr><th>倖存者</th><th>殺殭屍</th><th>特殊殭屍</th><th>救援</th><th>狀態</th><th>延遲</th></tr>${rows}</table>`;
+  return `<h2>屍潮求生 — ${MAPDEFS[game.map] ? MAPDEFS[game.map].name : ''} · ${ZM.finEnd ? '警報倒數 ' + Math.max(0, Math.ceil(ZM.finEnd - game.time)) + ' 秒' : '前往 ' + (ZM.pts[ZM.stage + 1] || {}).name} · 附近殭屍 ${left}</h2><table><tr><th>倖存者</th><th>殺殭屍</th><th>特殊殭屍</th><th>救援</th><th>狀態</th><th>延遲</th></tr>${rows}</table>`;
 }
 // 按鍵:H 急救包
 addEventListener('keydown', e => {
@@ -844,27 +1172,32 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------------
 //  連線
 // ---------------------------------------------------------------------
-function zmNetStart() { return { p: ZM.pts.map(P => [r2n(P.x), r2n(P.z), P.kind, P.crate ? [r2n(P.crate.x), r2n(P.crate.z)] : 0, P.kits]), st: ZM.stage, f: ZM.finEnd ? r2n(ZM.finEnd) : 0 }; }
+function zmNetStart() { const R = ZM.room; return { p: ZM.pts.map(P => [r2n(P.x), r2n(P.z), P.kind, P.crate ? [r2n(P.crate.x), r2n(P.crate.z)] : 0, P.kits, P.name]), st: ZM.stage, f: ZM.finEnd ? r2n(ZM.finEnd) : 0, r: R && R.boxes ? [r2n(R.cx), r2n(R.cz), R.rot, r2n(R.y), R.door.closed ? 1 : 0] : 0 }; }
 function zmClientStart(d) {
-  zmClear(); if (!d) return;
-  ZM.pts = d.p.map(([x, z, kind, cr, kits], i) => ({ i, x, z, y: topGround(x, z), kind, kits, name: kind === 'start' ? '起點' : kind === 'end' ? '撤離點' : '補給點 ' + i }));
+  zmClear(); zmAtmos(); if (!d) return;
+  if (d.r) { const [cx, cz, rot, y, cl] = d.r; ZM.room = { cx, cz, rot, y }; zmBuildRoom(ZM.room); if (cl) zmDoorSet(true); ZM.room.door.ang = cl ? 0 : 1.75; }
+  ZM.pts = d.p.map(([x, z, kind, cr, kits, name], i) => ({ x, z, kind, name: name || (kind === 'start' ? '起點' : kind === 'end' ? '安全屋' : '補給點') }));
+  zmPtsInit(); d.p.forEach((q, i) => { ZM.pts[i].kits = q[4]; });
   zmBuildProps();
   // 補給箱位置以主機為準
   d.p.forEach((q, i) => { const P = ZM.pts[i], cr = q[3]; if (P.crate && cr) { P.crate.x = cr[0]; P.crate.z = cr[1]; P.crate.y = topGround(cr[0], cr[1]); P.crate.g.position.set(P.crate.x, P.crate.y, P.crate.z); } zmCrateKits(P); });
-  ZM.stage = d.st | 0; ZM.finEnd = d.f || 0; ZM.hordeOn = false;
-  if (ZM.finEnd) game.roundEnd = ZM.finEnd;
+  ZM.stage = d.st | 0; ZM.finEnd = d.f || 0; ZM.hordeOn = false; ZM.farT = game.time + 6;
   for (const a of actors) { a.zSpec = 0; a.revives = 0; }
 }
 // 快照:[關卡, 撤離時間, 屍潮中, 每個倖存者 [編號, 急救包, 治療開始, 倒地次數, 屍液到期, 壓住他的撲咬者]]
 function zmNet() {
   const t = game.time;
   return [ZM.stage, ZM.finEnd ? r2n(ZM.finEnd) : 0, ZM.hordeLeft > 0 || t < ZM.hordeT - (ZM.finEnd ? 20 : 60) + 12 ? 1 : 0,
-    zmSv().map(a => [a.nid, a.zKit ? 1 : 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0])];
+    zmSv().map(a => [a.nid, a.zKit ? 1 : 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0]),
+    actors.filter(z => z.zCrawl && z.alive).map(z => z.nid), ZM.room && ZM.room.door && ZM.room.door.closed ? 1 : 0];
 }
 function zmFromNet(Z) {
   if (!Z) return;
   if (Z[0] !== ZM.stage) zmStageFx(Z[0], Z[1]);
-  ZM.finEnd = Z[1] || 0; if (ZM.finEnd) game.roundEnd = ZM.finEnd;
+  if (ZM.finEnd && !Z[1] && game.state === 'live') zmAlarmOff();
+  ZM.finEnd = Z[1] || 0;
+  const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) a.zCrawl = cr.has(a.nid);
+  if (ZM.room && ZM.room.door && !!Z[5] !== ZM.room.door.closed) zmDoorSet(!!Z[5]); if (ZM.finEnd) game.roundEnd = ZM.finEnd;
   ZM.hordeOn = !!Z[2];
   for (const r of Z[3] || []) {
     const a = actors[r[0]]; if (!a) continue;
@@ -875,12 +1208,16 @@ function zmFromNet(Z) {
 function zmNetIn(a, d) {
   if (d.t === 'zh') { zmHealStart(a); return true; }
   if (d.t === 'zu') { zmUse(a); return true; }
+  if (d.t === 'zd') { if (zmDoorNear(a) && a.alive && !a.downed) zmDoorToggle(a); return true; }
   return false;
 }
 // 客人收到主機的事件
 function zmNetEv(d) {
   const A = i => actors[i] || null;
   if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; if (Math.random() < 0.5 && z.alive) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8); } return true; }
+  if (d.t === 'zal') { const z = A(d.i); if (z && z.alive) zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); return true; }
+  if (d.t === 'zsc') { const z = A(d.i); if (z) { if (!d.d) z.zAtkAt = game.time; zmScreamFx(z, !!d.d); } return true; }
+  if (d.t === 'zdr') { zmDoorSet(!!d.c, A(d.a)); return true; }
   if (d.t === 'zlp') { const z = A(d.i); if (z) zmSnd(z, 'zLeap', 1, 12); return true; }
   if (d.t === 'zpn') { const z = A(d.z), s = d.s >= 0 ? A(d.s) : null; if (s) { s.zmPin = z; zmPinFx(z, s); } return true; }
   if (d.t === 'zsp') { zmSpitAdd(new V3(d.o[0], d.o[1], d.o[2]), new V3(d.v[0], d.v[1], d.v[2]), false); Snd.play('zSpit', { pos: new V3(d.o[0], d.o[1], d.o[2]), vol: 0.9, range: 10, curve: 1.5 }); return true; }
@@ -890,7 +1227,7 @@ function zmNetEv(d) {
   if (d.t === 'zbr') { zmBruteFx(); return true; }
   if (d.t === 'zkt') { const P = ZM.pts[d.i]; if (P) { P.kits = d.n; zmCrateKits(P); } return true; }
   if (d.t === 'zst') { zmStageFx(d.s, d.f); return true; }
-  if (d.t === 'zend') { ZM.win = !!d.w; ZM.endMsg = d.s; game.state = 'end'; HUD.center(d.w ? '成功撤離!' : '全員陣亡', d.s, 5, d.w ? '#9fe86a' : '#ff6a5a'); return true; }
+  if (d.t === 'zend') { ZM.win = !!d.w; ZM.endMsg = d.s; game.state = 'end'; HUD.center(d.w ? '安全了!' : '全員陣亡', d.s, 5, d.w ? '#9fe86a' : '#ff6a5a'); return true; }
   if (d.t === 'zgo') { ZM.win = !!d.w; ZM.endMsg = d.s; for (const r of d.st || []) { const a = A(r[0]); if (a) { a.kills = r[1]; a.zSpec = r[2]; a.revives = r[3]; a.deaths = r[4]; } } zmShowOver(!!d.w); return true; }
   return false;
 }

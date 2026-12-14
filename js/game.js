@@ -154,7 +154,7 @@ function moveActor(a, dt) {
 }
 function hitboxes(a) {
   const x = a.pos.x, y = a.pos.y, z = a.pos.z, sc = a.zScale || 1, w = a.zW || sc, h = (a.crouch ? 1.32 : 1.86) * sc, hh = 0.3 * sc;
-  if (a.downed) {      // 趴在地上:身體沿面向方向往前躺
+  if (a.downed || a.zCrawl) {      // 趴在地上 (倒地或爬行的殭屍):身體沿面向方向往前躺
     const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), bx = (c, r, y0, y1) => { const cx = x + fx * c, cz = z + fz * c; return { min: { x: cx - r, y: y + y0, z: cz - r }, max: { x: cx + r, y: y + y1, z: cz + r } }; };
     return [['head', bx(1.62, 0.15, 0.05, 0.38)], ['chest', bx(1.15, 0.3, 0.02, 0.42)], ['stomach', bx(0.7, 0.27, 0.02, 0.38)], ['legs', bx(0.25, 0.3, 0, 0.32)]];
   }
@@ -372,6 +372,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
     if (ad > v.armor) ad = v.armor;
     v.armor = Math.max(0, Math.round(v.armor - ad)); dmg = nd;
   }
+  if (v.zVar === 'riot') dmg *= zmArmor(v, att, part);
   dmg = Math.max(1, Math.round(dmg));
   v.hp -= dmg;
   if (v.netm) NET.toA(v, { t: 'hu', d: dmg, a: att ? att.nid : -1, ar: armored ? 1 : 0, w: wid });
@@ -388,7 +389,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
     if (v.onGround) { v.vel.x *= 0.5; v.vel.z *= 0.5; }
   }
   if (v.isHostage && att && v.hp > 0) { addMoney(att, -150); if (v.hp > 0) hintA(att, '不要射擊人質! -$150', 1.5); }
-  if (v.zkind) zmOnHurt(v, att); else if (v.isBot && att && att !== v) aiOnDamaged(v, att);
+  if (v.zkind) zmOnHurt(v, att, part); else if (v.isBot && att && att !== v) aiOnDamaged(v, att);
   if (v.hp <= 0) {
     if (game.mode === 'zm' && v.team === 'CT') { if (zmTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
     if (game.mode === 'br' || game.mode === 'war') { if (game.mode === 'br' ? brTryDown(v, att, wid, part === 'head') : warTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }

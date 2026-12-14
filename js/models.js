@@ -490,11 +490,13 @@ function clothShader(sh) {
       reflectedLight.indirectDiffuse += diffuseColor.rgb * rim * vec3(0.5, 0.52, 0.56) * 0.55; }`);
 }
 function buildCharacterMaterials() {
-  for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => {
-    const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.84, envMapIntensity: 0.5 });
-    m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'cloth'; return m;
-  });
+  for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => sk.zkind ? null : makeCharMat(sk, team));   // 殭屍外觀等第一次用到才產生
 }
+function makeCharMat(sk, team) {
+  const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.84, envMapIntensity: 0.5 });
+  m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'cloth'; return m;
+}
+function charMat(team, si) { const L = CHAR[team]; return L[si] || (L[si] = makeCharMat(SKINS[team][si], team)); }
 const PART = (geo, r, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => ({ geo, r, m: new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz)) });
 const cylG = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
 const boxG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -604,10 +606,11 @@ function charGeometry(team, si) {
   G.fore = mergeParts([PART(cylG(0.05, 0.06, 0.25, 14), 'shirt', 0, 0.125, 0), PART(cylG(0.052, 0.052, 0.04, 14), 'glove', 0, 0.245, 0), PART(boxG(0.075, 0.1, 0.06), 'glove', 0, 0.3, 0), PART(boxG(0.024, 0.055, 0.032), 'glove', 0.038, 0.28, -0.026)]);
   CHAR_GEO[key] = G; return G;
 }
+const ZEYE_MAT = {}; let ZEYE_GEO = null;
 function buildActorModel(team, si) {
   const zsk = SKINS[team] && SKINS[team][si];
   if (GOLD.ready && !(zsk && zsk.zkind)) { const gm = goldActorModel(team, si); if (gm) return gm; }
-  const G = charGeometry(team, si), mat = CHAR[team][si], root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const G = charGeometry(team, si), mat = charMat(team, si), root = new THREE.Group(); root.rotation.order = 'YXZ';
   const sk = buildSkeleton(root);
   root.updateMatrixWorld(true);
   const body = new THREE.SkinnedMesh(bodyGeometry(team, si), skinMat(team, si));
@@ -618,6 +621,12 @@ function buildActorModel(team, si) {
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
   root.userData = { hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
+  // 殭屍:在霧裡也看得到的發光眼睛
+  if (zsk && zsk.zkind) {
+    const c = zsk.eye || 0xffe8a0, em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: false }));
+    if (!ZEYE_GEO) ZEYE_GEO = new THREE.SphereGeometry(0.012, 8, 6);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(ZEYE_GEO, em); e.position.set(sx * 0.03, 0.15, -0.104); e.scale.set(1, 0.7, 0.5); sk.head.add(e); }
+  }
   if (zsk && zsk.scale) { if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
   scene.add(root);
   return root;
@@ -643,9 +652,10 @@ function setActorGun(model, id, sil) {
   if (u.gunKey === key) return;
   for (const g of u.guns) u.arms.remove(g);
   u.guns = [];
-  if (id === 'claw') {          // 殭屍:兩手往前伸
-    solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(0.2, -0.12, -0.56), 1);
-    solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(-0.18, -0.08, -0.55), -1);
+  if (id.startsWith('claw')) {   // 殭屍:幾種不同的手勢 (兩手前伸 / 一手垂下 / 兩手垂著 / 高舉亂抓)
+    const P = { claw0: [[0.2, -0.12, -0.56], [-0.18, -0.08, -0.55]], claw1: [[0.2, -0.1, -0.56], [-0.24, -0.58, 0.02]], claw2: [[0.24, -0.5, -0.2], [-0.24, -0.52, -0.16]], claw3: [[0.2, 0.08, -0.5], [-0.2, 0.12, -0.48]] }[id] || [[0.2, -0.12, -0.56], [-0.18, -0.08, -0.55]];
+    solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(...P[0]), 1);
+    solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(...P[1]), -1);
     u.gunKey = key; return;
   }
   if (id === 'none') {
@@ -714,7 +724,7 @@ function vmHands(id, team, si) {
       arm(new V3(L.x - 0.01, L.y - 0.04, L.z + 0.045), new V3(-0.24, -0.36, L.z + 0.42), 0.033, 0.045);
     }
   }
-  return new THREE.Mesh(mergeParts(P), CHAR[team][si]);
+  return new THREE.Mesh(mergeParts(P), charMat(team, si));
 }
 function buildVM(id, team, si) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);

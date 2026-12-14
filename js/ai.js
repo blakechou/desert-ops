@@ -297,7 +297,7 @@ function updateBot(b, dt) {
     } else if (b.target && b.targetVis && b.target.alive && !blind) {
       const tg = b.target, d = Math.hypot(tg.pos.x - b.pos.x, tg.pos.z - b.pos.z);
       const ex = b.pos.x, ey = b.pos.y + b.eyeH, ez = b.pos.z, top = tg.crouch ? 1.32 : 1.86;
-      const ty = tg.downed ? tg.pos.y + 0.25 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = tg.downed ? -Math.sin(tg.yaw) * 1.0 : 0, toz = tg.downed ? -Math.cos(tg.yaw) * 1.0 : 0;
+      const low = tg.downed || tg.zCrawl, ty = low ? tg.pos.y + 0.25 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = low ? -Math.sin(tg.yaw) * 1.0 : 0, toz = low ? -Math.cos(tg.yaw) * 1.0 : 0;
       let dyaw = yawTo(tg.pos.x + tox - ex, tg.pos.z + toz - ez), dpitch = Math.atan2(ty - ey, d);
       const rpgA = w && w.def.type === 'rpg' && tg.veh ? warRpgAim(b, tg) : null; if (rpgA) { dyaw = rpgA[0]; dpitch = rpgA[1]; }
       const settle = Math.exp(-dt * sk.settle); b.errY *= settle; b.errP *= settle;

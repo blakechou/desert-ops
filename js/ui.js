@@ -460,6 +460,7 @@ function updatePlayer(dt) {
   }
   if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmDoorNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zd' }); else zmDoorToggle(p); }
   if (eEdge && game.mode === 'zm' && TOUCH.on && !useItem && p.zKit && p.hp < 100) { eEdge = false; if (NET.client) NET.send({ t: 'zh' }); else zmHealStart(p); }   // 手機:沒東西可撿時,使用鍵 = 急救包
   if (eEdge && game.mode === 'br' && p.veh) eEdge = false;
   if (eEdge && game.mode === 'war' && !p.veh && warGunUse(p)) eEdge = false;
@@ -515,10 +516,11 @@ function headBurst(v, dir) {
 function animateModel(a, dt) {
   const m = a.model, u = m.userData;
   if (a.headGone && a.alive) { a.headGone = false; if (u.head) u.head.scale.setScalar(1); }
-  m.position.set(a.pos.x, a.pos.y + (a.downed && a.alive ? 0.3 : 0), a.pos.z);
+  const low = (a.downed || a.zCrawl) && a.alive;
+  m.position.set(a.pos.x, a.pos.y + (low ? 0.3 : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
   if (!a.alive) { animDeath(a, u, m, dt); return; }
-  m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : a.downed ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
+  m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : low ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
   for (const g of u.guns) g.visible = true;
   // ---- 步態:依「相對身體」的移動方向決定 (前進 / 後退 / 側移),下半身轉向移動方向、上半身維持瞄準 ----
   const spd = Math.hypot(a.vel.x, a.vel.z), sy = Math.sin(a.yaw), cy = Math.cos(a.yaw);
@@ -555,7 +557,7 @@ function animateModel(a, dt) {
     if (ht < 0.4) { const e = ht < 0.05 ? ht / 0.05 : Math.exp(-(ht - 0.05) * 9), hs = a.hitPart === 'head', lg = a.hitPart === 'legs';
       u.spine.rotation.x += (lg ? -0.12 : 0.22) * e; u.spine.rotation.y += 0.2 * e * (a.hitSide || 1); u.arms.rotation.x += 0.16 * e;
       if (hs) u.head.rotation.x += 0.5 * e; if (lg) { u.legs.L.knee.rotation.x -= 0.5 * e; u.hips.position.y -= 0.06 * e; } } }
-  const w = curW(a), id = a.isHostage ? 'none' : a.zkind ? 'claw' : w ? w.def.id : 'knife';
+  const w = curW(a), id = a.isHostage ? 'none' : a.zkind ? 'claw' + (a.zPose | 0) : w ? w.def.id : 'knife';
   setActorGun(m, id, !!(w && w.sil));
   u.flash.visible = a.flashT > 0;
   if (u.flash.visible) { u.flash.material.rotation = Math.random() * TAU; u.flash.position.copy(a.alt ? u.muzzle2 : u.muzzle).add(new V3(0, 0, -0.06)); }

@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 11, PREFIX: 'dust15-mp-',
+  VER: 12, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -412,7 +412,7 @@ const NET = {
       a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.squad = squad | 0; a.skill = DIFF.normal;
       if (a.isHostage) a.weapons = [null, null, null, null, null];
       const zs = team === 'T' && SKINS.T[skin]; a.zkind = zs && zs.zkind || null;
-      if (a.zkind) { a.zSeed = i * 7.31; a.zScale = zmScaleOf(zs); a.zW = Array.isArray(zs.scale) ? zs.scale[0] : a.zScale; }
+      if (a.zkind) { zmInitLook(a, skin); zmInitSeed(a, i); }
     });
   },
   onStart(d) {
