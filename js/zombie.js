@@ -1404,18 +1404,19 @@ function zmCageFits(cx, cz) {
   }
   return y;
 }
-// 位置:隊伍前方 16~45 m、往下一個目標的方向上,籠門朝著隊伍
+// 位置:剛抵達的檢查點附近 7~20 m (偏向下一個目標那一側),籠門朝著檢查點
 function zmCageSpot() {
-  const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)], up = zmSv().filter(zmStanding); if (!up.length || !N) return null;
-  const cx = up.reduce((m, s) => m + s.pos.x, 0) / up.length, cz = up.reduce((m, s) => m + s.pos.z, 0) / up.length, dN = Math.hypot(N.x - cx, N.z - cz);
+  const K = ZM.pts[ZM.stage], N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)]; if (!K || !N) return null;
+  const cx = K.x, cz = K.z, dN = Math.hypot(N.x - cx, N.z - cz);
   const out = NAV.nodes.filter(n => {
     const dt = Math.hypot(n.x - cx, n.z - cz), dn = Math.hypot(n.x - N.x, n.z - N.z);
-    if (dt < 16 || dt > 45 || dn > dN + 4) return false;
-    if (ZM.pts.some(P => Math.hypot(n.x - P.x, n.z - P.z) < 6)) return false;
+    if (dt < 7 || dt > 20 || dn > dN + 6) return false;
+    if (ZM.pts.some(P => Math.hypot(n.x - P.x, n.z - P.z) < 5)) return false;
     if (ZM.room && Math.hypot(n.x - ZM.room.cx, n.z - ZM.room.cz) < 9) return false;
     return !(ZM.cages || []).some(c => Math.hypot(n.x - c.x, n.z - c.z) < 7);
   });
-  for (const n of shuffle(out).slice(0, 80)) {
+  out.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+  for (const n of out.slice(0, 120)) {
     const y = zmCageFits(n.x, n.z); if (y == null) continue;
     let rot = 0, best = -9; const tx = cx - n.x, tz = cz - n.z, L = Math.hypot(tx, tz) || 1;
     for (const r of [0, 1, 2, 3]) { const [fx, fz] = zmRoomAxes(r), d = (fx * tx + fz * tz) / L; if (d > best) { best = d; rot = r; } }
@@ -1472,8 +1473,8 @@ function zmCageMake(P, s) {
 }
 function zmCageNews(C) {
   const s = C.who;
-  if (s === player) HUD.center('你還活著!', '你被關在前方的鐵籠裡 — 等隊友來打開籠門', 5, '#7ad8ff');
-  else HUD.center(s.name + ' 還活著!', '他被關在前方的鐵籠裡 — 找到籠子,按 E 打開籠門救他出來 (開鎖聲會引來殭屍)', 5, '#7ad8ff');
+  if (s === player) HUD.center('你還活著!', '你被關在檢查點附近的鐵籠裡 — 等隊友來打開籠門', 5, '#7ad8ff');
+  else HUD.center(s.name + ' 還活著!', '他被關在這個檢查點附近的鐵籠裡 — 找到籠子,按 E 打開籠門救他出來 (開鎖聲會引來殭屍)', 5, '#7ad8ff');
   Snd.play('pickup', { vol: 0.6 });
 }
 function zmCageNear(a) {
@@ -1506,17 +1507,17 @@ function zmCageAnim() {
     else if (C.bulb) C.bulb.visible = Math.sin(game.time * 6 + C.i) > -0.4;
   }
 }
-// 主機:隊友陣亡後,等隊伍推進到下一個目標 (或過了 70 秒) 才把他關進前方的鐵籠
+// 主機:隊友陣亡後,等隊伍抵達下一個檢查點,才在那個檢查點附近出現關著他的鐵籠
 function zmCageTick() {
   const t = game.time;
   for (const s of zmSv()) {
-    if (s.alive) { s.zDeadSt = null; continue; }
+    if (s.alive) { s.zDeadSt = null; s.zCgT0 = 0; continue; }
     if (s.zDeadSt == null) { s.zDeadSt = ZM.stage; s.zDeadT = t; continue; }
     if (ZM.stage >= ZM.pts.length - 1 || ZM.finEnd || ZM.heli || zmCine()) continue;
-    if (ZM.stage <= s.zDeadSt && t - s.zDeadT < 70) continue;
+    if (ZM.stage <= s.zDeadSt) continue;
     if (t < (s.zCgTry || 0)) continue;
     s.zCgTry = t + 3;
-    const P = zmCageSpot(); if (P) zmCageMake(P, s);
+    const P = zmCageSpot(); if (P) zmCageMake(P, s); else if (t - (s.zCgT0 || (s.zCgT0 = t)) > 20) { s.zDeadSt = ZM.stage; s.zCgT0 = 0; }   // 這個檢查點附近擺不下:等下一個
   }
 }
 // 電腦:附近有鎖著的籠子就去開

@@ -885,7 +885,7 @@ const VM = {
   },
   set(id) { this.kn = null; for (const k in this.models) this.models[k].visible = false; this.cur = this.models[id] || null; this.curId = id; if (this.cur) this.cur.visible = true; this.drawT = 0; if (this.gold) GVM.play(this.cur.userData, 'draw'); },
   get gold() { return !!(this.cur && this.cur.userData.gold); },
-  anim(act, loop) { if (this.gold) GVM.play(this.cur.userData, act, loop); },
+  anim(act, loop, dur) { if (this.gold) GVM.play(this.cur.userData, act, loop, dur); },
   setSil(on) { const u = this.cur && this.cur.userData; if (u && u.gold) { u.silOn = on; return; } if (u && u.sil) u.sil.visible = on; },
   flash() {
     const u = this.cur && this.cur.userData; if (!u) return;

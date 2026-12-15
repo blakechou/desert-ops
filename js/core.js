@@ -106,6 +106,8 @@ const WEAPONS = {
   bazooka: W({ id: 'bazooka', name: 'M1 巴祖卡', slot: 4, type: 'rpg', era: 'ww2', price: 0, dmg: 0, rate: 1.1, mag: 1, res: 4, reload: 3.2, speed: 5.2, spread: 0.002, move: 0.03, air: 0.1, spray: 0, recoil: 0, ammo: 'rocket' }),
   pschreck: W({ id: 'pschreck', name: 'Panzerschreck', slot: 4, type: 'rpg', era: 'ww2', price: 0, dmg: 0, rate: 1.1, mag: 1, res: 4, reload: 3.2, speed: 5.0, spread: 0.002, move: 0.03, air: 0.1, spray: 0, recoil: 0, ammo: 'rocket' }),
 };
+// 換彈加快:彈匣換彈 70%、霰彈槍每發 85%
+for (const w of Object.values(WEAPONS)) if (w.reload) w.reload = +(w.reload * (w.shell ? 0.85 : 0.7)).toFixed(2);
 const NADES = ['he', 'flash', 'smoke'];
 // 換彈音效時間軸 (佔換彈時間的比例)
 const RELOAD_SFX = {

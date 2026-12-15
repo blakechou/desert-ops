@@ -483,10 +483,11 @@ const GVM = {
     }
     return -1;
   },
-  play(u, act, loop) {
+  play(u, act, loop, dur) {
     const s = this.seqFor(u, act);
     if (s < 0) { if (act !== 'idle') this.play(u, 'idle', true); return; }
     u.seq = s; u.f = 0; u.act = act; u.loopAct = !!loop;
+    { const q = u.gold.M.seqs[s]; u.rate = dur && q.numframes > 1 ? Math.max(1, (q.numframes - 1) / q.fps / dur) : 1; }   // 指定長度 (換彈):動畫加速配合
     if (u.gold.M.seqs[s].events.length) this.fire(u, -1, 0);
   },
   fire(u, f0, f1) {
@@ -498,7 +499,7 @@ const GVM = {
   update(u, dt) {
     if (u.seq < 0) this.play(u, 'idle', true);
     const q = u.gold.M.seqs[u.seq], f0 = u.f;
-    u.f += dt * q.fps;
+    u.f += dt * q.fps * (u.rate || 1);
     if (q.numframes > 1) this.fire(u, f0, u.f);
     if (u.f >= q.numframes - 1) {
       if (u.loopAct || (u.act === 'idle' && q.loop)) { u.f = q.numframes > 1 ? u.f % (q.numframes - 1) : 0; if (q.events.length) this.fire(u, -1, u.f); }

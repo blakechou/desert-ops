@@ -80,7 +80,7 @@ function startReload(a) {
   a.reloading = true; a.zoom = 0; a.rezoomAt = 0; a.burstQueue = 0;
   if (d.shell) { a.shellReload = true; a.reloadEnd = game.time + 0.45 + d.reload; if (a === player) VM.anim('startReload'); return; }
   a.shellReload = false; a.reloadEnd = game.time + d.reload;
-  if (a === player && VM.gold) { VM.anim('reload'); return; }
+  if (a === player && VM.gold) { VM.anim('reload', false, d.reload); return; }
   if (GOLD.ready && (a === player || nearCam(a.pos, 14)) && goldReloadSfx(a, d)) return;
   if (a === player || nearCam(a.pos, 14)) for (const [f, n] of RELOAD_SFX[reloadKind(d)] || []) schedule(a, game.time + f * d.reload, n, a === player ? { vol: 0.7, rev: 0.03 } : { vol: 0.8 }, 'r');
 }
