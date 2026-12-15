@@ -783,7 +783,48 @@ const KNIFE_SLASH_L = [[0, 0, 0, 0, 0, 0, 0], [0.09, -0.2, 0.15, 0.02, 0.5, 0.5,
 const KNIFE_STAB = [[0, 0, 0, 0, 0, 0, 0], [0.24, 0.06, 0.02, 0.16, -0.75, 0.05, 0.1], [0.34, -0.1, 0.1, -0.34, -1.1, 0.22, 0.0], [0.5, -0.1, 0.09, -0.31, -1.1, 0.22, 0.45], [0.64, -0.05, 0.05, -0.18, -0.7, 0.12, 0.25], [0.95, 0, 0, 0, 0, 0, 0]];
 // 近戰重武器:直劈 (高舉過頭 → 往下劈)
 const MELEE_CHOP = [[0, 0, 0, 0, 0, 0, 0], [0.2, 0.0, 0.15, 0.08, 1.05, 0.1, 0.15], [0.33, -0.04, -0.1, -0.12, -0.95, 0.02, 0.05], [0.58, -0.04, -0.1, -0.12, -1.0, 0.02, 0.05], [0.9, 0, 0, 0, 0, 0, 0]];
+// 武士刀:左鍵輪流「右上 → 左下」斜劈 (袈裟斬) 與「左下 → 右上」上撩,有蓄勢、爆發、收勢
+const KATANA_A = [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.1, 0.12, 0.07, 0.55, -0.75, -0.55], [0.14, 0.11, 0.13, 0.07, 0.6, -0.8, -0.6], [0.185, 0.0, 0.0, -0.1, -0.25, 0.2, 0.35], [0.23, -0.2, -0.17, -0.03, -1.05, 1.1, 0.95], [0.34, -0.22, -0.2, 0.0, -1.12, 1.2, 1.02], [0.62, 0, 0, 0, 0, 0, 0]];
+const KATANA_B = [[0, 0, 0, 0, 0, 0, 0], [0.1, -0.16, -0.13, 0.04, -0.7, 0.95, 0.8], [0.14, -0.17, -0.14, 0.04, -0.75, 1.0, 0.85], [0.185, 0.0, 0.0, -0.1, 0.05, 0.0, -0.1], [0.23, 0.1, 0.06, -0.04, 0.32, -0.6, -0.45], [0.34, 0.11, 0.07, -0.02, 0.36, -0.65, -0.5], [0.62, 0, 0, 0, 0, 0, 0]];
 const _knP = [0, 0, 0, 0, 0, 0];
+// 揮刀殘光:記錄刀身 (中段 → 刀尖) 在視角空間的軌跡,畫成漸淡的光帶
+const VMTR = { mesh: null, pts: [], N: 40, life: 0.1, a: new V3(), b: new V3() };
+function vmTrailTick(dt) {
+  if (!VMTR.mesh) {
+    const g = new THREE.BufferGeometry(), N = VMTR.N;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const idx = []; for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
+    VMTR.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    VMTR.mesh.frustumCulled = false; VMTR.mesh.renderOrder = 5; vmScene.add(VMTR.mesh);
+  }
+  const t = game.time, P = VMTR.pts, k = VM.kn, u = VM.cur && VM.cur.userData, d = WEAPONS[VM.curId];
+  while (P.length && t - P[0].t > VMTR.life) P.shift();
+  if (k && k.hv && u && u.gun && d && d.melee && VM.cur.visible) {
+    VM.root.updateMatrixWorld(true);
+    const L = VM.curId === 'katana' ? [-0.8, -0.93] : [-0.4, -0.52];
+    const a = u.gun.localToWorld(VMTR.a.set(0, 0, L[0])), b = u.gun.localToWorld(VMTR.b.set(0, 0, L[1]));
+    const last = P[P.length - 1];
+    if (last) {   // 一格內移動太多就補幾個中間點,光帶才會是圓滑的弧
+      const n = Math.min(4, Math.floor(last.b.distanceTo(b) / 0.05));
+      for (let i = 1; i <= n; i++) { const f = i / (n + 1); P.push({ a: last.a.clone().lerp(a, f), b: last.b.clone().lerp(b, f), t: last.t + (t - last.t) * f, s: last.s }); }
+    }
+    const sp = last ? last.b.distanceTo(b) / Math.max(dt, 1e-3) : 0;
+    P.push({ a: a.clone(), b: b.clone(), t, s: clamp((sp - 2.5) / 6, 0, 1) });
+    while (P.length > VMTR.N) P.shift();
+  }
+  const g = VMTR.mesh.geometry, pos = g.attributes.position.array, col = g.attributes.color.array, n = P.length;
+  VMTR.mesh.visible = n > 1;
+  for (let i = 0; i < VMTR.N; i++) {
+    const p = P[Math.min(i, n - 1)] || null, o = i * 6;
+    if (!p || i >= n) { for (let j = 0; j < 6; j++) { pos[o + j] = n ? pos[(n - 1) * 6 + j] : 0; col[o + j] = 0; } continue; }
+    const age = 1 - (t - p.t) / VMTR.life, f = Math.max(0, age) * (i / Math.max(1, n - 1)) * p.s;
+    pos[o] = p.a.x; pos[o + 1] = p.a.y; pos[o + 2] = p.a.z; pos[o + 3] = p.b.x; pos[o + 4] = p.b.y; pos[o + 5] = p.b.z;
+    col[o] = 0; col[o + 1] = 0; col[o + 2] = 0;                                         // 內緣淡出
+    col[o + 3] = 0.6 * f; col[o + 4] = 0.66 * f; col[o + 5] = 0.75 * f;               // 刀尖側亮
+  }
+  g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+}
 const VM = {
   root: new THREE.Group(), models: {}, cur: null, curId: null, kick: 0, bob: 0, swayX: 0, swayY: 0, drawT: 1, flashT: 0, swing: 0, throwT: 0, silT: 0, pumpT: 0, shellT: 0, casings: [], casGeo: null,
   build(team, si) {
@@ -801,11 +842,11 @@ const VM = {
   },
   // ---- 小刀關鍵影格動作 (加在視角模型的位置 / 旋轉上) ----
   kn: null,
-  knifeStart(stab, dir, hv) { this.kn = { stab, dir, t: 0, slow: 0, hv: !!hv }; },
+  knifeStart(stab, dir, hv) { this.kn = { stab, dir, t: 0, slow: 0, hv: !!hv, kat: this.curId === 'katana' }; },
   knifeImpact(stab, wall) { if (this.kn) this.kn.slow = wall ? 0.12 : stab ? 0.11 : 0.07; },
   knifePose(out) {
     const k = this.kn; out.fill(0); if (!k) return out;
-    const K = k.stab ? (k.hv ? MELEE_CHOP : KNIFE_STAB) : k.dir > 0 ? KNIFE_SLASH_R : KNIFE_SLASH_L, end = K[K.length - 1][0], tt = k.hv && !k.stab ? k.t / 1.25 : k.t, am = k.hv && !k.stab ? 1.25 : 1;
+    const kat = k.kat && !k.stab, K = k.stab ? (k.hv ? MELEE_CHOP : KNIFE_STAB) : kat ? (k.dir > 0 ? KATANA_A : KATANA_B) : k.dir > 0 ? KNIFE_SLASH_R : KNIFE_SLASH_L, end = K[K.length - 1][0], tt = k.hv && !k.stab && !kat ? k.t / 1.25 : k.t, am = k.hv && !k.stab && !kat ? 1.25 : 1;
     if (tt >= end) { this.kn = null; return out; }
     let i = 0; while (i < K.length - 2 && tt > K[i + 1][0]) i++;
     const A = K[i], B = K[i + 1], f = sst(0, 1, (tt - A[0]) / (B[0] - A[0]));

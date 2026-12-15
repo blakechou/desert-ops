@@ -332,6 +332,7 @@ function knifeAttack(a, stab) {
   else if (NET.host) NET.ev({ t: 'kn', a: a.nid, s: stab ? 1 : 0, y: a.yaw, p: a.pitch });
   a.knifeAt = game.time; a.knifeStab = stab; a.knifeDir = stab ? 1 : -(a.knifeDir || -1); a.animShot = game.time;
   if (a === player) { VM.knifeStart(stab, a.knifeDir, hv); VM.anim(stab ? 'stab' : 'slash'); }
+  if (hv && a === player) { a.punchY += (stab ? 0 : a.knifeDir * 0.012); a.punchP += stab ? -0.02 : -0.008; }
   if (hv) Snd.play('slash', a === player ? { vol: 0.9, rate: d.id === 'axe' ? 0.5 : 0.7 } : { pos: a.pos.clone(), vol: 0.8, rate: 0.6, range: 6, curve: 1.8 });
   KNIFE_Q.push({ a, stab, t: game.time + (hv ? (stab ? 0.33 : 0.2) : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
 }

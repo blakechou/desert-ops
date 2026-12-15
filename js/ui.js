@@ -700,6 +700,7 @@ function updateVM(dt) {
     VM.root.position.x += P[0]; VM.root.position.y += P[1]; VM.root.position.z += P[2];
     VM.root.rotation.x += P[3]; VM.root.rotation.y += P[4]; VM.root.rotation.z += P[5];
   }
+  vmTrailTick(dt);
   if (u.pump) u.pump.position.z = Math.sin(clamp(VM.pumpT / 0.35, 0, 1) * Math.PI) * 0.07;
   VM.flashT -= dt;
   const on = VM.flashT > 0 && u.curFlash;
