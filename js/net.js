@@ -463,7 +463,7 @@ const NET = {
     }
     if (d.zr) {
       game.state = 'live'; $('over').classList.add('hide'); for (const a of actors) { a.kills = 0; a.zSpec = 0; a.revives = 0; }
-      zmClientStart(d.zr); if (player.alive) switchSlot(player, 0, true); zmIntro(); return;
+      zmClientStart(d.zr); if (player.alive) switchSlot(player, 0, true); if (!zmCine()) zmIntro(); return;
     }
     if (d.br) {
       game.state = 'live'; for (const a of actors) { a.drop = a.alive ? 'plane' : null; a.model.visible = false; a.brPlace = 0; a.kills = 0; }

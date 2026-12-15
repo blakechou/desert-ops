@@ -633,7 +633,7 @@ function dropNade(a, type) {
 function dropKit(a) { if (NET.client || !a.hasKit) return; a.hasKit = false; spawnItem('kit', 'kit', dropPos(a), throwVel(a).add(new V3(rand(-0.6, 0.6), 0, rand(-0.6, 0.6))), a); }
 function itemLabel(it) { if (BR_KINDS[it.kind]) return brItemLabel(it); return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
 function canTake(a, it) {
-  if (a.veh) return false;
+  if (a.veh || a.zkind) return false;
   if (BR_KINDS[it.kind]) return brCanTake(a, it);
   if (game.mode === 'br' && it.kind === 'weapon' && a.weapons[it.w.def.slot] && a.weapons[it.w.def.slot].def.id === it.id) return a.weapons[it.w.def.slot].res < a.weapons[it.w.def.slot].def.res;
   if (it.kind === 'weapon') return !a.weapons[it.w.def.slot];

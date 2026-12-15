@@ -25,7 +25,7 @@ const ZK = {
 // 普通殭屍的變種:防暴屍 (正面有防彈護具,要打背後或腿)、爬行者 (腿斷了在地上爬)、狂奔者 (跑很快但比較脆)
 const ZV = { riot: { name: '防暴屍', hp: 110, run: 5.0 }, crawler: { name: '爬行者', hp: 50, run: 3.4 }, runner: { name: '狂奔者', hp: 40, run: 7.4 } };
 const ZM_SPECIALS = ['leaper', 'bloater', 'spitter', 'screamer'];
-const ZM_HEAL_T = 4, ZM_REV_T = 4;
+const ZM_HEAL_T = 4, ZM_REV_T = 4, ZM_KITMAX = 3, ZM_ACT_T = 2;
 const ZM_TIER = [['m3', 'ump45', 'p90'], ['ak47', 'm4a1', 'xm1014', 'scout'], ['m249', 'awp', 'sg552', 'aug']];
 const ZM = { pts: [], stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: 0, hordeLeft: 0, hordeSpT: 0, hordeSpot: null, hordeSpotT: 0, ambT: 0, spT: {}, spec: {}, brute: null, brute1: false, brute2: false, brute3: false, pools: [], spits: [], meshes: [], room: null, win: false, endMsg: '', farT: 0, sirenT: 0 };
 const zmSv = () => actors.filter(a => a.team === 'CT' && !a.isHostage);
@@ -140,7 +140,7 @@ function zmLoadout(a, prim) {
   giveWeapon(a, 'knife'); const pw = giveWeapon(a, 'usp'); pw.res = 120;
   if (prim) { const w = giveWeapon(a, prim); w.res = (w.def.mag || 30) * 5; }
   a.nades = { he: 1, flash: 0, smoke: 0 }; a.nadeSel = 'he'; syncNades(a);
-  a.armor = 0; a.helmet = false; a.hasKit = false; a.money = 0; a.zKit = true;
+  a.armor = 0; a.helmet = false; a.hasKit = false; a.money = 0; a.zKits = 1;
   a.slot = prim ? 0 : 1; a.lastSlot = 1;
 }
 function zmSpawnSurv(a, x, z, yaw, hp, prim) {
@@ -149,7 +149,7 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
   a.hp = hp; a.alive = true; a.downed = false; a.crouch = false; a.height = STAND_H; a.eyeH = STAND_EYE; a.onGround = true; a.drop = null;
   a.reloading = false; a.zoom = 0; a.nextFire = 0; a.switchEnd = 0; a.silEnd = 0; a.accum = 0; a.deathT = 0; a.sched = []; a.burstQueue = 0;
   a.blindUntil = 0; a.planting = null; a.target = null; a.targetVis = false; a.path = null; a.goals = []; a.holdUntil = 0; a.curGoal = null; a.pickGoal = null; a.order = null;
-  a.zmPin = null; a.zHeal = 0; a.zDowns = 0; a.zBile = 0; a.zBleed = 0; a.revivedBy = null; a.reviving = null; a.downEnd = 0; a.downBy = null;
+  a.zmPin = null; a.zHeal = 0; a.zHealOn = null; a.zAct = 0; a.zDowns = 0; a.zBile = 0; a.zBleed = 0; a.revivedBy = null; a.reviving = null; a.downEnd = 0; a.downBy = null;
   if (prim !== undefined) zmLoadout(a, prim);
   a.model.visible = a !== player; a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
   switchSlot(a, bestSlot(a), true);
@@ -160,7 +160,20 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
 //  路線:起點 → 前進點 → 補給點 1 → 警報點 (撐到警報停) → 前進點 → 補給點 2 → 安全屋
 //  點從地圖的具名位置與路網挑,每段 32~80 m,後面的點不會落在前面走過的路上
 // ---------------------------------------------------------------------
-const ZM_ROUTE = [['way', '前進點 1'], ['cp', '補給點 1'], ['alarm', '警報點'], ['way', '前進點 2'], ['cp', '補給點 2']];
+// 第一章 序幕:逃出營地 — 每個點都有任務
+const ZM_ROUTE = [['key', '指揮所'], ['cp', '彈藥庫'], ['alarm', '閘門控制室'], ['radio', '通訊站'], ['cp', '醫護站']];
+const ZM_STORY = [
+  null,
+  { goal: '到指揮所找閘門鑰匙卡', act: '拿起鑰匙卡' },
+  { goal: '用鑰匙卡打開彈藥庫,補充裝備' },
+  { goal: '到閘門控制室啟動閘門電源', act: '啟動閘門電源' },
+  { goal: '到通訊站用無線電呼叫救援', act: '呼叫救援' },
+  { goal: '到醫護站補充醫療用品' },
+  { goal: '躲進地下掩體,關上安全門' },
+];
+const ZM_ACTK = { key: 1, alarm: 1, radio: 1 };
+const zmActText = (P, ing) => { const S = P && ZM_STORY[P.i]; return S && S.act ? (ing ? S.act.replace(/^拿起/, '拿取') : S.act) : ''; };
+const zmFullRes = (w, s) => s ? 120 : (w.def.mag || 30) * 5;
 const zmSegD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, 0, 1); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
 function zmComp(x, z) { const n = nearestNode(x, z, topGround(x, z)); return n ? n.c : -1; }
 function zmBuildRoute() {
@@ -189,17 +202,18 @@ function zmBuildRoute() {
     while (best.length < ZM_ROUTE.length + 2) best.splice(best.length - 1, 0, best[best.length - 2]);
   }
   ZM.pts = best.map((p, i) => {
-    const k = i === 0 ? ['start', '起點'] : i === best.length - 1 ? ['end', '安全屋'] : ZM_ROUTE[i - 1];
+    const k = i === 0 ? ['start', '營地大門'] : i === best.length - 1 ? ['end', '地下掩體'] : ZM_ROUTE[i - 1];
     return { x: p[0], z: p[1], kind: k[0], name: k[1] };
   });
   zmPtsInit();
+  for (const P of ZM.pts) if (P.act) zmActSpot(P);
 }
 function zmBuildRouteNoRoom(P) {
   ZM.room = { cx: P[0], cz: P[1], ex: P[0], ez: P[1], fake: true };
   zmBuildRoute(); ZM.room = null;
 }
 function zmPtsInit() {
-  ZM.pts.forEach((P, i) => { P.i = i; P.y = P.kind === 'end' && ZM.room ? ZM.room.y : topGround(P.x, P.z); P.kits = 4; });
+  ZM.pts.forEach((P, i) => { P.i = i; P.y = P.kind === 'end' && ZM.room ? ZM.room.y : topGround(P.x, P.z); P.kits = P.kind === 'end' ? 4 : 8; P.act = !!ZM_ACTK[P.kind]; if (P.ox == null) { P.ox = P.x; P.oz = P.z; } });
   let cp = 0; for (const P of ZM.pts) if (P.kind === 'cp') P.tier = ++cp;
 }
 
@@ -373,9 +387,11 @@ function zmBuildProps() {
     } else if (P.kind === 'end' && ZM.room) {
       const R = ZM.room, [fx, fz, sx, sz] = zmRoomAxes(R.rot), bk = ZM_RD / 2 - 0.9, sd = ZM_RW / 2 - 1.3;      // 安全屋裡靠牆放一個補給箱
       zmCrateAt(P, R.cx - fx * bk + sx * sd, R.cz - fz * bk + sz * sd, Math.atan2(sx, sz));
-    } else if (P.kind === 'alarm') {
+    }
+    if (P.act) zmActProp(P);
+    if (P.kind === 'alarm') {
       // 警報器:鐵柱 + 會轉的紅燈
-      const g = new THREE.Group(), y = topGround(P.x, P.z); g.position.set(P.x + 1.5, y, P.z + 1.5);
+      const g = new THREE.Group(), y = topGround(P.x, P.z); g.position.set(P.ox + 1.2, y, P.oz + 1.2);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 10), M.poleM); pole.position.y = 1.6; g.add(pole);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.3), M.poleM); box.position.y = 1.2; g.add(box);
       const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12), M.sirenM); lamp.position.y = 3.3; g.add(lamp);
@@ -385,9 +401,46 @@ function zmBuildProps() {
   }
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
 }
+// 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
+function zmActSpot(P) {
+  if (NET.client) return;
+  for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, r = rand(1.5, 3.5), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = topGround(x, z); if (Math.abs(y - P.y) < 0.4 && boxFree(x, z, 0.9, y + 0.05, y + 1.6) && isWalkCell(x, z)) { P.ox = x; P.oz = z; return; } }
+}
+function zmActProp(P) {
+  const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
+  const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  if (!M.desk) { M.desk = std({ color: 0x5a4430, roughness: 0.8 }); M.card = new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false }); M.radio = std({ color: 0x39432c, roughness: 0.6, metalness: 0.3 }); M.led = new THREE.MeshBasicMaterial({ color: 0x5aff6a, toneMapped: false }); M.panel = std({ color: 0x6a6e60, roughness: 0.5, metalness: 0.5 }); }
+  let hot;
+  if (P.kind === 'key') {
+    box(1.3, 0.06, 0.7, M.desk, 0, 0.74, 0); for (const sx of [-0.6, 0.6]) for (const sz of [-0.3, 0.3]) box(0.06, 0.74, 0.06, M.desk, sx, 0.37, sz);
+    box(0.4, 0.02, 0.3, M.kitM, -0.3, 0.78, 0.05); hot = box(0.09, 0.01, 0.055, M.card, 0.25, 0.775, 0); hot.rotation.y = 0.4;
+  } else if (P.kind === 'radio') {
+    box(1.0, 0.06, 0.6, M.desk, 0, 0.74, 0); for (const sx of [-0.45, 0.45]) for (const sz of [-0.25, 0.25]) box(0.06, 0.74, 0.06, M.desk, sx, 0.37, sz);
+    box(0.5, 0.3, 0.3, M.radio, 0, 0.92, 0); box(0.02, 0.9, 0.02, M.panel, 0.2, 1.5, 0.08); hot = box(0.06, 0.04, 0.01, M.led, -0.12, 0.98, -0.155);
+  } else {
+    box(0.8, 1.5, 0.4, M.panel, 0, 0.75, 0); box(0.08, 0.3, 0.08, M.radio, 0.2, 1.05, -0.22); hot = box(0.14, 0.14, 0.02, M.sirenM, -0.15, 1.15, -0.21);
+  }
+  zmAddMesh(g); P.prop = g; P.hot = hot;
+}
+function zmActNear(a) {
+  const N = ZM.pts[ZM.stage + 1];
+  return N && N.act && !ZM.finEnd && game.state === 'live' && Math.hypot(a.pos.x - N.ox, a.pos.z - N.oz) < 2.2 && Math.abs(a.pos.y - N.y) < 1.6 ? N : null;
+}
+function zmActStart(a) {
+  const N = zmActNear(a); if (!N || !a.alive || a.downed || a.zmPin || a.zHeal || a.zAct) return false;
+  a.zAct = game.time; a.reloading = false; a.zoom = 0;
+  if (a === player) Snd.play('boxOpen', { vol: 0.5 });
+  return true;
+}
+function zmActTick(s) {
+  const N = ZM.pts[ZM.stage + 1];
+  if (!N || !N.act || s.downed || s.zmPin || !s.alive || Math.hypot(s.pos.x - N.ox, s.pos.z - N.oz) > 2.6) { s.zAct = 0; return; }
+  s.vel.x *= 0.5; s.vel.z *= 0.5;
+  if (game.time - s.zAct >= ZM_ACT_T) { for (const o of zmSv()) o.zAct = 0; zmAdvance(N, s); }
+}
 function zmCrateKits(P) { if (P.crate) P.crate.kits.forEach((m, i) => { m.visible = i < P.kits; }); }
 function zmClear() {
-  zmRemoveRoom();
+  zmRemoveRoom(); zmGlintClear(); if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
   for (const m of ZM.meshes) scene.remove(m); ZM.meshes = [];
   for (const p of ZM.pools) scene.remove(p.mesh); ZM.pools = [];
   for (const s of ZM.spits) scene.remove(s.mesh); ZM.spits = [];
@@ -401,6 +454,26 @@ function zmAtmos() {
     sun: 0xff8a5a, sunI: 0.85, hemi: [0x56607a, 0x2c2826, 0.5], fog: 0x3e4246, fogD: 0.0145, sunDir: [sd[0], 0.2, sd[2]],
     sky: { zen: [0.1, 0.11, 0.16], hor: [0.4, 0.33, 0.31], gnd: [0.2, 0.18, 0.16], glow: [1, 0.42, 0.22], glowI: 0.75, cld: [0.28, 0.28, 0.32], cldLit: [0.85, 0.45, 0.32], cldK: 0.7 },
   }));
+}
+function zmLoot(P, list, r0 = 1.5, r1 = 5) {
+  for (const [kind, id0] of list) {
+    const id = id0 || kind; if (kind === 'nade' && !WEAPONS[id]) continue;
+    let x = P.x, z = P.z;
+    for (let k = 0; k < 20; k++) { const a = Math.random() * TAU, r = rand(r0, r1), xx = P.x + Math.cos(a) * r, zz = P.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - (P.y != null ? P.y : yy)) < 0.6 && boxFree(xx, zz, 0.3, yy + 0.05, yy + 1) && !zmInRoomXZ(xx, zz, 0.5)) { x = xx; z = zz; break; } }
+    spawnItem(kind, id, new V3(x, topGround(x, z) + 0.4, z), new V3(0, -1, 0), null);
+  }
+}
+// 每段路中間撒一些彈藥、急救包、防彈衣
+function zmRouteLoot() {
+  for (let i = 0; i + 1 < ZM.pts.length; i++) {
+    const A = ZM.pts[i], B = ZM.pts[i + 1], path = findPath(A.x, A.z, B.x, B.z, A.y, B.y);
+    if (!path || path.length < 4) continue;
+    for (const f of [0.33, 0.66]) {
+      const n = path[Math.floor(path.length * f)], r = Math.random();
+      const it = f < 0.5 ? ['ammo'] : r < 0.45 ? ['ammo'] : r < 0.7 ? ['med'] : r < 0.88 ? ['armor', 'kev'] : ['nade', 'he'];
+      zmLoot({ x: n.x, z: n.z, y: n.y != null ? n.y : topGround(n.x, n.z) }, [it], 0.5, 2.5);
+    }
+  }
 }
 function zmGroundItems(P, list) {
   for (const id of list) {
@@ -424,21 +497,23 @@ function zmStart() {
   if (!ZM.room) { const P = ZM.noRoom; ZM.room = null; zmBuildRouteNoRoom(P); } else zmBuildRoute();
   zmBuildProps();
   const t = game.time, D = zmD();
-  Object.assign(ZM, { stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: t + rand(50, 70), hordeLeft: 0, hordeSpT: 0, hordeSpot: null, ambT: t + 2, brute1: false, brute2: false, brute3: false, win: false, endMsg: '', over: false, farT: t + 6, sirenT: 0, inT: 0 });
-  ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75), screamer: t + rand(70, 95) };
+  Object.assign(ZM, { stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: t + rand(50, 70), hordeLeft: 0, hordeSpT: 0, hordeSpot: null, ambT: t + 2, brute1: false, brute2: false, brute3: false, cine: null, win: false, endMsg: '', over: false, farT: t + 6, sirenT: 0, inT: 0 });
+  ZM.hordeT += ZM_CINE_T; ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75), screamer: t + rand(70, 95) };
   const S = ZM.pts[0], sv = zmSv(), sp = spawnPoints('T');
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
   sv.forEach((a, i) => { a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)]; zmSpawnSurv(a, p[0], p[1], face, 100, a.isBot ? pick(['mp5', 'm3', 'ump45', 'tmp']) : 'mp5'); });
   for (const z of actors) if (z.zkind) { z.alive = false; z.model.visible = false; z.zDeadT = -99; z.kills = 0; z.deaths = 0; }
-  zmGroundItems(S, ZM_TIER[0]);
+  zmGroundItems(S, ZM_TIER[0].concat(shuffle(['mac10', 'tmp', 'deagle', 'fiveseven', 'elites', 'mp5']).slice(0, 3)));
+  zmLoot(S, [['armor', 'kev'], ['armor', 'kev'], ['armor', 'helm'], ['ammo'], ['ammo'], ['ammo'], ['med'], ['nade', 'he'], ['nade', 'flash']]);
+  zmRouteLoot();
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), a.alive ? 1 : 0, a.tp | 0]), zr: zmNetStart() });
   game.state = 'live'; game.freezeEnd = t; game.buyEnd = t; game.roundEnd = t + 3600;
   resetSpectator();
-  zmIntro();
+  zmCineStart();
   $('deadInfo').classList.add('hide');
 }
 function zmIntro() {
-  HUD.center('屍潮求生', `天快黑了 — 和隊友穿過屍群,經過補給點、撐過警報,躲進安全屋把門關上 · H 急救包 · 按住 E 救人 · 補給箱按 E`, 8, '#a6f07a');
+  HUD.center('第一章 序幕:逃出營地', '先到指揮所找閘門鑰匙卡 (跟著綠色光柱) · 地上閃光的是裝備 · H 急救包 (對著隊友按 = 幫他包紮) · 按住 E 救人', 8, '#a6f07a');
 }
 
 // ---------------------------------------------------------------------
@@ -525,6 +600,7 @@ function zmPickTarget(z) {
 }
 function zmSees(z, s) { return los(z.pos.x, z.pos.y + 1.6 * (z.zScale || 1), z.pos.z, s.pos.x, s.pos.y + (s.crouch || s.downed ? 0.7 : 1.4), s.pos.z); }
 function zmThink(z) {
+  if (zmCine()) return;
   const t = game.time, tg = zmPickTarget(z);
   if (!tg) { z.zst = 'idle'; z.target = null; return; }
   const d = Math.hypot(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z);
@@ -820,16 +896,30 @@ function zmUse(a) {
   let msg = [];
   for (const s of [0, 1]) { const w = a.weapons[s]; if (w && w.def.mag) { const full = (w.def.mag || 30) * (s ? 4 : 5); if (w.res < full) { w.res = full; msg.push('彈藥'); } } }
   if (!a.nades.he) { a.nades.he = 1; syncNades(a); msg.push('手榴彈'); }
-  if (!a.zKit && P.kits > 0) { a.zKit = true; P.kits--; zmCrateKits(P); msg.push('急救包'); NET.ev({ t: 'zkt', i: P.i, n: P.kits }); }
+  let got = 0; while ((a.zKits | 0) < ZM_KITMAX && P.kits > 0) { a.zKits = (a.zKits | 0) + 1; P.kits--; got++; }
+  if (got) { zmCrateKits(P); msg.push('急救包 ×' + got); NET.ev({ t: 'zkt', i: P.i, n: P.kits }); }
   msg = [...new Set(msg)];
-  hintA(a, msg.length ? '補充了 ' + msg.join('、') : '彈藥已滿' + (a.zKit ? '' : (P.kits ? '' : ' · 補給箱沒有急救包了')), 1.6);
+  hintA(a, msg.length ? '補充了 ' + msg.join('、') : '彈藥已滿' + ((a.zKits | 0) >= ZM_KITMAX ? ' · 急救包已滿 (3)' : (P.kits ? '' : ' · 補給箱沒有急救包了')), 1.6);
   if (msg.length) { if (a === player) { Snd.play('ammoLoad', { vol: 0.7 }); HUD.showWeapons(); } else Snd.play('ammoLoad', { pos: a.pos.clone(), vol: 0.6, range: 5 }); }
   return true;
 }
-function zmHealStart(a) {
-  if (!a.alive || a.downed || a.zmPin || !a.zKit || a.zHeal) return false;
-  if (a.hp >= 100) { hintA(a, '血量是滿的', 1.2); return false; }
-  a.zHeal = game.time; a.reloading = false; a.zoom = 0;
+// 急救包:H 用在自己身上,對著受傷的隊友按 H 幫他包紮
+function zmHealTarget(a) {
+  let best = null, bs = 1e9;
+  for (const o of zmSv()) {
+    if (o === a || !o.alive || o.downed || o.hp >= 100) continue;
+    const dx = o.pos.x - a.pos.x, dz = o.pos.z - a.pos.z, d = Math.hypot(dx, dz), ang = Math.abs(angDiff(a.yaw, yawTo(dx, dz)));
+    if (d < 2.3 && ang < 0.7 && Math.abs(o.pos.y - a.pos.y) < 1.4 && d + ang < bs) { bs = d + ang; best = o; }
+  }
+  return best;
+}
+function zmHealStart(a, o) {
+  if (!a.alive || a.downed || a.zmPin || !(a.zKits > 0) || a.zHeal) return false;
+  if (o === a) o = null;
+  if (o && (!o.alive || o.downed || o.hp >= 100 || Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) > 2.6)) o = null;
+  if (!o && a.hp >= 100) { hintA(a, '血量是滿的 — 對著受傷的隊友按 H 可以幫他包紮', 1.6); return false; }
+  a.zHeal = game.time; a.zHealOn = o; a.reloading = false; a.zoom = 0;
+  if (o) { hintA(o, a.name + ' 正在幫你包紮', 2); if (o.isBot) { o.vel.set(0, o.vel.y, 0); o.holdUntil = game.time + ZM_HEAL_T; o.path = null; } }
   if (a === player) Snd.play('boxOpen', { vol: 0.6 });
   return true;
 }
@@ -843,27 +933,38 @@ function zmSurvivors(dt) {
       if (!s.revivedBy && !s.zmPin) { s.zBleed += dt * 3; if (s.zBleed >= 1) { const n = Math.floor(s.zBleed); s.zBleed -= n; s.hp -= n; if (s.hp <= 0) { killActor(s, s.downBy || null, '流血'); continue; } } }
     }
     if (s.zHeal) {
-      if (s.downed || s.zmPin || !s.zKit) s.zHeal = 0;
-      else if (t - s.zHeal >= ZM_HEAL_T) { s.hp = Math.min(100, s.hp + Math.round((100 - s.hp) * 0.8)); s.zKit = false; s.zDowns = 0; s.zHeal = 0; hintA(s, '已使用急救包', 1.5); if (s === player) Snd.play('pickup', { vol: 0.7 }); }
+      const o = s.zHealOn, tg = o || s;
+      if (s.downed || s.zmPin || !(s.zKits > 0) || (o && (!o.alive || o.downed || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) > 2.8))) { if (o && o.alive) hintA(s, '包紮中斷了', 1.2); s.zHeal = 0; s.zHealOn = null; }
+      else if (t - s.zHeal >= ZM_HEAL_T) {
+        tg.hp = Math.min(100, tg.hp + Math.round((100 - tg.hp) * 0.8)); tg.zDowns = 0; s.zKits--; s.zHeal = 0; s.zHealOn = null;
+        if (o) { hintA(s, '幫 ' + o.name + ' 包紮好了', 1.5); hintA(o, s.name + ' 幫你包紮好了', 1.8); s.zHelp = (s.zHelp | 0) + 1; } else hintA(s, '已使用急救包', 1.5);
+        if (s === player || o === player) Snd.play('pickup', { vol: 0.7 });
+      }
     }
     if (s.zmPin || s.zHeal) { s.vel.x *= 0.5; s.vel.z *= 0.5; }
     // 電腦:經過補給箱自動補給
     if (s.isBot && !s.downed && t > (s.zUseT || 0)) {
       s.zUseT = t + 1;
       const P = zmCrateNear(s);
-      if (P) { const w = s.weapons[0]; if ((w && w.res < (w.def.mag || 30) * 3) || (!s.zKit && P.kits) || !s.nades.he) zmUse(s); }
+      if (P) { const w = s.weapons[0]; if ((w && w.res < (w.def.mag || 30) * 3) || ((s.zKits | 0) < ZM_KITMAX && P.kits) || !s.nades.he) zmUse(s); }
     }
   }
   // 警報:撐到時間到
   if (ZM.finEnd && t >= ZM.finEnd) { ZM.finEnd = 0; zmAlarmOff(); }
   // 抵達下一個目標 (安全屋要走進屋裡)
   const N = ZM.pts[ZM.stage + 1];
-  const hit = N && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < 7 && Math.abs(s.pos.y - N.y) < 3));
-  if (hit) {
+  for (const s of zmSv()) if (s.zAct) zmActTick(s);
+  const hit = N && !N.act && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < 7 && Math.abs(s.pos.y - N.y) < 3));
+  if (hit) zmAdvance(N, null);
+}
+function zmAdvance(N, by) {
+  const t = game.time;
+  {
     ZM.stage++; ZM.cpT = t;
     if (N.kind === 'alarm') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin; ZM.hordeT = t + 3; ZM.hordeLeft += 6; }
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
-    if (N.kind === 'cp') zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]);
+    if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
+    if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
     // 陣亡的隊友在補給點、安全屋歸隊
     if (N.kind === 'cp' || N.kind === 'end') for (const s of zmSv()) if (!s.alive) {
       let x = N.x, z = N.z;
@@ -875,16 +976,20 @@ function zmSurvivors(dt) {
   }
 }
 function zmAlarmOff() {
-  HUD.center('警報停了', '繼續前進 — 往下一個目標走', 3.5, '#a6f07a');
+  HUD.center('閘門開了!', '警報停了 — 下一步:' + ZM_STORY[ZM.stage + 1].goal, 4, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
 }
 function zmStageFx(st, fin) {
   ZM.stage = st;
   const P = ZM.pts[st]; if (!P) return;
-  if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('觸發警報了!', `撐住 ${Math.round(fin - game.time)} 秒,警報停了才能繼續前進 — 屍群會從四面八方湧來`, 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
-  if (P.kind === 'end') { HUD.center('進到安全屋了!', '等所有隊友都進來,再按 E 把門關上 — 屋裡不能有殭屍', 5, '#ffd27a'); Snd.play('pickup', { vol: 0.6 }); return; }
-  if (P.kind === 'way') HUD.center('抵達' + P.name, '繼續往綠色光柱前進', 3, '#a6f07a');
-  else HUD.center('抵達' + P.name, '補給箱按 E 補充彈藥和急救包 · 地上有更好的武器 · 陣亡的隊友在這裡歸隊', 5, '#a6f07a');
+  const nx = ZM_STORY[st + 1], next = nx ? '下一步:' + nx.goal : '';
+  if (P.hot) P.hot.visible = P.kind !== 'key';
+  if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('閘門電源啟動了!', `警報大作,閘門要 ${Math.round(fin - game.time)} 秒才會完全打開 — 撐住,屍群會從四面八方湧來`, 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'end') { HUD.center('進到地下掩體了!', '等所有隊友都進來,再按 E 把安全門關上 — 屋裡不能有殭屍', 5, '#ffd27a'); Snd.play('pickup', { vol: 0.6 }); return; }
+  if (P.kind === 'key') HUD.center('拿到閘門鑰匙卡', next, 4, '#ffd27a');
+  else if (P.kind === 'radio') { HUD.center('「營地小隊,收到。直升機天亮才能到。」', '「先去醫護站補給,再躲進地下掩體過夜。」 — ' + next, 6, '#a6d8ff'); Snd.play('pickup', { vol: 0.6 }); return; }
+  else if (P.tier === 1) HUD.center('彈藥庫打開了!', '地上有武器、防彈衣和彈藥 · 補給箱按 E 拿急救包 (最多 3 個) · ' + next, 6, '#a6f07a');
+  else HUD.center('抵達醫護站', '補給箱按 E 補充急救包和彈藥 · 對著受傷的隊友按 H 幫他包紮 · ' + next, 6, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
 }
 // 勝利:安全屋的門關上,站著的倖存者都在屋裡,屋裡沒有殭屍
@@ -941,6 +1046,11 @@ function zmOnKill(v, k) {
   v.zDeadT = t;
   if (v.zPin) { const s = v.zPin; if (s.zmPin === v) s.zmPin = null; v.zPin = null; NET.ev({ t: 'zpn', z: v.nid, s: -1 }); }
   if (k && k.team === 'CT' && v.zkind !== 'common') k.zSpec = (k.zSpec | 0) + 1;
+  // 掉落:普通殭屍偶爾掉彈藥,特殊殭屍常掉補給
+  if (k && k.team === 'CT') {
+    const r = Math.random(), sp = v.zkind !== 'common', drop = v.zkind === 'brute' ? [['ammo'], ['ammo'], ['med'], ['armor', 'helm']] : sp ? (r < 0.6 ? [['ammo']] : r < 0.85 ? [['med']] : [['armor', 'kev']]) : r < 0.09 ? [['ammo']] : r < 0.115 ? [['med']] : [];
+    for (const [kind, id] of drop) spawnItem(kind, id || kind, new V3(v.pos.x, v.pos.y + 0.8, v.pos.z), new V3(rand(-1.5, 1.5), 2.5, rand(-1.5, 1.5)), null);
+  }
   if (v.zkind === 'bloater') zmBileHost(v);
   if (v.zkind === 'spitter') zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.8, 4);
   if (v.zkind === 'brute') { HUD.center('', '巨屍倒下了!', 3, '#ffd27a'); NET.ev({ t: 'hi', s: '巨屍倒下了!', d: 3 }); }
@@ -952,7 +1062,8 @@ function zmOnKill(v, k) {
 // ---------------------------------------------------------------------
 function zmBotOverride(b, dt) {
   const t = game.time;
-  if (b.zmPin || b.zHeal) { setCrouch(b, !!b.zmPin); b.vel.x *= 0.5; b.vel.z *= 0.5; moveActor(b, dt); return true; }
+  if (zmCine()) { b.vel.x = b.vel.z = 0; moveActor(b, dt); return true; }
+  if (b.zmPin || b.zHeal || b.zAct) { setCrouch(b, !!b.zmPin); b.vel.x *= 0.5; b.vel.z *= 0.5; moveActor(b, dt); return true; }
   if (!b.downed) return false;
   // 倒地:用手槍打靠近的殭屍
   setCrouch(b, true); b.vel.x *= 0.8; b.vel.z *= 0.8; moveActor(b, dt);
@@ -987,7 +1098,11 @@ function zmBotThink(b) {
     }
   }
   // 補血
-  if (b.zKit && b.hp < 40 && !b.zHeal && !b.downed && !actors.some(z => z.zkind && z.alive && Math.hypot(z.pos.x - b.pos.x, z.pos.z - b.pos.z) < 7)) zmHealStart(b);
+  const calm = !actors.some(z => z.zkind && z.alive && Math.hypot(z.pos.x - b.pos.x, z.pos.z - b.pos.z) < 7);
+  if (b.zKits > 0 && !b.zHeal && !b.downed && calm) {
+    if (b.hp < 40) zmHealStart(b);
+    else { const o = zmSv().find(o => o !== b && o.alive && !o.downed && o.hp < 35 && !(o.zKits > 0) && !o.zHeal && Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z) < 2.3); if (o) { b.yaw = yawTo(o.pos.x - b.pos.x, o.pos.z - b.pos.z); zmHealStart(b, o); } }
+  }
   // 救倒地的隊友 (附近沒有殭屍貼身時)
   if (!(g && g.revive) && t > (b.zRevScan || 0)) {
     b.zRevScan = t + 0.6;
@@ -1031,8 +1146,9 @@ function zmNextGoal(b) {
     else { b.curGoal = null; b.path = null; b.holdUntil = t + rand(0.8, 1.6); b.holdYaw = lead.yaw + rand(-1.2, 1.2); }
     return;
   }
-  // 沒有真人:照路線走,太前面就等一下落後的隊友
+  // 沒有真人:照路線走,太前面就等一下落後的隊友;到了任務點就自己動手
   const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)], me = Math.hypot(N.x - b.pos.x, N.z - b.pos.z);
+  if (N.act && !ZM.finEnd) { if (zmActNear(b)) { zmActStart(b); b.curGoal = null; b.path = null; b.holdUntil = t + ZM_ACT_T + 0.3; return; } b.curGoal = { p: [N.ox, N.oz] }; setBotGoal(b, N.ox, N.oz); return; }
   const slow = sv.filter(s => s.alive && !s.downed && s !== b).reduce((m, s) => Math.max(m, Math.hypot(N.x - s.pos.x, N.z - s.pos.z)), 0);
   if (slow > me + 14) { b.curGoal = null; b.path = null; b.holdUntil = t + 1.5; b.holdYaw = yawTo(N.x - b.pos.x, N.z - b.pos.z); return; }
   b.curGoal = { p: [N.x + rand(-3, 3), N.z + rand(-3, 3)] }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]);
@@ -1046,18 +1162,107 @@ function zmTick(dt) {
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
-  zmDoorAnim(dt); zmAmbience(dt);
+  zmDoorAnim(dt); zmAmbience(dt); zmGlints(); zmCineTick(dt);
+  { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
-    ZM.beam.visible = !!P && game.state === 'live'; if (P) ZM.beam.position.set(P.x, P.y + 20, P.z);
+    ZM.beam.visible = !!P && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
     ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
   }
   if (NET.client || game.state !== 'live') return;
-  zmDirector(dt);
+  if (!zmCine()) zmDirector(dt);
   zmSurvivors(dt);
   brReviveTick();
   zmCheckEnd();
 }
+
+// 地上的裝備會微微閃光 (不然天黑很難看到)
+function zmGlints() {
+  const M = zmMats(), t = game.time;
+  if (!M.glint) M.glint = new THREE.SpriteMaterial({ map: TEX.spark, color: 0xfff0c0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, toneMapped: false });
+  const G = ZM.glintMap || (ZM.glintMap = new Map()), live = new Set(items);
+  for (const [it, sp] of G) if (!live.has(it)) { scene.remove(sp); G.delete(it); }
+  for (const it of items) {
+    let sp = G.get(it); if (!sp) { sp = new THREE.Sprite(M.glint); sp.renderOrder = 6; scene.add(sp); G.set(it, sp); sp.userData.ph = Math.random() * TAU; }
+    const k = Math.max(0, Math.sin(t * 2.2 + sp.userData.ph)), s = 0.18 + 0.32 * k * k * k;
+    sp.scale.setScalar(s); sp.position.set(it.pos.x, it.pos.y + 0.22, it.pos.z);
+  }
+}
+function zmGlintClear() { if (ZM.glintMap) { for (const sp of ZM.glintMap.values()) scene.remove(sp); ZM.glintMap.clear(); } }
+
+// ---------------------------------------------------------------------
+//  開場過場:營地失守,軍用卡車衝進大門 (約 5 秒,按 E / 空白鍵 / 點畫面可跳過)
+// ---------------------------------------------------------------------
+const ZM_CINE_T = 5.5;
+function zmCine() { return !!ZM.cine && game.time < ZM.cine.end; }
+function zmCineStart(left = ZM_CINE_T) {
+  const S = ZM.pts[0], N = ZM.pts[1]; if (!S || !N) return;
+  // 卡車從起點後方開進來,停在起點後面一點
+  let fx = N.x - S.x, fz = N.z - S.z; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L;
+  let back = 26; while (back > 8 && !sweepFree(S.x - fx * 6, S.z - fz * 6, S.x - fx * back, S.z - fz * back, 1.2, S.y)) back -= 2;
+  const A = new V3(S.x - fx * back, 0, S.z - fz * back), B = new V3(S.x - fx * 6, 0, S.z - fz * 6);
+  const truck = vehMesh(0x46502f, 'jeep'); truck.scale.setScalar(1.15); zmAddMesh(truck);
+  const t = game.time;
+  ZM.cine = { t0: t - (ZM_CINE_T - left), end: t + left, A, B, fx, fz, truck, yaw: yawTo(fx, fz), shown: {}, hidden: [] };
+  for (const s of zmSv()) if (s !== player && s.model.visible) { s.model.visible = false; ZM.cine.hidden.push(s); }
+  zmCineUI(true);
+  // 營地裡的殭屍 (主機)
+  if (!NET.client) for (let k = 0; k < 9; k++) {
+    const z = zmFreeCommon(); if (!z) break;
+    const a = rand(-1.2, 1.2) + Math.atan2(fz, fx), r = rand(12, 26), P = { x: S.x + Math.cos(a) * r, z: S.z + Math.sin(a) * r }; P.y = topGround(P.x, P.z);
+    if (isWalkCell(P.x, P.z)) zmSpawnAt(z, P, false);
+  }
+}
+function zmCineUI(on) {
+  const el = zmEl('zmCine', 'position:fixed;inset:0;z-index:30;pointer-events:none;font-family:system-ui,sans-serif;color:#fff;text-align:center');
+  if (!$('zmCineCss')) { const st = document.createElement('style'); st.id = 'zmCineCss'; st.textContent = 'html.zmcine body > *:not(#view):not(#zmCine){visibility:hidden!important}'; document.head.appendChild(st); }
+  document.documentElement.classList.toggle('zmcine', !!on);
+  if (!on) { el.innerHTML = ''; el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.innerHTML = '<div style="position:absolute;left:0;right:0;top:0;height:11vh;background:#000"></div><div style="position:absolute;left:0;right:0;bottom:0;height:11vh;background:#000"></div>' +
+    '<div id="zmCineT" style="position:absolute;left:0;right:0;top:30vh;opacity:0;transition:opacity .6s"><div style="font-size:15px;letter-spacing:6px;color:#c9b38a">第一章 · 序幕</div><div style="font-size:44px;font-weight:800;letter-spacing:8px;text-shadow:0 2px 12px #000">逃出營地</div></div>' +
+    '<div id="zmCineS" style="position:absolute;left:0;right:0;bottom:13vh;font-size:17px;text-shadow:0 1px 4px #000;opacity:0;transition:opacity .4s"></div>' +
+    '<div style="position:absolute;right:16px;bottom:3vh;font-size:12px;color:#aaa">按 空白鍵 跳過</div>' +
+    '<div id="zmCineF" style="position:absolute;inset:0;background:#000;opacity:1;transition:opacity .5s"></div>';
+  requestAnimationFrame(() => { const f = $('zmCineF'); if (f) f.style.opacity = 0; });
+}
+function zmCineTick(dt) {
+  const C = ZM.cine; if (!C) return;
+  const t = game.time, k = t - C.t0;
+  if (t >= C.end) { zmCineEnd(); return; }
+  // 卡車:0.6 秒開始開,4.4 秒剎車停下
+  const u = clamp((k - 0.6) / 3.8, 0, 1), e = 1 - Math.pow(1 - u, 2.4), P = C.A.clone().lerp(C.B, e), gy = groundAt(P.x, P.z, 5);
+  C.truck.position.set(P.x, gy + Math.sin(k * 23) * 0.015 * (1 - u), P.z); C.truck.rotation.set(-0.02 * (u < 1 ? 1 : 0) + (u > 0.96 && u < 1 ? 0.04 : 0), C.yaw, Math.sin(k * 9) * 0.01 * (1 - u));
+  const sh = (id, f) => { if (!C.shown[id]) { C.shown[id] = 1; f(); } };
+  sh('a', () => { Snd.play('zScream', { vol: 0.7, rev: 0.5 }); });
+  if (k > 0.3) sh('t', () => { const el = $('zmCineT'); if (el) el.style.opacity = 1; });
+  if (k > 2.2) sh('t2', () => { const el = $('zmCineT'); if (el) el.style.opacity = 0; const s = $('zmCineS'); if (s) { s.textContent = '爆發第三天,營地失守了。'; s.style.opacity = 1; } });
+  if (k > 3.6) sh('s2', () => { const s = $('zmCineS'); if (s) s.textContent = '「找到鑰匙卡、打開閘門,撤到地下掩體 — 活下來!」'; Snd.play('zDoor', { pos: C.B.clone(), vol: 0.6, range: 30 }); });
+  if (k > ZM_CINE_T - 0.5) sh('f', () => { const f = $('zmCineF'); if (f) f.style.opacity = 1; });
+}
+function zmCineCam(dt) {
+  const C = ZM.cine; if (!C || !zmCine()) return false;
+  const k = game.time - C.t0, S = ZM.pts[0], tr = C.truck.position, sx = -C.fz, sz = C.fx;
+  if (k < 2.3) {   // 高空慢慢推近營地
+    const q = k / 2.3, h = 16 - 5 * q;
+    camera.position.set(S.x - C.fx * (4 + 4 * q) + sx * (12 - 4 * q), S.y + h, S.z - C.fz * (4 + 4 * q) + sz * (12 - 4 * q));
+    camera.lookAt(S.x + C.fx * 12, S.y + 1, S.z + C.fz * 12);
+  } else {         // 低角度跟拍卡車
+    camera.position.set(tr.x + sx * 4.2 + C.fx * 3.5, tr.y + 1.3, tr.z + sz * 4.2 + C.fz * 3.5);
+    camera.lookAt(tr.x - C.fx * 0.5, tr.y + 1.1, tr.z - C.fz * 0.5);
+  }
+  return true;
+}
+function zmCineEnd() {
+  const C = ZM.cine; if (!C) return;
+  ZM.cine = null; zmCineUI(false);
+  for (const s of C.hidden) if (s.alive) s.model.visible = true;
+  C.truck.position.set(C.B.x, groundAt(C.B.x, C.B.z, 5), C.B.z); C.truck.rotation.set(0, C.yaw, 0);
+  if (player && player.alive) { player.yaw = C.yaw; player.pitch = 0; }
+  zmIntro();
+}
+addEventListener('keydown', e => { if (isZm() && zmCine() && (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); e.stopPropagation(); ZM.cine.end = game.time; } }, true);
+addEventListener('pointerdown', () => { if (isZm() && zmCine() && game.time - ZM.cine.t0 > 0.8) ZM.cine.end = game.time; }, true);
 
 // 氣氛:遠處的哀嚎、警報器的笛聲與紅燈
 function zmAmbience(dt) {
@@ -1116,26 +1321,29 @@ function zmHUD() {
   const p = player, t = game.time;
   bile.style.opacity = p.alive && p.zBile > t ? Math.min(1, (p.zBile - t) / 4) : 0;
   const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)], v = p.alive ? p : (specTarget || p);
-  const segs = ZM.pts.length - 1, seg = `<small style="color:#aaa">第 ${Math.min(segs, ZM.stage + 1)}/${segs} 段</small> · `;
+  const segs = ZM.pts.length - 1, seg = `<small style="color:#aaa">第一章 序幕 · ${Math.min(segs, ZM.stage + 1)}/${segs}</small> · `;
   let top;
   if (ZM.finEnd) top = `<b style="color:#ff8a5a">警報響起!撐住 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒</b>`;
   else if (ZM.stage >= ZM.pts.length - 1 && ZM.room) {
     const S = zmRoomState();
     top = S.closed ? (S.out.length ? `<b style="color:#ff9a7a">還有 ${S.out.length} 名隊友在門外!</b>` : S.zin ? '<b style="color:#ff9a7a">安全屋裡還有殭屍!</b>' : '<b style="color:#9fe86a">門關好了</b>') : S.out.length ? `<b style="color:#ffd27a">等隊友進安全屋 (還有 ${S.out.length} 人在外面)</b>` : '<b style="color:#9fe86a">全員到齊 — 按 E 關上安全屋的門!</b>';
-  } else top = seg + `目標:<b style="color:#a6f07a">${N.name}</b> · ${Math.round(Math.hypot(N.x - v.pos.x, N.z - v.pos.z))} m <small style="color:#bbb">(綠色光柱)</small>`;
+  } else top = seg + `<b style="color:#a6f07a">${(ZM_STORY[N.i] || {}).goal || N.name}</b> · ${N.name} ${Math.round(Math.hypot(N.x - v.pos.x, N.z - v.pos.z))} m`;
   if (ZM.hordeOn) top += ' · <b style="color:#ff8a5a">屍潮來襲!</b>';
   let sub = '';
   if (p.alive) {
     if (p.zmPin) sub = '<b style="color:#ff7a5a;font-size:16px">被撲咬者壓住了!等隊友把它打掉</b>';
     else if (p.downed) sub = `<b style="color:#ff8a6a;font-size:16px">你倒地了!</b> 用手槍自保,等隊友按住 E 救你 · 流血 ${Math.max(0, p.hp)}` + ((p.zDowns | 0) >= 1 ? ' · <span style="color:#ff6a5a">再倒下一次就會死亡</span>' : '');
-    else if (p.zHeal) sub = `<b style="color:#9fe8b0">使用急救包… ${Math.min(100, Math.floor((t - p.zHeal) / ZM_HEAL_T * 100))}%</b>`;
+    else if (p.zHeal) sub = `<b style="color:#9fe8b0">${p.zHealOn ? '幫 ' + esc(p.zHealOn.name) + ' 包紮' : '使用急救包'}… ${Math.min(100, Math.floor((t - p.zHeal) / ZM_HEAL_T * 100))}%</b>`;
+    else if (p.zAct) sub = `<b style="color:#ffd27a">${zmActText(ZM.pts[ZM.stage + 1], 1)}… ${Math.min(100, Math.floor((t - p.zAct) / ZM_ACT_T * 100))}%</b>`;
     else if (p.reviving || p.revFlag) { const t0 = p.reviving ? p.reviving.t0 : p.revFlag; sub = `<b style="color:#9fe8b0">救援中… ${Math.min(100, Math.floor((t - t0) / ZM_REV_T * 100))}%</b> (持續按住 E)`; }
     else {
       const bits = [];
       if (brReviveCand(p)) bits.push('<b style="color:#9fe8b0">按住 E 救起隊友</b>');
+      if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
       if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按 E 補給</b>');
       else if (zmDoorNear(p)) bits.push(`<b style="color:#ffd27a">按 E ${ZM.room.door.closed ? '開門' : '關門'}</b>`);
-      if (p.zKit) bits.push(p.hp < 100 ? '<b>H</b> 急救包' : '有急救包');
+      const ht = p.zKits > 0 && zmHealTarget(p);
+      if (p.zKits > 0) bits.push(ht ? `<b style="color:#9fe8b0">H 幫 ${esc(ht.name)} 包紮</b>` : p.hp < 100 ? '<b>H</b> 急救包' : '');
       if ((p.zDowns | 0) >= 2) bits.push('<span style="color:#ff6a5a">瀕死:再倒下就會死亡,快用急救包</span>');
       sub = bits.join(' · ');
     }
@@ -1146,7 +1354,7 @@ function zmHUD() {
   const rows = zmSv().map(a => {
     const hp = Math.max(0, a.hp), st = !a.alive ? '陣亡' : a.zmPin ? '被壓制' : a.downed ? '倒地' : a.zHeal ? '治療中' : '';
     const pc = a.downed ? Math.min(100, hp / 3) : hp, col = !a.alive ? '#555' : a.downed || a.zmPin ? '#ff4a3a' : hp > 60 ? '#5fd35a' : hp > 30 ? '#e8c23a' : '#ff6a3a';
-    return `<div style="margin:0 0 6px;opacity:${a.alive ? 1 : 0.55}"><div style="display:flex;justify-content:space-between"><span${a === p ? ' style="color:#ffd27a"' : ''}>${esc(a.name)}${a.zKit ? ' <span style="color:#ff6a6a">✚</span>' : ''}${(a.zDowns | 0) >= 2 && a.alive ? ' <span style="color:#ff6a5a">瀕死</span>' : ''}</span><span style="color:${st ? '#ff9a7a' : '#ddd'}">${st || hp}</span></div><div style="height:5px;background:rgba(0,0,0,.5);border-radius:3px;overflow:hidden"><div style="height:100%;width:${a.alive ? pc : 0}%;background:${col}"></div></div></div>`;
+    return `<div style="margin:0 0 6px;opacity:${a.alive ? 1 : 0.55}"><div style="display:flex;justify-content:space-between"><span${a === p ? ' style="color:#ffd27a"' : ''}>${esc(a.name)}${a.zKits > 0 ? ' <span style="color:#ff6a6a">' + '✚'.repeat(a.zKits) + '</span>' : ''}${(a.zDowns | 0) >= 2 && a.alive ? ' <span style="color:#ff6a5a">瀕死</span>' : ''}</span><span style="color:${st ? '#ff9a7a' : '#ddd'}">${st || hp}</span></div><div style="height:5px;background:rgba(0,0,0,.5);border-radius:3px;overflow:hidden"><div style="height:100%;width:${a.alive ? pc : 0}%;background:${col}"></div></div></div>`;
   }).join('');
   if (team._h !== rows) { team._h = rows; team.innerHTML = rows; }
 }
@@ -1163,32 +1371,35 @@ function zmScoreboard() {
   const left = actors.filter(z => z.zkind && z.alive).length;
   return `<h2>屍潮求生 — ${MAPDEFS[game.map] ? MAPDEFS[game.map].name : ''} · ${ZM.finEnd ? '警報倒數 ' + Math.max(0, Math.ceil(ZM.finEnd - game.time)) + ' 秒' : '前往 ' + (ZM.pts[ZM.stage + 1] || {}).name} · 附近殭屍 ${left}</h2><table><tr><th>倖存者</th><th>殺殭屍</th><th>特殊殭屍</th><th>救援</th><th>狀態</th><th>延遲</th></tr>${rows}</table>`;
 }
+function zmHealKey() { const o = zmHealTarget(player); if (NET.client) NET.send({ t: 'zh', o: o ? o.nid : -1 }); else zmHealStart(player, o); }
 // 按鍵:H 急救包
 addEventListener('keydown', e => {
   if (!isZm() || !inGame() || e.repeat || !player || !player.alive) return;
-  if (e.code === 'KeyH') { e.preventDefault(); if (!player.zKit) { HUD.hint('沒有急救包 — 到補給箱按 E 拿', 1.5); return; } if (NET.client) NET.send({ t: 'zh' }); else zmHealStart(player); }
+  if (e.code === 'KeyH') { e.preventDefault(); if (!(player.zKits > 0)) { HUD.hint('沒有急救包 — 補給箱按 E 拿,或在路上撿', 1.5); return; } zmHealKey(); }
 }, true);
 
 // ---------------------------------------------------------------------
 //  連線
 // ---------------------------------------------------------------------
-function zmNetStart() { const R = ZM.room; return { p: ZM.pts.map(P => [r2n(P.x), r2n(P.z), P.kind, P.crate ? [r2n(P.crate.x), r2n(P.crate.z)] : 0, P.kits, P.name]), st: ZM.stage, f: ZM.finEnd ? r2n(ZM.finEnd) : 0, r: R && R.boxes ? [r2n(R.cx), r2n(R.cz), R.rot, r2n(R.y), R.door.closed ? 1 : 0] : 0 }; }
+function zmNetStart() { const R = ZM.room; return { p: ZM.pts.map(P => [r2n(P.x), r2n(P.z), P.kind, P.crate ? [r2n(P.crate.x), r2n(P.crate.z)] : 0, P.kits, P.name, r2n(P.ox), r2n(P.oz)]), st: ZM.stage, ce: zmCine() ? r2n(ZM.cine.end - game.time) : 0, f: ZM.finEnd ? r2n(ZM.finEnd) : 0, r: R && R.boxes ? [r2n(R.cx), r2n(R.cz), R.rot, r2n(R.y), R.door.closed ? 1 : 0] : 0 }; }
 function zmClientStart(d) {
   zmClear(); zmAtmos(); if (!d) return;
   if (d.r) { const [cx, cz, rot, y, cl] = d.r; ZM.room = { cx, cz, rot, y }; zmBuildRoom(ZM.room); if (cl) zmDoorSet(true); ZM.room.door.ang = cl ? 0 : 1.75; }
-  ZM.pts = d.p.map(([x, z, kind, cr, kits, name], i) => ({ x, z, kind, name: name || (kind === 'start' ? '起點' : kind === 'end' ? '安全屋' : '補給點') }));
+  ZM.pts = d.p.map(([x, z, kind, cr, kits, name, ox, oz], i) => ({ x, z, kind, ox, oz, name: name || (kind === 'start' ? '起點' : kind === 'end' ? '安全屋' : '補給點') }));
   zmPtsInit(); d.p.forEach((q, i) => { ZM.pts[i].kits = q[4]; });
   zmBuildProps();
   // 補給箱位置以主機為準
   d.p.forEach((q, i) => { const P = ZM.pts[i], cr = q[3]; if (P.crate && cr) { P.crate.x = cr[0]; P.crate.z = cr[1]; P.crate.y = topGround(cr[0], cr[1]); P.crate.g.position.set(P.crate.x, P.crate.y, P.crate.z); } zmCrateKits(P); });
   ZM.stage = d.st | 0; ZM.finEnd = d.f || 0; ZM.hordeOn = false; ZM.farT = game.time + 6;
+  for (let i = 1; i <= ZM.stage; i++) if (ZM.pts[i].hot && ZM.pts[i].kind === 'key') ZM.pts[i].hot.visible = false;
+  if (d.ce > 0.5) zmCineStart(d.ce);
   for (const a of actors) { a.zSpec = 0; a.revives = 0; }
 }
 // 快照:[關卡, 撤離時間, 屍潮中, 每個倖存者 [編號, 急救包, 治療開始, 倒地次數, 屍液到期, 壓住他的撲咬者]]
 function zmNet() {
   const t = game.time;
   return [ZM.stage, ZM.finEnd ? r2n(ZM.finEnd) : 0, ZM.hordeLeft > 0 || t < ZM.hordeT - (ZM.finEnd ? 20 : 60) + 12 ? 1 : 0,
-    zmSv().map(a => [a.nid, a.zKit ? 1 : 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0]),
+    zmSv().map(a => [a.nid, a.zKits | 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0, a.zHealOn ? a.zHealOn.nid : -1, a.zAct ? r2n(a.zAct) : 0, a.zHelp | 0]),
     actors.filter(z => z.zCrawl && z.alive).map(z => z.nid), ZM.room && ZM.room.door && ZM.room.door.closed ? 1 : 0];
 }
 function zmFromNet(Z) {
@@ -1201,12 +1412,13 @@ function zmFromNet(Z) {
   ZM.hordeOn = !!Z[2];
   for (const r of Z[3] || []) {
     const a = actors[r[0]]; if (!a) continue;
-    a.zKit = !!r[1]; a.zHeal = r[2] || 0; a.zDowns = r[3]; a.zBile = r[4] || 0; a.zmPin = r[5] >= 0 ? actors[r[5]] || null : null; a.zSpec = r[6]; a.revives = r[7];
+    a.zKits = r[1] | 0; a.zHealOn = r[8] >= 0 ? actors[r[8]] || null : null; a.zAct = r[9] || 0; a.zHelp = r[10] | 0; a.zHeal = r[2] || 0; a.zDowns = r[3]; a.zBile = r[4] || 0; a.zmPin = r[5] >= 0 ? actors[r[5]] || null : null; a.zSpec = r[6]; a.revives = r[7];
   }
 }
 // 主機收到客人的請求
 function zmNetIn(a, d) {
-  if (d.t === 'zh') { zmHealStart(a); return true; }
+  if (d.t === 'zh') { zmHealStart(a, d.o >= 0 ? actors[d.o] : null); return true; }
+  if (d.t === 'zo') { zmActStart(a); return true; }
   if (d.t === 'zu') { zmUse(a); return true; }
   if (d.t === 'zd') { if (zmDoorNear(a) && a.alive && !a.downed) zmDoorToggle(a); return true; }
   return false;

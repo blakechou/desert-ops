@@ -47,15 +47,19 @@ function brItemMesh(kind, id) {
   else { box(0.34, 0.2, 0.18, BR_MATS.ammo, 0, 0.1, 0); box(0.12, 0.03, 0.05, BR_MATS.brass, 0, 0.215, 0); }
   return g;
 }
-function brItemLabel(it) { return it.kind === 'armor' ? (it.id === 'helm' ? '防彈衣 + 頭盔' : '防彈衣') : it.kind === 'med' ? '醫療包 (+60 血)' : '彈藥箱'; }
+function brItemLabel(it) { if (game.mode === 'zm' && it.kind === 'med') return '急救包'; if (game.mode === 'zm' && it.kind === 'ammo') return '彈藥'; return it.kind === 'armor' ? (it.id === 'helm' ? '防彈衣 + 頭盔' : '防彈衣') : it.kind === 'med' ? '醫療包 (+60 血)' : '彈藥箱'; }
 function brCanTake(a, it) {
   if (it.kind === 'armor') return a.armor < 100 || (it.id === 'helm' && !a.helmet);
+  if (game.mode === 'zm' && it.kind === 'med') return a.team === 'CT' && (a.zKits | 0) < ZM_KITMAX;
+  if (game.mode === 'zm' && it.kind === 'ammo') return a.team === 'CT' && [0, 1].some(s => a.weapons[s] && a.weapons[s].def.mag && a.weapons[s].res < zmFullRes(a.weapons[s], s));
   if (it.kind === 'med') return a.hp < 100;
   if (it.kind === 'ammo') return [0, 1].some(s => a.weapons[s] && a.weapons[s].def.mag && a.weapons[s].res < a.weapons[s].def.res);
   return false;
 }
 function brTake(a, it) {
   if (it.kind === 'armor') { a.armor = 100; if (it.id === 'helm') a.helmet = true; }
+  else if (game.mode === 'zm' && it.kind === 'med') a.zKits = (a.zKits | 0) + 1;
+  else if (game.mode === 'zm' && it.kind === 'ammo') { for (const s of [0, 1]) { const w = a.weapons[s]; if (w && w.def.mag) w.res = Math.min(zmFullRes(w, s), w.res + w.def.mag * (s ? 2 : 3)); } }
   else if (it.kind === 'med') a.hp = Math.min(100, a.hp + 60);
   else for (const s of [0, 1]) { const w = a.weapons[s]; if (w && w.def.mag) w.res = Math.min(w.def.res, w.res + w.def.mag * 2); }
 }
