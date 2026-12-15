@@ -124,7 +124,7 @@ function zmSetupActors() {
   for (let i = 0; i < Math.max(4, hum.length); i++) {
     const h = hum[i]; let a;
     if (h && h.me) a = player = makeActor(NET.active ? NET.name : '你', 'CT', false, pskin);
-    else { a = makeActor(names.pop() || 'Bot' + i, 'CT', true, i % 4); if (h) a.reservedFor = h.m; }
+    else { const cn = ZMC.carry && ZMC.carry[i] && ZMC.carry[i].name; a = makeActor(cn || names.pop() || 'Bot' + i, 'CT', true, i % 4); if (h) a.reservedFor = h.m; }
     a.squad = 0; actors.push(a);
   }
   const nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 : 36;
@@ -149,7 +149,7 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
   a.hp = hp; a.alive = true; a.downed = false; a.crouch = false; a.height = STAND_H; a.eyeH = STAND_EYE; a.onGround = true; a.drop = null;
   a.reloading = false; a.zoom = 0; a.nextFire = 0; a.switchEnd = 0; a.silEnd = 0; a.accum = 0; a.deathT = 0; a.sched = []; a.burstQueue = 0;
   a.blindUntil = 0; a.planting = null; a.target = null; a.targetVis = false; a.path = null; a.goals = []; a.holdUntil = 0; a.curGoal = null; a.pickGoal = null; a.order = null;
-  a.zmPin = null; a.zHeal = 0; a.zHealOn = null; a.zAct = 0; a.zCan = null; a.zCanGoal = null; a.zDowns = 0; a.zBile = 0; a.zBleed = 0; a.revivedBy = null; a.reviving = null; a.downEnd = 0; a.downBy = null;
+  a.zmPin = null; a.zHeal = 0; a.zHealOn = null; a.zAct = 0; a.zCan = null; a.zCanGoal = null; a.zAboard = false; a.zDowns = 0; a.zBile = 0; a.zBleed = 0; a.revivedBy = null; a.reviving = null; a.downEnd = 0; a.downBy = null;
   if (prim !== undefined) zmLoadout(a, prim);
   a.model.visible = a !== player; a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
   switchSlot(a, bestSlot(a), true);
@@ -164,44 +164,77 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
 //  done:抵達 / 完成時的大字與說明 ({next} 會換成下一步目標)
 const ZM_CH = {
   1: {
+    map: 'dust', atmos: 'dusk', cineT: 'truck', next: '2',
     tag: '第一章 · 序幕', name: '逃出營地', start: '營地大門', end: ['end', '地下掩體'], win: '安全了!',
     route: [['key', '指揮所'], ['cp', '彈藥庫'], ['alarm', '閘門控制室'], ['radio', '通訊站'], ['cp', '醫護站']],
     story: [
       null,
       { goal: '到指揮所找閘門鑰匙卡', act: '拿起鑰匙卡', done: ['拿到閘門鑰匙卡', '{next}', '#ffd27a'] },
       { goal: '用鑰匙卡打開彈藥庫,補充裝備', done: ['彈藥庫打開了!', '地上有武器、防彈衣和彈藥 · 補給箱按 E 拿急救包 (最多 3 個) · {next}'] },
-      { goal: '到閘門控制室啟動閘門電源', act: '啟動閘門電源', off: ['閘門開了!', '警報停了 — {next}'] },
+      { goal: '到閘門控制室啟動閘門電源', act: '啟動閘門電源', on: ['閘門電源啟動了!', '警報大作,閘門要 {s} 秒才會完全打開 — 撐住,屍群會從四面八方湧來'], off: ['閘門開了!', '警報停了 — {next}'] },
       { goal: '到通訊站用無線電呼叫救援', act: '呼叫救援', done: ['「營地小隊,收到。直升機天亮才能到。」', '「先去醫護站補給,再躲進地下掩體過夜。」 — {next}', '#a6d8ff'] },
       { goal: '到醫護站補充醫療用品', done: ['抵達醫護站', '補給箱按 E 補充急救包和彈藥 · 對著受傷的隊友按 H 幫他包紮 · {next}'] },
-      { goal: '躲進地下掩體,關上安全門' },
+      { goal: '所有活著的隊友都進地下掩體,關上安全門' },
     ],
     cine: ['爆發第三天,營地失守了。', '「找到鑰匙卡、打開閘門,撤到地下掩體 — 活下來!」'],
     intro: '先到指揮所找閘門鑰匙卡 (跟著綠色光柱)',
   },
   2: {
-    tag: '第二章', name: '城鎮突圍', start: '掩體出口', end: ['heli', '撤離點'], win: '成功撤離!',
-    route: [['key', '墜機現場'], ['cp', '警察局'], ['fuel', '加油站'], ['radio', '廣播電台'], ['cp', '醫院']],
+    map: 'dust', atmos: 'dawn', cineT: 'pan', fromRoom: true, next: '2b', seamless: true,
+    tag: '第二章', name: '城鎮突圍', start: '掩體出口', end: ['exit', '營地後門'], win: '離開營地',
+    route: [['cp', '車庫'], ['key', '警衛室']],
     story: [
       null,
-      { goal: '到墜機現場找飛行員的信號槍', act: '拿取信號槍', done: ['拿到信號槍了', '飛行員已經沒救了… {next}', '#ffd27a'] },
+      { goal: '到車庫搜刮補給', done: ['車庫裡還有些補給', '地上有武器和彈藥 · {next}'] },
+      { goal: '到警衛室拿後門鑰匙', act: '拿起後門鑰匙', done: ['拿到後門鑰匙了', '{next}', '#ffd27a'] },
+      { goal: '所有活著的隊友到營地後門集合,前往城鎮' },
+    ],
+    cine: ['天亮了。無線電另一頭再也沒有回應。', '「營地守不住了 — 從後門出去,穿過城鎮找別的出路!」'],
+    intro: '先到車庫搜刮補給 (跟著綠色光柱)',
+  },
+  '2b': {
+    map: 'town', atmos: 'dawn', cineT: 'fade', next: '3',
+    tag: '第二章', name: '城鎮突圍', start: '城鎮入口', end: ['heli', '撤離點'], win: '成功撤離!',
+    route: [['cp', '警察局'], ['fuel', '加油站'], ['radio', '廣播電台'], ['cp', '醫院']],
+    story: [
+      null,
       { goal: '到警察局的軍械庫補充裝備', done: ['軍械庫打開了!', '地上有武器、防彈衣和彈藥 · 補給箱按 E 拿急救包 · {next}'] },
-      { goal: '到加油站,找 4 桶油加進發電機', done: ['發電機啟動,鐵捲門打開了!', '{next}'] },
-      { goal: '到廣播電台呼叫救援直升機', act: '呼叫救援', done: ['「救援 2 號收到!」', '「我們會到醫院北邊的空地接你們 — 到了就發射信號彈。」 — {next}', '#a6d8ff'] },
+      { goal: '到加油站,找 4 桶油加進發電機', done: ['發電機啟動,廣播電台有電了!', '{next}'] },
+      { goal: '到廣播電台呼叫救援直升機', act: '呼叫救援', done: ['「救援 2 號收到!」', '「到醫院北邊的空地發射信號彈 — 我們會去接你們。」 拿到了信號槍 · {next}', '#a6d8ff'] },
       { goal: '到醫院補充醫療用品', done: ['抵達醫院', '補給箱按 E 補充急救包和彈藥 · {next}'] },
       { goal: '到撤離點發射信號彈,撐到直升機抵達', act: '發射信號彈' },
     ],
-    cine: ['天亮了。來接我們的直升機…墜毀了。', '「去墜機現場找信號槍,再叫一架來 — 我們要離開這座城!」'],
-    intro: '先到墜機現場找信號槍 (跟著綠色光柱)',
+    intro: '進入城鎮了 — 先到警察局補充裝備 (跟著綠色光柱)',
+  },
+  3: {
+    map: 'harbor', atmos: 'storm', cineT: 'pilot', wreck: true, next: null,
+    tag: '第三章', name: '血色港口', start: '墜機殘骸', end: ['boat', '碼頭'], win: '逃出生天!',
+    route: [['cp', '魚市場'], ['fuse', '配電站'], ['alarm', '吊車控制室'], ['key', '港務大樓'], ['cp', '碼頭倉庫']],
+    story: [
+      null,
+      { goal: '到魚市場搜刮補給', done: ['魚市場裡還有補給', '地上有武器和彈藥 · {next}'] },
+      { goal: '到配電站找 3 個保險絲,裝進配電箱恢復電力', done: ['電力恢復了!', '吊車控制室亮燈了 — {next}', '#ffd27a'] },
+      { goal: '到吊車控制室啟動吊車,移開擋路的貨櫃', act: '啟動吊車', on: ['吊車啟動了!', '貨櫃要 {s} 秒才會吊開,警報聲把整個港口的屍群都引來了 — 撐住!'], off: ['貨櫃吊開了!', '通往港務大樓的路打開了 — {next}'] },
+      { goal: '到港務大樓拿巡邏艇鑰匙', act: '拿起巡邏艇鑰匙', done: ['拿到巡邏艇鑰匙', '{next}', '#ffd27a'] },
+      { goal: '到碼頭倉庫做最後補給', done: ['碼頭倉庫', '最後的補給了 · {next}'] },
+      { goal: '到碼頭發動巡邏艇,撐到引擎暖機完成', act: '發動引擎' },
+    ],
+    cine: ['「離開城市了…前面就是港口。」', '駕駛突然抽搐、咬向操縱桿 — 他早就被咬過了!'],
+    intro: '直升機墜毀在港口 — 先到魚市場搜刮補給 (跟著綠色光柱)',
   },
 };
-const zmCh = () => ZM_CH[ZM.ch] || ZM_CH[1];
-const ZM_ACTK = { key: 1, alarm: 1, radio: 1, heli: 1 };
+const zmChOf = k => ZM_CH[k] || ZM_CH[1];
+const ZMC = { carry: null, room: null };   // 跨章節延續:倖存者的裝備、第一章的地下掩體位置
+const ZM_COLL = { fuel: { n: 4, item: '油桶', tgt: '發電機', heavy: true, col: 0xb8241c }, fuse: { n: 3, item: '保險絲', tgt: '配電箱', heavy: false, col: 0xe8c020 } };
+const zmEvac = k => k === 'heli' || k === 'boat';
+const zmCh = () => zmChOf(ZM.ch);
+const ZM_ACTK = { key: 1, alarm: 1, radio: 1, heli: 1, boat: 1 };
 const zmActText = (P, ing) => { const S = P && zmCh().story[P.i]; return S && S.act ? (ing ? S.act.replace(/^拿起/, '拿取') : S.act) : ''; };
 const zmFullRes = (w, s) => s ? 120 : (w.def.mag || 30) * 5;
 const zmSegD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, 0, 1); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
 function zmComp(x, z) { const n = nearestNode(x, z, topGround(x, z)); return n ? n.c : -1; }
-function zmBuildRoute(E0) {
-  const S = PTS.tsp, R = ZM.room, E = E0 || [R.ex, R.ez], comp = zmComp(S[0], S[1]);
+function zmBuildRoute(E0, S0) {
+  const S = S0 || PTS.tsp, R = ZM.room, E = E0 || [R.ex, R.ez], comp = zmComp(S[0], S[1]);
   // 候選點:地圖具名位置 + 每 10 m 取一個路網點 (要空曠、和起點連通、不在安全屋裡)
   const cand = [];
   for (const k in PTS) if (k !== 'tsp') cand.push(PTS[k]);
@@ -230,7 +263,7 @@ function zmBuildRoute(E0) {
     return { x: p[0], z: p[1], kind: k[0], name: k[1] };
   });
   zmPtsInit();
-  for (const P of ZM.pts) if (P.act || P.kind === 'fuel') zmActSpot(P);
+  for (const P of ZM.pts) if (P.act || ZM_COLL[P.kind]) zmActSpot(P);
 }
 function zmBuildRouteNoRoom(P) {
   ZM.room = { cx: P[0], cz: P[1], ex: P[0], ez: P[1], fake: true };
@@ -413,9 +446,9 @@ function zmBuildProps() {
       zmCrateAt(P, R.cx - fx * bk + sx * sd, R.cz - fz * bk + sz * sd, Math.atan2(sx, sz));
     }
     if (P.act) zmActProp(P);
-    if (P.kind === 'key' && ZM.ch === 2) { const w = zmHeliMesh(true); w.position.set(P.x, topGround(P.x, P.z) - 0.25, P.z); w.rotation.order = 'YXZ'; w.rotation.set(0.12, Math.random() * TAU, 0.32); P.wreck = w; }
-    if (P.kind === 'fuel') zmGenProp(P);
-    if (P.kind === 'heli') { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
+    if (P.kind === 'start' && zmCh().wreck) zmWreckAt(P);
+    if (ZM_COLL[P.kind]) zmGenProp(P);
+    if (zmEvac(P.kind)) { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
     if (P.kind === 'alarm') {
       // 警報器:鐵柱 + 會轉的紅燈
       const g = new THREE.Group(), y = topGround(P.x, P.z); g.position.set(P.ox + 1.2, y, P.oz + 1.2);
@@ -438,13 +471,13 @@ function zmActProp(P) {
   const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
   if (!M.desk) { M.desk = std({ color: 0x5a4430, roughness: 0.8 }); M.card = new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false }); M.radio = std({ color: 0x39432c, roughness: 0.6, metalness: 0.3 }); M.led = new THREE.MeshBasicMaterial({ color: 0x5aff6a, toneMapped: false }); M.panel = std({ color: 0x6a6e60, roughness: 0.5, metalness: 0.5 }); }
   let hot;
-  if (P.kind === 'key' && ZM.ch !== 2) {
+  if (P.kind === 'key') {
     box(1.3, 0.06, 0.7, M.desk, 0, 0.74, 0); for (const sx of [-0.6, 0.6]) for (const sz of [-0.3, 0.3]) box(0.06, 0.74, 0.06, M.desk, sx, 0.37, sz);
     box(0.4, 0.02, 0.3, M.kitM, -0.3, 0.78, 0.05); hot = box(0.09, 0.01, 0.055, M.card, 0.25, 0.775, 0); hot.rotation.y = 0.4;
   } else if (P.kind === 'radio') {
     box(1.0, 0.06, 0.6, M.desk, 0, 0.74, 0); for (const sx of [-0.45, 0.45]) for (const sz of [-0.25, 0.25]) box(0.06, 0.74, 0.06, M.desk, sx, 0.37, sz);
     box(0.5, 0.3, 0.3, M.radio, 0, 0.92, 0); box(0.02, 0.9, 0.02, M.panel, 0.2, 1.5, 0.08); hot = box(0.06, 0.04, 0.01, M.led, -0.12, 0.98, -0.155);
-  } else if (P.kind === 'heli' || P.kind === 'key') {
+  } else if (P.kind === 'heli') {
     if (!M.flareBox) M.flareBox = std({ color: 0xd8701a, roughness: 0.6 });
     box(0.7, 0.3, 0.45, M.flareBox, 0, 0.15, 0); hot = box(0.06, 0.06, 0.32, M.card, 0.1, 0.33, 0);
   } else {
@@ -452,7 +485,22 @@ function zmActProp(P) {
   }
   zmAddMesh(g); P.prop = g; P.hot = hot;
 }
+// 第三章:直升機殘骸 (在起點後方),找一塊放得下的空地
+function zmWreckAt(S) {
+  const N = ZM.pts[1], a0 = Math.atan2(S.x - N.x, S.z - N.z); let best = null;
+  for (let k = 0; k < 24 && !best; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.35, r = 9; const x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r; if (isWalkCell(x, z) && areaFree(x, z, 3, topGround(x, z))) best = [x, z]; }
+  if (!best) best = [S.x + Math.sin(a0) * 9, S.z + Math.cos(a0) * 9];
+  const w = zmHeliMesh(true); w.position.set(best[0], topGround(best[0], best[1]) - 0.25, best[1]); w.rotation.order = 'YXZ'; w.rotation.set(0.12, a0 + 1.2, 0.32); S.wreck = w;
+}
 function zmGenProp(P) {
+  if (P.kind === 'fuse') {   // 配電箱:灰色鐵櫃 + 三個保險絲座
+    const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
+    if (!M.fbox) M.fbox = std({ color: 0x5a6068, roughness: 0.6, metalness: 0.5 });
+    const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; g.add(o); return o; };
+    box(1.2, 1.8, 0.5, M.fbox, 0, 0.9, 0); for (let i = 0; i < 3; i++) box(0.22, 0.14, 0.06, M.poleM, -0.35 + i * 0.35, 1.2, 0.27);
+    box(0.1, 0.1, 0.02, M.sirenM, 0.45, 1.65, 0.26);
+    P.hot = box(0.14, 0.14, 0.02, M.sirenM, 0.45, 1.65, 0.27); zmAddMesh(g); P.prop = g; return;
+  }
   const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
   if (!M.gen) M.gen = std({ color: 0xc8a02a, roughness: 0.6, metalness: 0.4 });
   const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
@@ -478,7 +526,7 @@ function zmActTick(s) {
 }
 function zmCrateKits(P) { if (P.crate) P.crate.kits.forEach((m, i) => { m.visible = i < P.kits; }); }
 function zmClear() {
-  zmRemoveRoom(); zmGlintClear(); for (const g of ZM.canMeshes || []) scene.remove(g); ZM.fuel = null; ZM.cans = []; ZM.canMeshes = []; ZM.heli = null; if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
+  zmRemoveRoom(); zmGlintClear(); for (const g of ZM.canMeshes || []) scene.remove(g); ZM.fuel = null; ZM.cans = []; ZM.canMeshes = []; ZM.canKind = null; ZM.heli = null; ZM.outro = null; if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
   for (const m of ZM.meshes) scene.remove(m); ZM.meshes = [];
   for (const p of ZM.pools) scene.remove(p.mesh); ZM.pools = [];
   for (const s of ZM.spits) scene.remove(s.mesh); ZM.spits = [];
@@ -488,7 +536,14 @@ function zmClear() {
 // 黃昏、起霧:整張地圖暗下來
 function zmAtmos() {
   const def = MAPDEFS[CUR_MAP] || MAPDEFS.dust, th = def.theme, sd = th.sunDir;
-  if (ZM.ch === 2) {   // 第二章:陰天的清晨,灰藍色的霧
+  if (zmCh().atmos === 'storm') {   // 第三章:暴風雨前的港口,鉛灰色天空、濃霧
+    applyTheme(Object.assign({}, th, {
+      sun: 0x9fb0c8, sunI: 0.55, hemi: [0x56647a, 0x262a2e, 0.55], fog: 0x3c444c, fogD: 0.016, sunDir: [sd[0], 0.35, sd[2]],
+      sky: { zen: [0.12, 0.14, 0.17], hor: [0.34, 0.36, 0.38], gnd: [0.16, 0.17, 0.18], glow: [0.7, 0.75, 0.85], glowI: 0.3, cld: [0.24, 0.26, 0.29], cldLit: [0.5, 0.52, 0.56], cldK: 0.95 },
+    }));
+    return;
+  }
+  if (zmCh().atmos === 'dawn') {   // 第二章:陰天的清晨,灰藍色的霧
     applyTheme(Object.assign({}, th, {
       sun: 0xffc49a, sunI: 1.05, hemi: [0x7d8aa0, 0x3a3632, 0.62], fog: 0x6c737c, fogD: 0.0105, sunDir: [-sd[0], 0.28, -sd[2]],
       sky: { zen: [0.24, 0.29, 0.37], hor: [0.66, 0.6, 0.56], gnd: [0.3, 0.29, 0.28], glow: [1, 0.66, 0.42], glowI: 0.6, cld: [0.52, 0.54, 0.58], cldLit: [0.95, 0.72, 0.55], cldK: 0.85 },
@@ -517,6 +572,36 @@ function zmFindHeliSpot() {
   const p = out.length ? pick(out.slice(0, 8)) : null;
   if (p) return [p.x, p.z];
   const B = PTS.B || PTS.A; return [B[0], B[1]];
+}
+// 第二章前半:離起點 (地下掩體) 最遠、空曠的地方當作營地後門
+function zmFindExit(S) {
+  const comp = zmComp(S[0], S[1]), out = [];
+  for (let k = 0; k < NAV.nodes.length; k += 2) {
+    const n = NAV.nodes[k]; if (n.c !== comp || zmInRoomXZ(n.x, n.z, 3)) continue;
+    const y = n.y != null ? n.y : topGround(n.x, n.z); if (!areaFree(n.x, n.z, 1.5, y)) continue;
+    out.push({ x: n.x, z: n.z, d: Math.hypot(n.x - S[0], n.z - S[1]) });
+  }
+  out.sort((a, b) => b.d - a.d);
+  const p = out.length ? pick(out.slice(0, 6)) : null; return p ? [p.x, p.z] : [PTS.tsp[0], PTS.tsp[1]];
+}
+// 第三章:碼頭邊 (南側海面) 找一段空地停巡邏艇
+function zmFindDockSpot() {
+  if (!MAPDEFS[CUR_MAP] || !MAPDEFS[CUR_MAP].seaSouth) return zmFindHeliSpot();
+  const out = [], z = (MAP.minZ || -72) + 4.5;
+  for (let x = -34; x <= 34; x += 2) { const y = topGround(x, z); if (isWalkCell(x, z) && areaFree(x, z, 2.2, y) && isWalkCell(x, z + 6)) out.push([x, z]); }
+  return out.length ? pick(out) : [0, z];
+}
+// 跨章節:記下每個倖存者的狀態 (陣亡的下一章才復活)
+function zmSaveCarry(mid) {
+  ZMC.carry = zmSv().map(a => a.alive ? { name: a.name, hp: Math.max(40, Math.round(a.downed ? 40 : a.hp)), armor: a.armor | 0, helmet: !!a.helmet, kits: a.zKits | 0, nades: Object.assign({}, a.nades), w: a.weapons.map(w => w && w.def ? [w.def.id, w.clip | 0, w.res | 0] : null), slot: a.slot } : { name: a.name, dead: 1, stay: mid ? 1 : 0 });
+}
+function zmApplyCarry(a, c) {
+  a.weapons = [null, null, null, null, null];
+  for (const e of c.w || []) if (e && WEAPONS[e[0]] && WEAPONS[e[0]].slot !== 3 && WEAPONS[e[0]].slot !== 4) { const w = giveWeapon(a, e[0]); if (w) { w.clip = e[1]; w.res = e[2]; } }
+  if (!a.weapons[2]) giveWeapon(a, 'knife'); if (!a.weapons[1]) { const pw = giveWeapon(a, 'usp'); pw.res = 60; }
+  a.nades = Object.assign({ he: 0, flash: 0, smoke: 0 }, c.nades || {}); a.nadeSel = 'he'; syncNades(a);
+  a.armor = c.armor | 0; a.helmet = !!c.helmet; a.zKits = c.kits | 0; a.money = 0; a.hasKit = false;
+  switchSlot(a, a.weapons[c.slot] && c.slot < 3 ? c.slot : bestSlot(a), true);
 }
 function zmLoot(P, list, r0 = 1.5, r1 = 5) {
   for (const [kind, id0] of list) {
@@ -553,20 +638,36 @@ function zmGroundItems(P, list) {
 function zmStart() {
   game.round = 1;
   clearRoundObjects(); if (decals.length > 140) clearDecals();
-  zmClear(); ZM.ch = game.zmCh === 2 ? 2 : 1; zmAtmos();
-  if (zmCh().end[0] === 'heli') { ZM.room = null; zmBuildRoute(zmFindHeliSpot()); }
-  else {
+  zmClear(); ZM.ch = ZM_CH[game.zmCh] ? String(game.zmCh) : '1'; zmAtmos();
+  const C0 = zmCh(), ek = C0.end[0];
+  if (ek === 'heli') { ZM.room = null; zmBuildRoute(zmFindHeliSpot()); }
+  else if (ek === 'boat') { ZM.room = null; zmBuildRoute(zmFindDockSpot()); }
+  else if (ek === 'exit') {   // 從第一章的地下掩體出發,走到地圖另一頭的出口
+    let R = ZMC.room && ZMC.room.map === CUR_MAP ? ZMC.room : null;
+    if (R && !zmRoomFits(R.cx, R.cz, R.rot)) R = null;
+    if (!R) R = zmFindRoom();
+    if (R) { ZM.room = Object.assign({}, R); zmBuildRoom(ZM.room); const [fx, fz] = zmRoomAxes(R.rot), dd = (R.rot % 2 ? zmRoomHalf(R.rot)[0] : zmRoomHalf(R.rot)[1]); zmBuildRoute(zmFindExit([R.cx + fx * (dd + 2), R.cz + fz * (dd + 2)]), [R.cx + fx * (dd + 2.5), R.cz + fz * (dd + 2.5)]); }
+    else { ZM.room = null; zmBuildRoute(zmFindExit(PTS.tsp)); }
+  } else {
     const R = zmFindRoom();
-    if (R) { ZM.room = R; zmBuildRoom(R); zmBuildRoute(); }
+    if (R) { ZM.room = R; R.map = CUR_MAP; ZMC.room = { cx: R.cx, cz: R.cz, rot: R.rot, y: R.y, map: CUR_MAP }; zmBuildRoom(R); zmBuildRoute(); }
     else { ZM.room = null; zmBuildRouteNoRoom(PTS.B || PTS.A); }
   }
   zmBuildProps();
   const t = game.time, D = zmD();
   Object.assign(ZM, { stage: 0, finEnd: 0, finT0: 0, cpT: 0, hordeT: t + rand(50, 70), hordeLeft: 0, hordeSpT: 0, hordeSpot: null, ambT: t + 2, brute1: false, brute2: false, brute3: false, cine: null, win: false, endMsg: '', over: false, farT: t + 6, sirenT: 0, inT: 0 });
   ZM.hordeT += ZM_CINE_T; ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75), screamer: t + rand(70, 95) };
-  const S = ZM.pts[0], sv = zmSv(), sp = spawnPoints('T');
+  const S = ZM.pts[0], sv = zmSv(), C = zmCh();
+  let sp = spawnPoints('T');
+  if (C.fromRoom && ZM.room) { const R = ZM.room; sp = [[R.cx - 1.5, R.cz - 1.2], [R.cx + 1.5, R.cz - 1.2], [R.cx - 1.5, R.cz + 1.2], [R.cx + 1.5, R.cz + 1.2], [R.cx, R.cz]]; }
+  else if (C.wreck || ZM.ch === '2b') sp = [[S.x - 1.5, S.z - 1.5], [S.x + 1.5, S.z - 1.5], [S.x - 1.5, S.z + 1.5], [S.x + 1.5, S.z + 1.5], [S.x, S.z]];
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
-  sv.forEach((a, i) => { a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)]; zmSpawnSurv(a, p[0], p[1], face, 100, a.isBot ? pick(['mp5', 'm3', 'ump45', 'tmp']) : 'mp5'); });
+  sv.forEach((a, i) => {
+    a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)], c = ZMC.carry && ZMC.carry[i];
+    if (c && c.stay) { zmSpawnSurv(a, p[0], p[1], face, 100, 'mp5'); a.alive = false; a.hp = 0; a.deathT = game.time; a.model.visible = false; }   // 同一章裡陣亡的,換地圖也不會復活
+    else if (c && !c.dead) { zmSpawnSurv(a, p[0], p[1], face, c.hp); zmApplyCarry(a, c); }
+    else zmSpawnSurv(a, p[0], p[1], face, 100, a.isBot ? pick(['mp5', 'm3', 'ump45', 'tmp']) : 'mp5');
+  });
   for (const z of actors) if (z.zkind) { z.alive = false; z.model.visible = false; z.zDeadT = -99; z.kills = 0; z.deaths = 0; }
   zmGroundItems(S, ZM_TIER[0].concat(shuffle(['mac10', 'tmp', 'deagle', 'fiveseven', 'elites', 'mp5']).slice(0, 3)));
   zmLoot(S, [['armor', 'kev'], ['armor', 'kev'], ['armor', 'helm'], ['ammo'], ['ammo'], ['ammo'], ['med'], ['nade', 'he'], ['nade', 'he']]);
@@ -1017,12 +1118,12 @@ function zmSurvivors(dt) {
     }
   }
   // 警報:撐到時間到
-  if (ZM.finEnd && t >= ZM.finEnd) { ZM.finEnd = 0; if (ZM.pts[ZM.stage].kind === 'heli') zmHeliStart(); else zmAlarmOff(); }
+  if (ZM.finEnd && t >= ZM.finEnd) { ZM.finEnd = 0; if (zmEvac(ZM.pts[ZM.stage].kind)) zmHeliStart(); else zmAlarmOff(); }
   // 抵達下一個目標 (安全屋要走進屋裡)
   const N = ZM.pts[ZM.stage + 1];
   for (const s of zmSv()) if (s.zAct) zmActTick(s);
   const hit = N && !N.act && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < 7 && Math.abs(s.pos.y - N.y) < 3));
-  if (hit) { if (N.kind === 'fuel') { if (!ZM.fuel) zmFuelStart(N); } else zmAdvance(N, null); }
+  if (hit) { if (ZM_COLL[N.kind]) { if (!ZM.fuel) zmFuelStart(N); } else zmAdvance(N, null); }
   zmFuelTick();
   if (ZM.heli) zmHeliHost();
 }
@@ -1031,16 +1132,11 @@ function zmAdvance(N, by) {
   {
     ZM.stage++; ZM.cpT = t;
     if (N.kind === 'alarm') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin; ZM.hordeT = t + 3; ZM.hordeLeft += 6; }
-    if (N.kind === 'heli') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin + 30; ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
+    if (zmEvac(N.kind)) { ZM.finT0 = t; ZM.finEnd = t + zmD().fin + (N.kind === 'heli' ? 30 : 15); ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
     if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
-    // 陣亡的隊友在補給點、安全屋歸隊
-    if (N.kind === 'cp' || N.kind === 'end') for (const s of zmSv()) if (!s.alive) {
-      let x = N.x, z = N.z;
-      for (let k = 0; k < 20; k++) { const a = Math.random() * TAU, r = rand(1, N.kind === 'end' ? 2 : 4), xx = N.x + Math.cos(a) * r, zz = N.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - N.y) < 0.6 && boxFree(xx, zz, PR, yy + 0.05, yy + STAND_H)) { x = xx; z = zz; break; } }
-      zmSpawnSurv(s, x, z, rand(0, TAU), 50, 'mp5');
-    }
+    // 陣亡的隊友要到下一章才會歸隊
     zmStageFx(ZM.stage, ZM.finEnd);
     NET.ev({ t: 'zst', s: ZM.stage, f: ZM.finEnd ? r2n(ZM.finEnd) : 0 });
   }
@@ -1048,7 +1144,7 @@ function zmAdvance(N, by) {
 const zmNextTxt = st => { const nx = zmCh().story[st + 1]; return nx ? '下一步:' + nx.goal : ''; };
 function zmAlarmOff() {
   const P = ZM.pts[ZM.stage];
-  if (P && P.kind === 'heli') { zmHeliFx(); return; }
+  if (P && zmEvac(P.kind)) { zmHeliFx(); return; }
   const S = zmCh().story[ZM.stage] || {}, o = S.off || ['警報停了', '{next}'];
   HUD.center(o[0], o[1].replace('{next}', zmNextTxt(ZM.stage)), 4, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
@@ -1058,9 +1154,11 @@ function zmStageFx(st, fin) {
   const P = ZM.pts[st]; if (!P) return;
   const next = zmNextTxt(st), S = zmCh().story[st] || {};
   if (P.hot) P.hot.visible = P.kind !== 'key';
-  if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('閘門電源啟動了!', `警報大作,閘門要 ${Math.round(fin - game.time)} 秒才會完全打開 — 撐住,屍群會從四面八方湧來`, 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; const on = S.on || ['警報響了!', '撐住 {s} 秒']; HUD.center(on[0], on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'boat') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('引擎發動了!', `巡邏艇要暖機 ${Math.round(fin - game.time)} 秒 — 引擎聲把屍群全引過來了,守住碼頭!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'exit') { HUD.center('到營地後門了!', '等所有活著的隊友到齊 (倒地的要先救起來) 就出發', 4, '#ffd27a'); return; }
   if (P.kind === 'heli') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('信號彈升空了!', `直升機 ${Math.round(fin - game.time)} 秒後抵達 — 守住撤離點,屍群全被引過來了!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.4 }); Snd.play('explosion', { vol: 0.35, rev: 0.6 }); return; }
-  if (P.kind === 'end') { HUD.center('進到地下掩體了!', '等所有隊友都進來,再按 E 把安全門關上 — 屋裡不能有殭屍', 5, '#ffd27a'); Snd.play('pickup', { vol: 0.6 }); return; }
+  if (P.kind === 'end') { HUD.center('進到地下掩體了!', '等所有活著的隊友都進來 (倒地的要先救起來),再按 E 把安全門關上 — 屋裡不能有殭屍', 5, '#ffd27a'); Snd.play('pickup', { vol: 0.6 }); return; }
   const d = S.done || ['抵達' + P.name, '{next}'];
   HUD.center(d[0], d[1].replace('{next}', next), 6, d[2] || '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
@@ -1068,7 +1166,7 @@ function zmStageFx(st, fin) {
 // 勝利:安全屋的門關上,站著的倖存者都在屋裡,屋裡沒有殭屍
 function zmRoomState() {
   const R = ZM.room, sv = zmSv(), st = sv.filter(zmStanding);
-  const inside = st.filter(zmInRoom), out = st.filter(s => !zmInRoom(s));
+  const inside = st.filter(zmInRoom), out = sv.filter(s => s.alive && !(zmStanding(s) && zmInRoom(s)));
   const zin = actors.filter(z => z.zkind && z.alive && zmInRoom(z)).length;
   return { R, inside, out, zin, closed: !!(R && R.door && R.door.closed) };
 }
@@ -1077,26 +1175,48 @@ function zmCheckEnd() {
   const sv = zmSv();
   if (!sv.some(zmStanding)) { zmFinish(false, sv.some(s => s.alive) ? '所有倖存者都倒下了' : '所有倖存者都陣亡了'); return; }
   if (ZM.stage < ZM.pts.length - 1) return;
-  if (ZM.pts[ZM.stage].kind === 'heli') {
+  const EK = ZM.pts[ZM.stage].kind;
+  if (EK === 'exit') {
+    const P = ZM.pts[ZM.stage], al = sv.filter(a => a.alive), at = al.filter(a => zmStanding(a) && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 7);
+    if (at.length && at.length === al.length) zmTransit();
+    return;
+  }
+  if (zmEvac(EK)) {
     if (!zmHeliLanded()) return;
-    const st = sv.filter(zmStanding), inn = st.filter(zmHeliIn);
-    if (inn.length && inn.length === st.length) { const left = sv.length - inn.length; zmFinish(true, `${inn.length} 名倖存者搭上了直升機` + (left ? ` · ${left} 名隊友留在了城裡` : ' · 全員到齊')); return; }
-    if (ZM.heli.gone) { if (inn.length) zmFinish(true, `直升機起飛了 — ${inn.length} 名倖存者撤離成功,${sv.length - inn.length} 名沒趕上`); else zmFinish(false, '直升機等不到人,起飛了'); }
+    const al = sv.filter(a => a.alive), inn = al.filter(a => zmStanding(a) && zmHeliIn(a)), V = EK === 'boat' ? '巡邏艇' : '直升機';
+    if (inn.length && inn.length === al.length) { const left = sv.length - inn.length; zmFinish(true, `${inn.length} 名倖存者搭上了${V}` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊')); return; }
+    if (ZM.heli.gone) { if (inn.length) zmFinish(true, `${V}出發了 — ${inn.length} 名倖存者撤離成功,${sv.length - inn.length} 名沒趕上`); else zmFinish(false, V + '等不到人,離開了'); }
     return;
   }
   if (!ZM.room) { zmFinish(true, `${sv.filter(zmStanding).length} 名倖存者成功抵達`); return; }
   const S = zmRoomState();
+  if (S.closed && S.inside.length && S.out.length && game.time > (ZM.inT || 0)) { ZM.inT = game.time + 4; const m = S.out.some(o => o.downed || o.zmPin) ? '還有倒地的隊友在外面 — 開門把他救進來' : '還有隊友在外面 — 所有活著的人都進來才能關門結算'; HUD.hint(m, 2.5); NET.ev({ t: 'hi', s: m, d: 2.5 }); }
   if (S.closed && S.inside.length && !S.out.length) {
     if (S.zin) { if (game.time > (ZM.inT || 0)) { ZM.inT = game.time + 4; HUD.hint('安全屋裡還有殭屍!把牠解決掉', 2); NET.ev({ t: 'hi', s: '安全屋裡還有殭屍!把牠解決掉', d: 2 }); } return; }
     const left = sv.length - S.inside.length;
     zmFinish(true, `${S.inside.length} 名倖存者躲進了安全屋` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊'));
   }
 }
+// 第二章前半 → 後半:畫面淡出,帶著裝備換到城鎮地圖
+function zmTransit() {
+  if (game.state !== 'live' || NET.client) return;
+  game.state = 'end'; game.endAt = game.time + 999; ZM.win = true;
+  zmSaveCarry(true); zmFade(true, '前往城鎮…'); NET.ev({ t: 'ztr' });
+  const nx = zmCh().next;
+  setTimeout(() => { game.zmCh = nx; startMatch(); game.paused = false; }, 1600);
+}
+function zmFade(on, txt) {
+  const el = zmEl('zmFade', 'position:fixed;inset:0;z-index:31;pointer-events:none;background:#000;opacity:0;transition:opacity 1.2s;display:flex;align-items:center;justify-content:center;color:#ddd;font:600 22px system-ui;letter-spacing:6px');
+  el.textContent = txt || ''; el.style.display = 'flex';
+  requestAnimationFrame(() => { el.style.opacity = on ? 1 : 0; });
+}
 function zmFinish(win, msg) {
   if (game.state !== 'live') return;
   ZM.win = win; ZM.endMsg = msg; game.state = 'end'; game.endAt = game.time + 5;
+  if (win && !NET.client) zmSaveCarry();
+  if (win && ZM.heli) zmOutroStart();
   HUD.center(win ? zmCh().win : '全員陣亡', msg, 5, win ? '#9fe86a' : '#ff6a5a');
-  NET.ev({ t: 'zend', w: win ? 1 : 0, s: msg });
+  NET.ev({ t: 'zend', w: win ? 1 : 0, s: msg, o: win && ZM.heli ? 1 : 0 });
   if (win) for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase') zmRecycle(z);
 }
 function zmGameOver() {
@@ -1111,8 +1231,10 @@ function zmShowOver(win) {
   const rows = zmSv().sort((a, b) => b.kills - a.kills).map(a => `<tr${a === player ? ' style="color:#ffd27a"' : ''}><td style="text-align:left">${esc(a.name)}</td><td>${a.kills | 0}</td><td>${a.zSpec | 0}</td><td>${a.revives | 0}</td><td>${a.alive ? (a.downed ? '倒地' : '存活') : '陣亡'}</td></tr>`).join('');
   $('overSub').innerHTML = `${esc(ZM.endMsg || '')}<br><table style="margin:10px auto;border-collapse:collapse;font-size:14px;min-width:420px"><tr style="color:#aaa"><th style="text-align:left">倖存者</th><th>殺殭屍</th><th>特殊殭屍</th><th>救援</th><th>狀態</th></tr>${rows}</table>`;
   $('over').querySelector('.panel').style.maxWidth = '640px';
-  ZM.nextCh = win && ZM_CH[ZM.ch + 1] ? ZM.ch + 1 : 0;
-  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + ZM_CH[ZM.nextCh].tag : '再來一次') + (NET.host ? ' (所有人)' : '');
+  zmCineUI(false); ZM.outro = null;
+  ZM.nextCh = win && zmCh().next ? zmCh().next : 0;
+  if (win && !zmCh().next) $('overTitle').textContent = '全劇終 — ' + zmCh().win;
+  $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -1234,7 +1356,8 @@ function zmBotHeli(b) {
 // 最後一段:跟著進安全屋;大家都進來了就關門,被關在外面就開門
 function zmRoomGoal(b) { const R = ZM.room, a = Math.random() * TAU, r = rand(0, 1.6); return [R.cx + Math.cos(a) * r, R.cz + Math.sin(a) * r]; }
 function zmBotRoom(b) {
-  const R = ZM.room; if (!R || !R.door || ZM.stage < ZM.pts.length - 2 || b.zmPin || b.zHeal) return false;
+  const R = ZM.room; if (!R || !R.door || zmCh().end[0] !== 'end' || ZM.stage < ZM.pts.length - 2 || b.zmPin || b.zHeal) return false;
+  if (zmSv().some(o => o !== b && o.alive && (o.downed || o.zmPin) && !zmInRoom(o))) return false;   // 外面還有倒地的隊友:先去救
   const g = b.curGoal; if (g && g.revive) return false;
   const t = game.time, D = R.door, inMe = zmInRoom(b), S = zmRoomState(), lead = zmLead(b);
   const leadIn = !lead || zmInRoom(lead) || Math.hypot(lead.pos.x - R.cx, lead.pos.z - R.cz) < 14 || ZM.stage === ZM.pts.length - 1;
@@ -1318,21 +1441,26 @@ function zmGlintClear() { if (ZM.glintMap) { for (const ms of ZM.glintMap.values
 //  開場過場:營地失守,軍用卡車衝進大門 (約 5 秒,按 E / 空白鍵 / 點畫面可跳過)
 // ---------------------------------------------------------------------
 const ZM_CINE_T = 5.5;
-function zmCine() { return !!ZM.cine && game.time < ZM.cine.end; }
+function zmCine() { return (!!ZM.cine && game.time < ZM.cine.end) || !!ZM.outro; }
 function zmCineStart(left = ZM_CINE_T) {
-  const S = ZM.pts[0], N = ZM.pts[1]; if (!S || !N) return;
+  const S = ZM.pts[0], N = ZM.pts[1], T = zmCh().cineT; if (!S || !N) return;
+  zmFade(false);
+  if (!T || T === 'fade') { zmCineUI(false); zmIntro(); return; }
   // 卡車從起點後方開進來,停在起點後面一點
   let fx = N.x - S.x, fz = N.z - S.z; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L;
   let back = 26; while (back > 8 && !sweepFree(S.x - fx * 6, S.z - fz * 6, S.x - fx * back, S.z - fz * back, 1.2, S.y)) back -= 2;
   const A = new V3(S.x - fx * back, 0, S.z - fz * back), B = new V3(S.x - fx * 6, 0, S.z - fz * 6);
   const t = game.time;
   ZM.cine = { t0: t - (ZM_CINE_T - left), end: t + left, A, B, fx, fz, yaw: yawTo(fx, fz), shown: {}, hidden: [] };
-  if (ZM.ch === 2) {
-    // 第二章:直升機從頭頂飛過,冒著黑煙墜毀在遠處
-    const K = ZM.pts[1], sx = -fz, sz = fx;
-    ZM.cine.heli = zmHeliMesh(false); ZM.cine.K = K;
-    ZM.cine.H = [new V3(S.x - fx * 45 + sx * 18, S.y + 32, S.z - fz * 45 + sz * 18), new V3(S.x + fx * 8 - sx * 4, S.y + 24, S.z + fz * 8 - sz * 4), new V3(K.x, K.y + 1.2, K.z)];
-    if (K.wreck) K.wreck.visible = false;
+  if (T === 'pilot') {
+    // 第三章:直升機飛到港口上空,駕駛屍變,失控打轉墜毀在起點旁
+    const W = S.wreck ? S.wreck.position : new V3(S.x, S.y, S.z), K = { x: W.x, y: W.y, z: W.z, wreck: S.wreck }, sx = -fz, sz = fx;
+    ZM.cine.heli = zmHeliMesh(false); ZM.cine.K = K; ZM.cine.pilot = 1;
+    ZM.cine.H = [new V3(W.x - fx * 110 + sx * 20, W.y + 42, W.z - fz * 110 + sz * 20), new V3(W.x - fx * 30 - sx * 10, W.y + 30, W.z - fz * 30 - sz * 10), new V3(W.x, W.y + 1.2, W.z)];
+    if (S.wreck) S.wreck.visible = false;
+  } else if (T === 'pan') {
+    // 第二章:地下掩體的門打開,鏡頭從屋裡推出去,外面是灰濛濛的清晨
+    const R = ZM.room, ax = R ? zmRoomAxes(R.rot) : [0, 0]; ZM.cine.pan = R ? [new V3(R.cx - ax[0] * 1.5, R.y + 1.6, R.cz - ax[1] * 1.5), new V3(S.x + ax[0] * 3, S.y + 2.4, S.z + ax[1] * 3), new V3(N.x, N.y + 2, N.z), new V3(S.x + ax[0] * 20, S.y + 1.8, S.z + ax[1] * 20)] : [new V3(S.x, S.y + 1.7, S.z), new V3(S.x + fx * 8, S.y + 4, S.z + fz * 8), new V3(N.x, N.y + 2, N.z)];
   } else { const truck = vehMesh(0x46502f, 'jeep'); truck.scale.setScalar(1.15); zmAddMesh(truck); ZM.cine.truck = truck; }
   for (const s of zmSv()) if (s !== player && s.model.visible) { s.model.visible = false; ZM.cine.hidden.push(s); }
   zmCineUI(true);
@@ -1367,15 +1495,18 @@ function zmCineTick(dt) {
     C.truck.position.set(P.x, gy + Math.sin(k * 23) * 0.015 * (1 - u), P.z); C.truck.rotation.set(-0.02 * (u < 1 ? 1 : 0) + (u > 0.96 && u < 1 ? 0.04 : 0), C.yaw, Math.sin(k * 9) * 0.01 * (1 - u));
     if (k > 3.6) sh('door', () => Snd.play('zDoor', { pos: C.B.clone(), vol: 0.6, range: 30 }));
   }
+  if (C.pan && k > 0.4) sh('door', () => Snd.play('zDoor', { vol: 0.7 }));
   if (C.heli) {
-    // 直升機:沿曲線飛過頭頂,3.7 秒墜地爆炸
-    const u = clamp(k / 3.7, 0, 1), [P0, P1, P2] = C.H, q = 1 - u, g = C.heli;
+    // 直升機:沿曲線飛,2.4 秒駕駛屍變開始打轉,4 秒墜地爆炸
+    const u = clamp(k / 4, 0, 1), [P0, P1, P2] = C.H, q = 1 - u, g = C.heli;
     const pos = new V3().addScaledVector(P0, q * q).addScaledVector(P1, 2 * q * u).addScaledVector(P2, u * u);
     const vel = new V3().addScaledVector(P1.clone().sub(P0), 2 * q).addScaledVector(P2.clone().sub(P1), 2 * u);
     if (u < 1) {
-      g.visible = true; g.position.copy(pos); g.rotation.order = 'YXZ'; g.rotation.set(-0.25 - 0.3 * u, yawTo(vel.x, vel.z) + Math.sin(k * 3) * 0.3 * u, Math.sin(k * 5) * 0.25 * u);
+      const sp = k > 2.4 ? (k - 2.4) * (k - 2.4) * 5 : 0;
+      g.visible = true; g.position.copy(pos); g.rotation.order = 'YXZ'; g.rotation.set(-0.2 - (k > 2.4 ? 0.35 : 0.05) * u, yawTo(vel.x, vel.z) + sp + Math.sin(k * 3) * 0.08, Math.sin(k * 7) * (k > 2.4 ? 0.35 : 0.04));
+      if (k > 2.4) sh('turn', () => { Snd.play('zRoar', { vol: 0.9, rev: 0.4 }); Snd.play('zScream', { vol: 0.7, rev: 0.3 }); });
       g.userData.rotor.rotation.y += dt * 25 + 0.4; g.userData.tr.rotation.x += 0.5;
-      if (k > 1) { PS.soft.spawn(pos.clone(), new V3(rand(-1, 1), rand(0, 1), rand(-1, 1)), [0.07, 0.07, 0.07], rand(1.5, 2.5), 1, 3.5, 0.7, -0.05, 0.3); if (Math.random() < 0.5) PS.fire.spawn(pos.clone(), new V3(), [1, 0.5, 0.15], 0.3, 0.6, 0.2, 1, 0, 0); }
+      if (k > 2.4) { PS.soft.spawn(pos.clone(), new V3(rand(-1, 1), rand(0, 1), rand(-1, 1)), [0.07, 0.07, 0.07], rand(1.5, 2.5), 1, 3.5, 0.7, -0.05, 0.3); if (Math.random() < 0.5) PS.fire.spawn(pos.clone(), new V3(), [1, 0.5, 0.15], 0.3, 0.6, 0.2, 1, 0, 0); }
       if (k > (C.sndT || 0)) { C.sndT = k + 0.9; Snd.play('zRotor', { pos: pos.clone(), vol: 1, range: 80, curve: 0.8 }); }
     } else sh('crash', () => {
       g.visible = false; const K = C.K, p = new V3(K.x, K.y + 1, K.z);
@@ -1387,20 +1518,23 @@ function zmCineTick(dt) {
   }
   sh('a', () => { Snd.play('zScream', { vol: 0.7, rev: 0.5 }); });
   if (k > 0.3) sh('t', () => { const el = $('zmCineT'); if (el) el.style.opacity = 1; });
-  if (k > 2.2) sh('t2', () => { const el = $('zmCineT'); if (el) el.style.opacity = 0; const s = $('zmCineS'); if (s) { s.textContent = L[0]; s.style.opacity = 1; } });
-  if (k > 3.8) sh('s2', () => { const s = $('zmCineS'); if (s) s.textContent = L[1]; });
+  const k1 = C.pilot ? 1.2 : 2.2, k2 = C.pilot ? 2.4 : 3.8;
+  if (k > k1) sh('t2', () => { const el = $('zmCineT'); if (el) el.style.opacity = 0; const s = $('zmCineS'); if (s) { s.textContent = L[0]; s.style.opacity = 1; } });
+  if (k > k2) sh('s2', () => { const s = $('zmCineS'); if (s) s.textContent = L[1]; });
   if (k > ZM_CINE_T - 0.5) sh('f', () => { const f = $('zmCineF'); if (f) f.style.opacity = 1; });
 }
 function zmCineCam(dt) {
+  if (ZM.outro) return zmOutroCam(dt);
   const C = ZM.cine; if (!C || !zmCine()) return false;
   const k = game.time - C.t0, S = ZM.pts[0], sx = -C.fz, sz = C.fx;
-  if (C.heli) {   // 從倖存者的位置抬頭看直升機飛過、墜毀
-    const tgt = C.heli.visible ? C.heli.position : new V3(C.K.x, C.K.y + 3, C.K.z);
-    C.look = C.look ? C.look.lerp(tgt, Math.min(1, dt * 5 + 0.05)) : tgt.clone();
-    camera.position.set(S.x + sx * 2, S.y + 1.7, S.z + sz * 2);
-    camera.lookAt(C.look);
+  if (C.heli) {   // 跟拍直升機:從斜後方追著飛,墜毀後停在原地看殘骸燒
+    const g = C.heli, tgt = g.visible ? g.position : new V3(C.K.x, C.K.y + 2, C.K.z);
+    if (g.visible) { const [P0, , P2] = C.H, d = P2.clone().sub(P0).setY(0).normalize(); C.camP = new V3(g.position.x - d.x * 16 - d.z * 6, g.position.y + 5, g.position.z - d.z * 16 + d.x * 6); const gy = topGround(C.camP.x, C.camP.z) + 2; if (C.camP.y < gy) C.camP.y = gy; }
+    C.look = C.look ? C.look.lerp(tgt, Math.min(1, dt * 6 + 0.05)) : tgt.clone();
+    camera.position.copy(C.camP); camera.lookAt(C.look);
     return true;
   }
+  if (C.pan) { const [A, B, L, D] = C.pan, u = sst(0, 1, clamp((k - 0.6) / 3.4, 0, 1)); camera.position.copy(A).lerp(B, u); C.look = C.look || D.clone(); C.look.lerp(k > 3.6 ? L : D, Math.min(1, dt * 1.6)); camera.lookAt(C.look); return true; }
   const tr = C.truck.position;
   if (k < 2.3) {   // 高空慢慢推近營地
     const q = k / 2.3, h = 16 - 5 * q;
@@ -1412,6 +1546,23 @@ function zmCineCam(dt) {
   }
   return true;
 }
+// 結尾:撤離載具帶著倖存者離開 (約 6 秒),然後結算
+function zmOutroStart() {
+  if (ZM.outro) return;
+  const k = zmEvK(); ZM.outro = { t0: game.time, kind: k }; game.endAt = game.time + 7;
+  for (const s of zmSv()) if (s.alive && zmHeliIn(s)) { s.model.visible = false; s.zAboard = true; }
+  zmCineUI(true);
+  const T = $('zmCineT'); if (T) T.style.display = 'none';
+  const S = $('zmCineS'); if (S) { S.textContent = k === 'boat' ? '巡邏艇駛出港口,身後的城市燒成一片火海…' : '直升機載著倖存者,飛離了這座死城…'; setTimeout(() => { S.style.opacity = 1; }, 600); }
+}
+function zmOutroCam(dt) {
+  const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
+  const k = game.time - O.t0;
+  if (k > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; }
+  if (O.kind === 'boat') { const b = P.boat ? P.boat.position : new V3(P.x, 0, P.z - 8); camera.position.set(P.x + 9, P.y + 4.5, P.z + 5); camera.lookAt(b.x, b.y + 1.5, b.z); return true; }
+  const H = ZM.heli, g = H && H.mesh ? H.mesh.position : new V3(P.x, P.y + 3, P.z);
+  const a = (ZM.heli && ZM.heli.ang) || 0; camera.position.set(P.x + Math.cos(a) * 16, P.y + 2.2, P.z - Math.sin(a) * 16); camera.lookAt(g.x, g.y + 1.5, g.z); return true;
+}
 function zmCineEnd() {
   const C = ZM.cine; if (!C) return;
   ZM.cine = null; zmCineUI(false);
@@ -1421,8 +1572,8 @@ function zmCineEnd() {
   if (player && player.alive) { player.yaw = C.yaw; player.pitch = 0; }
   zmIntro();
 }
-addEventListener('keydown', e => { if (isZm() && zmCine() && (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); e.stopPropagation(); ZM.cine.end = game.time; } }, true);
-addEventListener('pointerdown', () => { if (isZm() && zmCine() && game.time - ZM.cine.t0 > 0.8) ZM.cine.end = game.time; }, true);
+addEventListener('keydown', e => { if (isZm() && ZM.cine && zmCine() && (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); e.stopPropagation(); ZM.cine.end = game.time; } }, true);
+addEventListener('pointerdown', () => { if (isZm() && ZM.cine && zmCine() && game.time - ZM.cine.t0 > 0.8) ZM.cine.end = game.time; }, true);
 
 // 氣氛:遠處的哀嚎、警報器的笛聲與紅燈
 function zmAmbience(dt) {
@@ -1489,8 +1640,10 @@ function zmHUD() {
   let top;
   const curK = (ZM.pts[ZM.stage] || {}).kind;
   if (ZM.finEnd && curK === 'heli') top = `<b style="color:#ff8a5a">直升機還有 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒抵達 — 守住撤離點!</b>`;
-  else if (ZM.heli) { const st = zmSv().filter(zmStanding); top = zmHeliLanded() ? `<b style="color:#9fe86a">直升機降落了!快到直升機旁 (${st.filter(zmHeliIn).length}/${st.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後起飛</b>` : '<b style="color:#ffd27a">直升機正在降落…</b>'; }
-  else if (ZM.fuel) top = `<b style="color:#ffb06a">找油桶加進發電機 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 紅色油桶在附近`;
+  else if (ZM.finEnd && curK === 'boat') top = `<b style="color:#ff8a5a">引擎暖機中 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒 — 守住碼頭!</b>`;
+  else if (ZM.heli && curK === 'boat') { const al = zmSv().filter(a => a.alive); top = `<b style="color:#9fe86a">快上船!(${al.filter(a => zmStanding(a) && zmHeliIn(a)).length}/${al.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後開船</b>`; }
+  else if (ZM.heli) { const st = zmSv().filter(a => a.alive); top = zmHeliLanded() ? `<b style="color:#9fe86a">直升機降落了!所有活著的隊友快到直升機旁 (${st.filter(a => zmStanding(a) && zmHeliIn(a)).length}/${st.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後起飛</b>` : '<b style="color:#ffd27a">直升機正在降落…</b>'; }
+  else if (ZM.fuel) top = ZM.fuel.P.kind === 'fuse' ? `<b style="color:#ffd24a">找保險絲裝進配電箱 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 黃色保險絲在附近` : `<b style="color:#ffb06a">找油桶加進發電機 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 紅色油桶在附近`;
   else if (ZM.finEnd) top = `<b style="color:#ff8a5a">警報響起!撐住 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒</b>`;
   else if (ZM.stage >= ZM.pts.length - 1 && ZM.room) {
     const S = zmRoomState();
@@ -1507,8 +1660,9 @@ function zmHUD() {
     else {
       const bits = [];
       if (brReviveCand(p)) bits.push('<b style="color:#9fe8b0">按住 E 救起隊友</b>');
-      if (p.zCan) bits.push(zmAtGen(p) ? '<b style="color:#ffd27a">按 E 把油倒進發電機</b>' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
-      else if (zmCanNear(p)) bits.push('<b style="color:#ffd27a">按 E 撿起油桶</b>');
+      const fz = ZM.fuel && ZM.fuel.P.kind === 'fuse';
+      if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : '<b style="color:#ffd27a">按 E 把油倒進發電機</b>') : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
+      else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按 E 撿起油桶</b>');
       if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
       if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按 E 補給</b>');
       else if (zmDoorNear(p)) bits.push(`<b style="color:#ffd27a">按 E ${ZM.room.door.closed ? '開門' : '關門'}</b>`);
@@ -1533,7 +1687,7 @@ function zmRadar(c) {
   const N = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   c.strokeStyle = 'rgba(120,255,140,.9)'; c.lineWidth = 0.9; c.beginPath(); c.arc(N.x, N.z, N.kind === 'end' ? 9 : 7, 0, TAU); c.stroke();
   for (const P of ZM.pts) if (P.crate && P.i <= ZM.stage) { c.fillStyle = '#ffd27a'; c.fillRect(P.crate.x - 1.2, P.crate.z - 1.2, 2.4, 2.4); }
-  if (ZM.fuel) { c.fillStyle = '#ff4a3a'; for (const q of ZM.cans) { const o = q.carrier ? q.carrier.pos : q; c.fillRect(o.x - 1.4, o.z - 1.4, 2.8, 2.8); } }
+  if (ZM.fuel) { c.fillStyle = ZM.fuel.P.kind === 'fuse' ? '#ffd24a' : '#ff4a3a'; for (const q of ZM.cans) { const o = q.carrier ? q.carrier.pos : q; c.fillRect(o.x - 1.4, o.z - 1.4, 2.8, 2.8); } }
   const R = ZM.room; if (R && R.boxes) { c.strokeStyle = 'rgba(255,210,122,.95)'; c.lineWidth = 1.2; c.strokeRect(R.cx - R.hx, R.cz - R.hz, R.hx * 2, R.hz * 2); }
   for (const P of ZM.pools) { c.fillStyle = 'rgba(140,255,40,.6)'; c.beginPath(); c.arc(P.x, P.z, P.r, 0, TAU); c.fill(); }
 }
@@ -1547,8 +1701,14 @@ function zmHealKey() { const o = zmHealTarget(player); if (NET.client) NET.send(
 //  第二章:加油站收集油桶、撤離點直升機
 // ---------------------------------------------------------------------
 SFX.zRotor = [1, sr => { const o = DSP.arr(sr, 1.2); for (let k = 0; k < 11; k++) DSP.mix(o, sN(sr, 0.09, { type: 'lp', f0: 260, decay: 0.05, attack: 0.004 }), Math.floor(k * 0.109 * sr), 1); DSP.mix(o, sN(sr, 1.2, { type: 'bp', f0: 900, q: 0.8, decay: 1.2, attack: 0.1 }), 0, 0.12); return DSP.norm(o, 0.9); }];
-function zmCanMesh() {
+function zmCanMesh(kind) {
   const M = zmMats();
+  if (kind === 'fuse') {
+    if (!M.fuse) { M.fuse = std({ color: 0xe8c020, roughness: 0.4, metalness: 0.3 }); M.fuse.emissive = new THREE.Color(0xffffff); M.fuse.emissiveIntensity = 0; }
+    const g = new THREE.Group(), m = M.fuse.clone(), b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.26, 12).rotateZ(Math.PI / 2), m); b.position.y = 0.07; g.add(b);
+    for (const x of [-0.14, 0.14]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 12).rotateZ(Math.PI / 2), M.canM); c.position.set(x, 0.07, 0); g.add(c); }
+    g.userData.m = m; scene.add(g); return g;
+  }
   if (!M.can2) { M.can2 = std({ color: 0xb8241c, roughness: 0.5, metalness: 0.4 }); M.can2.emissive = new THREE.Color(0xffffff); M.can2.emissiveIntensity = 0; }
   const g = new THREE.Group(), m = M.can2.clone();
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.17), m); b.position.y = 0.22; b.castShadow = true; g.add(b);
@@ -1559,17 +1719,18 @@ function zmCanMesh() {
 function zmFuelStart(P) {
   const t = game.time, comp = zmComp(P.x, P.z), cans = [];
   const N = NAV.nodes.filter(n => { const d = Math.hypot(n.x - P.x, n.z - P.z); return d > 14 && d < 38 && n.c === comp && !zmInRoomXZ(n.x, n.z, 1); });
-  for (let k = 0; k < 400 && cans.length < 4; k++) {
+  for (let k = 0; k < 400 && cans.length < ZM_COLL[P.kind].n; k++) {
     const n = pick(N); if (!n) break;
     if (cans.some(c => Math.hypot(c.x - n.x, c.z - n.z) < 10)) continue;
     cans.push({ x: n.x, y: n.y != null ? n.y : topGround(n.x, n.z), z: n.z, carrier: null });
   }
-  while (cans.length < 4) cans.push({ x: P.x + rand(-6, 6), y: P.y, z: P.z + rand(-6, 6), carrier: null });
+  const NC = ZM_COLL[P.kind].n;
+  while (cans.length < NC) cans.push({ x: P.x + rand(-6, 6), y: P.y, z: P.z + rand(-6, 6), carrier: null });
   ZM.fuel = { P, need: cans.length, got: 0 }; ZM.cans = cans;
   ZM.hordeT = t + 6;
   zmFuelFx();
 }
-function zmFuelFx() { HUD.center('發電機沒油了!', '附近散落著 4 桶油 (紅色) — 撿起來 (E) 拿到發電機倒進去,搬油桶時不能開槍', 6, '#ffb06a'); Snd.play('zScream', { vol: 0.6, rev: 0.4 }); }
+function zmFuelFx() { const K = ZM.fuel && ZM.fuel.P.kind; if (K === 'fuse') HUD.center('配電箱的保險絲被拆光了!', '附近散落著 3 個保險絲 (黃色) — 撿起來 (E) 拿到配電箱裝上去', 6, '#ffd24a'); else HUD.center('發電機沒油了!', '附近散落著 4 桶油 (紅色) — 撿起來 (E) 拿到發電機倒進去,搬油桶時不能開槍', 6, '#ffb06a'); Snd.play('zScream', { vol: 0.6, rev: 0.4 }); }
 function zmCanFree(c) { return ZM.cans.includes(c) && !c.carrier; }
 function zmCanNear(a) {
   if (!ZM.fuel || !a.alive || a.downed) return null;
@@ -1578,6 +1739,7 @@ function zmCanNear(a) {
   for (const c of ZM.cans) if (!c.carrier) { const d = Math.hypot(c.x - a.pos.x, c.z - a.pos.z); if (d < bd && Math.abs(c.y - a.pos.y) < 1.6) { bd = d; best = c; } }
   return best;
 }
+const zmCanHeavy = a => !!a.zCan && !(ZM.fuel && ZM.fuel.P.kind === 'fuse');
 const zmAtGen = a => !!ZM.fuel && Math.hypot(a.pos.x - ZM.fuel.P.ox, a.pos.z - ZM.fuel.P.oz) < 2.4;
 function zmCanUse(a) {
   const F = ZM.fuel; if (!F || !a.alive || a.downed || a.zmPin) return false;
@@ -1586,7 +1748,7 @@ function zmCanUse(a) {
     if (zmAtGen(a)) {
       a.zCan = null; ZM.cans.splice(ZM.cans.indexOf(c), 1); F.got++;
       Snd.play('ammoLoad', { pos: a.pos.clone(), vol: 0.9, rate: 0.6, range: 10 });
-      const msg = `倒進了油桶 (${F.got}/${F.need})`; hintA(a, msg, 1.6); NET.ev({ t: 'hi', s: a.name + ' ' + msg, d: 1.6 });
+      const msg = (F.P.kind === 'fuse' ? '裝上了保險絲' : '倒進了油桶') + ` (${F.got}/${F.need})`; hintA(a, msg, 1.6); NET.ev({ t: 'hi', s: a.name + ' ' + msg, d: 1.6 });
       if (F.got >= F.need) { ZM.fuel = null; ZM.cans = []; for (const o of zmSv()) o.zCan = null; zmAdvance(F.P, a); }
       return true;
     }
@@ -1594,7 +1756,7 @@ function zmCanUse(a) {
   }
   const c = zmCanNear(a); if (!c) return false;
   c.carrier = a; a.zCan = c; a.reloading = false; a.zoom = 0;
-  hintA(a, '撿起油桶 — 拿到發電機按 E 倒進去 (E 也可以放下)', 2);
+  hintA(a, F.P.kind === 'fuse' ? '撿起保險絲 — 拿到配電箱按 E 裝上去' : '撿起油桶 — 拿到發電機按 E 倒進去 (E 也可以放下)', 2);
   if (a === player) Snd.play('pickup', { vol: 0.6 });
   return true;
 }
@@ -1611,7 +1773,9 @@ function zmFuelTick() {
 // 畫面:油桶跟著搬的人、平時閃白光
 function zmCanVis() {
   const L = ZM.cans || [], M = ZM.canMeshes || (ZM.canMeshes = []);
-  while (M.length < L.length) M.push(zmCanMesh());
+  const kind = ZM.fuel ? ZM.fuel.P.kind : 'fuel';
+  if (ZM.canKind !== kind) { for (const g of M) scene.remove(g); M.length = 0; ZM.canKind = kind; }
+  while (M.length < L.length) M.push(zmCanMesh(kind));
   while (M.length > L.length) { const g = M.pop(); scene.remove(g); }
   const t = game.time;
   L.forEach((c, i) => {
@@ -1648,21 +1812,43 @@ function zmHeliHost() {
   const H = ZM.heli, t = game.time; if (!H) return;
   if (t >= H.leave && !H.gone) H.gone = true;
 }
+const zmEvK = () => (ZM.pts[ZM.pts.length - 1] || {}).kind;
+const zmLandT = () => zmEvK() === 'boat' ? 1 : 8;
 function zmHeliFx() {
-  const t = game.time; if (!ZM.heli) ZM.heli = { t0: t, leave: t + 8 + 30 };
-  HUD.center('直升機來了!', '等它降落後,所有人跑到直升機旁邊 — 降落 30 秒後就會起飛', 5, '#9fe86a');
+  const t = game.time; if (!ZM.heli) ZM.heli = { t0: t, leave: t + zmLandT() + 30 };
+  if (zmEvK() === 'boat') { HUD.center('引擎暖機完成!', '所有活著的隊友快上船 (站到巡邏艇旁的碼頭邊) — 30 秒後就開船', 5, '#9fe86a'); Snd.play('zRotor', { vol: 0.6, rate: 0.5 }); return; }
+  HUD.center('直升機來了!', '等它降落後,所有活著的隊友跑到直升機旁邊 — 降落 30 秒後就會起飛', 5, '#9fe86a');
   Snd.play('zRotor', { vol: 0.8 });
 }
 function zmHeliStart() { if (!ZM.heli) { zmHeliFx(); NET.ev({ t: 'zhe', t0: r2n(ZM.heli.t0) }); } }
-const zmHeliLanded = () => !!ZM.heli && game.time - ZM.heli.t0 >= 8;
-function zmHeliIn(a) { const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 5.5 && Math.abs(a.pos.y - P.y) < 2; }
+const zmHeliLanded = () => !!ZM.heli && game.time - ZM.heli.t0 >= zmLandT();
+function zmHeliIn(a) { const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
+function zmBoatMesh() {
+  const M = zmMats();
+  if (!M.boat) { M.boat = std({ color: 0xd8dcd8, roughness: 0.5, metalness: 0.2 }); M.boatR = std({ color: 0xb02a1e, roughness: 0.6 }); M.boatD = std({ color: 0x2a2e30, roughness: 0.7 }); }
+  const g = new THREE.Group(), box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  box(3.2, 1.2, 9, M.boat, 0, 0.3, 0); box(2.4, 1.0, 1.6, M.boat, 0, 0.3, -5.1); box(3.3, 0.25, 9.1, M.boatR, 0, -0.2, 0);
+  box(2.2, 1.5, 2.6, M.boat, 0, 1.6, 0.8); box(2.24, 0.5, 2.0, M.heliGl || M.boatD, 0, 2.0, 0.6); box(0.12, 1.6, 0.12, M.boatD, 0, 3.1, 1.4); box(0.8, 0.12, 0.12, M.boatD, 0, 3.6, 1.4);
+  box(0.6, 0.5, 0.8, M.boatD, 0, 0.6, 4.4);
+  zmAddMesh(g); return g;
+}
 function zmHeliVis(dt) {
-  const H = ZM.heli, P = ZM.pts[ZM.pts.length - 1]; if (!H || !P) return;
+  const H = ZM.heli, P = ZM.pts[ZM.pts.length - 1]; if (!P) return;
+  if (P.kind === 'boat') {   // 巡邏艇一直停在碼頭邊,上船後往南開走
+    if (!P.boat) { zmMats(); P.boat = zmBoatMesh(); }
+    const t = game.time, g = P.boat, bz = (MAP.minZ || -72) - 3.2; let z = bz, x = P.x;
+    if (ZM.outro) { const u = Math.max(0, t - ZM.outro.t0 - 0.8); z = bz - u * u * 2.2; }
+    g.position.set(x, 0.15 + Math.sin(t * 1.3) * 0.08, z); g.rotation.set(Math.sin(t * 0.9) * 0.02, Math.PI, Math.sin(t * 1.1) * 0.03);
+    if (H && Math.random() < 0.5) PS.soft.spawn(new V3(x + rand(-0.3, 0.3), 0.6, z + 4.8), new V3(rand(-0.3, 0.3), rand(0.5, 1), 0.5), [0.25, 0.25, 0.27], rand(0.5, 1), 0.6, 1.8, 0.4, -0.05, 0.3);
+    if (H && t > (H.sndT || 0) && nearCam(g.position, 80)) { H.sndT = t + 1.1; Snd.play('zRotor', { pos: g.position.clone(), vol: 0.8, rate: 0.45, range: 30, curve: 1.2 }); }
+    return;
+  }
+  if (!H) return;
   if (!H.mesh) H.mesh = zmHeliMesh(false);
   const t = game.time, k = t - H.t0, g = H.mesh, a0 = H.ang != null ? H.ang : (H.ang = Math.atan2(P.x - ZM.pts[0].x, P.z - ZM.pts[0].z));
   let x = P.x, y = P.y, z = P.z, pitch = 0;
   if (k < 8) { const u = k / 8, e = 1 - Math.pow(1 - u, 3); x = P.x + Math.sin(a0) * 90 * (1 - e); z = P.z + Math.cos(a0) * 90 * (1 - e); y = P.y + 40 * (1 - e) * (1 - e); pitch = -0.18 * (1 - u); }
-  else if (ZM.win && game.state !== 'live') { H.left = H.left || t; const u = (t - H.left) / 6; y = P.y + u * u * 50; x = P.x - Math.sin(a0) * u * u * 90; z = P.z - Math.cos(a0) * u * u * 90; pitch = 0.15 * Math.min(1, u * 3); }
+  else if (ZM.outro) { H.left = H.left || t; const u = Math.max(0, t - H.left - 1) / 5; y = P.y + u * u * 50; x = P.x - Math.sin(a0) * u * u * 90; z = P.z - Math.cos(a0) * u * u * 90; pitch = 0.15 * Math.min(1, u * 3); }
   g.position.set(x, y + Math.sin(t * 2) * (k < 8 ? 0.15 : 0.03), z); g.rotation.order = 'YXZ'; g.rotation.set(pitch, a0, 0);
   g.userData.rotor.rotation.y += dt * 28; g.userData.tr.rotation.x += dt * 40;
   if (t > (H.sndT || 0) && nearCam(g.position, 140)) { H.sndT = t + 1.05; Snd.play('zRotor', { pos: g.position.clone(), vol: 1.1, range: 60, curve: 0.9 }); }
@@ -1718,7 +1904,7 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------------
 function zmNetStart() { const R = ZM.room; return { p: ZM.pts.map(P => [r2n(P.x), r2n(P.z), P.kind, P.crate ? [r2n(P.crate.x), r2n(P.crate.z)] : 0, P.kits, P.name, r2n(P.ox), r2n(P.oz)]), ch: ZM.ch, st: ZM.stage, ce: zmCine() ? r2n(ZM.cine.end - game.time) : 0, f: ZM.finEnd ? r2n(ZM.finEnd) : 0, r: R && R.boxes ? [r2n(R.cx), r2n(R.cz), R.rot, r2n(R.y), R.door.closed ? 1 : 0] : 0 }; }
 function zmClientStart(d) {
-  zmClear(); ZM.ch = d && d.ch || 1; zmAtmos(); if (!d) return;
+  zmClear(); ZM.ch = d && d.ch ? String(d.ch) : '1'; zmAtmos(); zmFade(false); if (!d) return;
   if (d.r) { const [cx, cz, rot, y, cl] = d.r; ZM.room = { cx, cz, rot, y }; zmBuildRoom(ZM.room); if (cl) zmDoorSet(true); ZM.room.door.ang = cl ? 0 : 1.75; }
   ZM.pts = d.p.map(([x, z, kind, cr, kits, name, ox, oz], i) => ({ x, z, kind, ox, oz, name: name || (kind === 'start' ? '起點' : kind === 'end' ? '安全屋' : '補給點') }));
   zmPtsInit(); d.p.forEach((q, i) => { ZM.pts[i].kits = q[4]; });
@@ -1787,7 +1973,8 @@ function zmNetEv(d) {
   if (d.t === 'zbr') { zmBruteFx(); return true; }
   if (d.t === 'zkt') { const P = ZM.pts[d.i]; if (P) { P.kits = d.n; zmCrateKits(P); } return true; }
   if (d.t === 'zst') { zmStageFx(d.s, d.f); return true; }
-  if (d.t === 'zend') { ZM.win = !!d.w; ZM.endMsg = d.s; game.state = 'end'; HUD.center(d.w ? zmCh().win : '全員陣亡', d.s, 5, d.w ? '#9fe86a' : '#ff6a5a'); return true; }
+  if (d.t === 'ztr') { game.state = 'end'; zmFade(true, '前往城鎮…'); return true; }
+  if (d.t === 'zend') { ZM.win = !!d.w; ZM.endMsg = d.s; game.state = 'end'; if (d.o) zmOutroStart(); HUD.center(d.w ? zmCh().win : '全員陣亡', d.s, 5, d.w ? '#9fe86a' : '#ff6a5a'); return true; }
   if (d.t === 'zgo') { ZM.win = !!d.w; ZM.endMsg = d.s; for (const r of d.st || []) { const a = A(r[0]); if (a) { a.kills = r[1]; a.zSpec = r[2]; a.revives = r[3]; a.deaths = r[4]; } } zmShowOver(!!d.w); return true; }
   return false;
 }

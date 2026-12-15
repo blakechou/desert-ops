@@ -229,7 +229,7 @@ function spreadOf(a, d, w) {
 //  開火
 // ======================================================================
 function fireWeapon(a) {
-  if (a.zCan) return false;   // 屍潮:搬油桶時不能開槍
+  if (game.mode === 'zm' && zmCanHeavy(a)) return false;   // 屍潮:搬油桶時不能開槍
   const w = curW(a); if (!w || (a.veh && a.seat === 0)) return false;
   const d = w.def, t = game.time;
   if (t < a.nextFire || t < a.switchEnd || t < a.silEnd) return false;
@@ -353,12 +353,12 @@ function meleeHit(a, stab, k, d) {
     const c = new V3(v.pos.x, v.pos.y + (v.zCrawl ? 0.35 : v.crouch ? 0.8 : 1.15), v.pos.z), dx = c.x - o.x, dz = c.z - o.z, dh = Math.hypot(dx, dz);
     if (dh > d.range + 0.3 || Math.abs(c.y - o.y) > 1.7) continue;
     const ang = Math.abs(angDiff(yawTo(dx, dz), yaw));
-    if (dh > 0.7 && ang > (stab ? 0.42 : 1.05)) continue;
+    if (dh > 0.7 && ang > (stab ? d.cone || 0.42 : d.arc || 1.05)) continue;
     const to = c.clone().sub(o), L = to.length(); if (L > 0.05 && rayWorld(o, to.divideScalar(L), L - 0.2)) continue;
     hits.push({ v, c, s: dh + ang * 1.5 });
   }
   hits.sort((p, q) => p.s - q.s);
-  const list = hits.slice(0, stab ? 1 : (d.cleave || 3));
+  const list = hits.slice(0, stab ? d.cleave2 || 1 : d.cleave || 3);
   list.forEach(({ v, c }, i) => {
     const dir = new V3(c.x - o.x, 0, c.z - o.z).normalize();
     applyDamage(v, a, stab ? d.dmg2 : d.dmg * (i ? 0.8 : 1), 'chest', d.id, 0.85, dir, true);
@@ -804,6 +804,7 @@ function spawnPoints(team) {
   return shuffle(pts);
 }
 function startMatch() {
+  if (game.mode === 'zm') game.map = zmChOf(game.zmCh).map;   // 屍潮求生:地圖依章節固定
   setWorld(game.map === 'bsp' && game.mode !== 'cs' ? 'bsp' : 'builtin');
   if (!BSPW) loadBuiltinMap(game.map === 'bsp' ? (CUR_MAP || 'dust') : game.map);
   for (const a of actors) scene.remove(a.model);

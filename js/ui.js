@@ -750,6 +750,7 @@ function update(dt) {
   const lodR = TOUCH.on ? 35 : 70, shR = TOUCH.on ? 40 : 90;
   for (const a of actors) {
     if (a.alive && !a.drop) updateWeaponState(a, dt);
+    if (a.zAboard) { a.model.visible = false; a._culled = 0; continue; }   // 屍潮:已經上直升機 / 船
     if (cullR && a !== player && !a.veh) {
       const d2 = (a.pos.x - cx) ** 2 + (a.pos.z - cz) ** 2;
       if (d2 > cullR * cullR) { if (a.model.visible) a._culled = 1; else if (!a._culled) a._culled = 2; a.model.visible = false; continue; }
@@ -777,10 +778,10 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || player.zCan)) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || player.zCan)) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {
@@ -859,7 +860,7 @@ function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox
 $('startBtn').onclick = () => {
   if (NET.client) return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
-  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = +optVal('zmch') || 1; game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
+  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = optVal('zmch') || '1'; if (typeof ZMC !== 'undefined') { ZMC.carry = null; ZMC.room = null; } game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
   try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }

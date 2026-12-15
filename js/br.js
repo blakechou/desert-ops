@@ -602,7 +602,7 @@ function brTags() {
   const ig = inGame() && !!player, squads = game.mode === 'br' && (game.brTeam || 1) > 1;
   for (const a of actors) {
     const mate = game.mode === 'br' ? a.squad === player.squad : a.team === player.team;
-    const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && mate && (squads || !a.isBot || game.mode === 'zm');
+    const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && !a.zAboard && !(game.mode === 'zm' && zmCine()) && mate && (squads || !a.isBot || game.mode === 'zm');
     if (!show) { if (a._tag) a._tag.visible = false; continue; }
     const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + tagCol(a)); s.visible = true;
     const d = camera.position.distanceTo(a.pos), k = clamp(d / 14, 1, 7);
