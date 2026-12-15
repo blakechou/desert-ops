@@ -543,7 +543,7 @@ function zmGroundItems(P, list) {
     const d = WEAPONS[id]; if (!d) continue;
     let x = P.x, z = P.z;
     for (let k = 0; k < 20; k++) { const a = Math.random() * TAU, r = rand(1.5, 5), xx = P.x + Math.cos(a) * r, zz = P.z + Math.sin(a) * r, yy = topGround(xx, zz); if (Math.abs(yy - P.y) < 0.6 && boxFree(xx, zz, 0.3, yy + 0.05, yy + 1)) { x = xx; z = zz; break; } }
-    spawnItem('weapon', id, new V3(x, topGround(x, z) + 0.4, z), new V3(), null, { def: d, clip: d.mag || 0, res: (d.mag || 30) * 4, sil: false, burst: false });
+    spawnItem('weapon', id, new V3(x, topGround(x, z) + 0.4, z), new V3(), null, { def: d, clip: d.mag || 0, res: d.mag ? d.mag * 4 : 0, sil: false, burst: false });
   }
 }
 
@@ -570,6 +570,7 @@ function zmStart() {
   for (const z of actors) if (z.zkind) { z.alive = false; z.model.visible = false; z.zDeadT = -99; z.kills = 0; z.deaths = 0; }
   zmGroundItems(S, ZM_TIER[0].concat(shuffle(['mac10', 'tmp', 'deagle', 'fiveseven', 'elites', 'mp5']).slice(0, 3)));
   zmLoot(S, [['armor', 'kev'], ['armor', 'kev'], ['armor', 'helm'], ['ammo'], ['ammo'], ['ammo'], ['med'], ['nade', 'he'], ['nade', 'he']]);
+  zmGroundItems(S, ['katana', 'axe']);
   zmRouteLoot();
   if (NET.host) NET.ev({ t: 'rd', rd: 1, ts: 'A', c: -1, sp: actors.map(a => [r2n(a.pos.x), r2n(a.pos.y), r2n(a.pos.z), r2n(a.yaw), a.alive ? 1 : 0, a.tp | 0]), zr: zmNetStart() });
   game.state = 'live'; game.freezeEnd = t; game.buyEnd = t; game.roundEnd = t + 3600;
@@ -1032,7 +1033,7 @@ function zmAdvance(N, by) {
     if (N.kind === 'alarm') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin; ZM.hordeT = t + 3; ZM.hordeLeft += 6; }
     if (N.kind === 'heli') { ZM.finT0 = t; ZM.finEnd = t + zmD().fin + 30; ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
-    if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
+    if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
     // 陣亡的隊友在補給點、安全屋歸隊
     if (N.kind === 'cp' || N.kind === 'end') for (const s of zmSv()) if (!s.alive) {
@@ -1128,7 +1129,7 @@ function zmOnKill(v, k) {
   if (k && k.team === 'CT' && v.zkind !== 'common') k.zSpec = (k.zSpec | 0) + 1;
   // 掉落:普通殭屍偶爾掉彈藥,特殊殭屍常掉補給
   if (k && k.team === 'CT') {
-    const r = Math.random(), sp = v.zkind !== 'common', drop = v.zkind === 'brute' ? [['ammo'], ['ammo'], ['med'], ['armor', 'helm']] : sp ? (r < 0.6 ? [['ammo']] : r < 0.85 ? [['med']] : [['armor', 'kev']]) : r < 0.09 ? [['ammo']] : r < 0.115 ? [['med']] : [];
+    const r = Math.random(), sp = v.zkind !== 'common', drop = v.zkind === 'brute' ? [['ammo'], ['ammo'], ['nade', 'he'], ['armor', 'helm']].concat(r < 0.4 ? [['med']] : []) : sp ? (r < 0.5 ? [['ammo']] : r < 0.6 ? [['med']] : r < 0.78 ? [['nade', 'he']] : r < 0.9 ? [['armor', 'kev']] : []) : r < 0.07 ? [['ammo']] : r < 0.075 ? [['med']] : r < 0.09 ? [['nade', 'he']] : [];
     for (const [kind, id] of drop) spawnItem(kind, id || kind, new V3(v.pos.x, v.pos.y + 0.8, v.pos.z), new V3(rand(-1.5, 1.5), 2.5, rand(-1.5, 1.5)), null);
   }
   if (v.zkind === 'bloater') zmBileHost(v);
@@ -1677,8 +1678,13 @@ function zmShoveKey() {
 }
 function zmShoveFx(a) {
   a.zShoveAt = game.time;
-  if (a === player) { a.punchP -= 0.035; a.punchY += rand(-0.02, 0.02); Snd.play('slash', { vol: 0.7, rate: 0.7 }); }
-  else if (nearCam(a.pos, 25)) Snd.play('slash', { pos: a.pos.clone(), vol: 0.6, rate: 0.7, range: 8, curve: 1.6 });
+  if (a === player) { a.punchP -= 0.035; a.punchY += rand(-0.02, 0.02); Snd.play('slash', { vol: 0.3, rate: 0.55 }); }
+  else if (nearCam(a.pos, 25)) Snd.play('slash', { pos: a.pos.clone(), vol: 0.25, rate: 0.55, range: 6, curve: 1.8 });
+}
+// 推擊打中:拳頭 / 槍托撞到肉的悶響
+SFX.zPunch = [3, sr => { const o = DSP.arr(sr, 0.25); DSP.mix(o, sM(sr, 0.14, [[rand(70, 90), 0.07, 1], [rand(140, 170), 0.04, 0.5]]), 0, 1); DSP.mix(o, sN(sr, 0.12, { type: 'lp', f0: rand(900, 1200), f1: 160, decay: 0.035, attack: 0.001 }), 0, 0.9); DSP.mix(o, sN(sr, 0.03, { type: 'bp', f0: rand(1800, 2400), q: 1.5, decay: 0.012, attack: 0.001 }), 0, 0.35); return DSP.norm(o, 0.95); }];
+function zmPunchSnd(a) {
+  if (a === player) Snd.play('zPunch', { vol: 1 }); else if (nearCam(a.pos, 30)) Snd.play('zPunch', { pos: a.pos.clone(), vol: 0.9, range: 8, curve: 1.6 });
 }
 function zmShove(a) {
   const t = game.time, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw); let n = 0;
@@ -1696,8 +1702,8 @@ function zmShove(a) {
     applyDamage(z, a, big ? 3 : 8, 'chest', '推擊', 1, new V3(dx / d, 0, dz / d), true);
     n++;
   }
-  if (n && a === player) shake = Math.max(shake, 0.08);
-  NET.ev({ t: 'zsx', i: a.nid });
+  if (n) { zmPunchSnd(a); if (a === player) shake = Math.max(shake, 0.1); }
+  NET.ev({ t: 'zsx', i: a.nid, h: n ? 1 : 0 });
   return n;
 }
 // 按鍵:H 急救包
@@ -1771,7 +1777,7 @@ function zmNetEv(d) {
   if (d.t === 'zsc') { const z = A(d.i); if (z) { if (!d.d) z.zAtkAt = game.time; zmScreamFx(z, !!d.d); } return true; }
   if (d.t === 'zdr') { zmDoorSet(!!d.c, A(d.a)); return true; }
   if (d.t === 'zhe') { if (!ZM.heli) { ZM.heli = { t0: d.t0, leave: d.t0 + 38 }; zmHeliFx(); } return true; }
-  if (d.t === 'zsx') { const a = A(d.i); if (a && a !== player) zmShoveFx(a); return true; }
+  if (d.t === 'zsx') { const a = A(d.i); if (a) { if (a !== player) zmShoveFx(a); if (d.h) zmPunchSnd(a); } return true; }
   if (d.t === 'zlp') { const z = A(d.i); if (z) zmSnd(z, 'zLeap', 1, 12); return true; }
   if (d.t === 'zpn') { const z = A(d.z), s = d.s >= 0 ? A(d.s) : null; if (s) { s.zmPin = z; zmPinFx(z, s); } return true; }
   if (d.t === 'zsp') { zmSpitAdd(new V3(d.o[0], d.o[1], d.o[2]), new V3(d.v[0], d.v[1], d.v[2]), false); Snd.play('zSpit', { pos: new V3(d.o[0], d.o[1], d.o[2]), vol: 0.9, range: 10, curve: 1.5 }); return true; }

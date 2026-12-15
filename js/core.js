@@ -46,6 +46,8 @@ const AMMO = {
 // ======================================================================
 const W = o => Object.assign({ wallPen: 1, auto: false, spray: 0.004, recover: 7, recoil: 0.012, maxPunch: 0.12, air: 0.2, move: 0.06, crouch: 0.75, rm: 0.9, pen: 0.6, speed: 6.35, accCap: 12, kill: 300 }, o);
 const WEAPONS = {
+  katana: { id: 'katana', name: '武士刀', slot: 2, type: 'knife', melee: 1, price: 0, dmg: 90, dmg2: 240, rate: 0.55, rate2: 1.0, range: 2.5, cleave: 4, speed: 6.3, kill: 300 },
+  axe: { id: 'axe', name: '消防斧', slot: 2, type: 'knife', melee: 1, price: 0, dmg: 110, dmg2: 300, rate: 0.72, rate2: 1.15, range: 2.3, cleave: 3, speed: 6.0, kill: 300 },
   knife: { id: 'knife', name: 'Knife', slot: 2, type: 'knife', price: 0, dmg: 34, dmg2: 65, rate: 0.42, rate2: 1.0, range: 1.9, speed: 6.5, kill: 300 },
   // ---- 手槍 ----
   glock: W({ id: 'glock', name: 'Glock 18', slot: 1, type: 'pistol', price: 400, dmg: 25, rate: 0.15, mag: 20, res: 120, reload: 2.2, spread: 0.009, move: 0.035, air: 0.15, spray: 0.004, recoil: 0.010, maxPunch: 0.06, pen: 0.525, rm: 0.75, ammo: '9mm', snd: 'glock', burst: true }),

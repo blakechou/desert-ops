@@ -351,7 +351,7 @@ const NET = {
     if (t === 's') { this.onSnap(d); return; }
     if (t === 'ro') { this.onRoster(d.ro); return; }
     if (t === 'sh') { const a = A(d.a); if (!a || a === player || !a.alive) return; this.weap(a, d.w, d.s); const w = curW(a); if (!w) return; const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; a.punchY = a.punchP = 0; w.clip = 99; shootOnce(a, w); a.yaw = y0; a.pitch = p0; a.animShot = game.time; return; }
-    if (t === 'kn') { const a = A(d.a); if (!a || a === player) return; this.weap(a, 'knife'); const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; knifeAttack(a, !!d.s); a.yaw = y0; a.pitch = p0; return; }
+    if (t === 'kn') { const a = A(d.a); if (!a || a === player) return; { const cw = curW(a); if (!cw || cw.def.type !== 'knife') this.weap(a, 'knife'); } const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; knifeAttack(a, !!d.s); a.yaw = y0; a.pitch = p0; return; }
     if (t === 'th') { const a = A(d.a); if (!a || a === player) return; a.animShot = game.time; if (nearCam(a.pos, 20)) Snd.play('throw', { pos: a.pos.clone(), range: 5 }); return; }
     if (t === 'he') { const o = A(d.o) || player; explodeHE({ pos: new V3(d.x, d.y, d.z), owner: o }); this.dropGren(d.g); return; }
     if (t === 'fl') { flashBang(new V3(d.x, d.y, d.z)); this.dropGren(d.g); return; }

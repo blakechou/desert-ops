@@ -327,12 +327,13 @@ function shootOnce(a, w) {
 // 小刀:按下時先播「舉刀 → 劈下 / 收刀 → 刺出」的動作,刀刃真正掃到的那一刻才判定命中
 const KNIFE_Q = [], KNIFE_HIT = { slash: 0.14, stab: 0.32 };
 function knifeAttack(a, stab) {
-  const d = WEAPONS.knife; a.nextFire = game.time + (stab ? d.rate2 : d.rate);
+  const cw = curW(a), d = cw && cw.def.type === 'knife' ? cw.def : WEAPONS.knife, hv = !!d.melee; a.nextFire = game.time + (stab ? d.rate2 : d.rate);
   if (NET.client && a === player) NET.send({ t: 'kn', s: stab ? 1 : 0, y: a.yaw, p: a.pitch });
   else if (NET.host) NET.ev({ t: 'kn', a: a.nid, s: stab ? 1 : 0, y: a.yaw, p: a.pitch });
   a.knifeAt = game.time; a.knifeStab = stab; a.knifeDir = stab ? 1 : -(a.knifeDir || -1); a.animShot = game.time;
-  if (a === player) { VM.knifeStart(stab, a.knifeDir); VM.anim(stab ? 'stab' : 'slash'); }
-  KNIFE_Q.push({ a, stab, t: game.time + (stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
+  if (a === player) { VM.knifeStart(stab, a.knifeDir, hv); VM.anim(stab ? 'stab' : 'slash'); }
+  if (hv) Snd.play('slash', a === player ? { vol: 0.9, rate: d.id === 'axe' ? 0.5 : 0.7 } : { pos: a.pos.clone(), vol: 0.8, rate: 0.6, range: 6, curve: 1.8 });
+  KNIFE_Q.push({ a, stab, t: game.time + (hv ? (stab ? 0.33 : 0.2) : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
 }
 function knifeTick() {
   for (let i = KNIFE_Q.length - 1; i >= 0; i--) {
@@ -342,7 +343,37 @@ function knifeTick() {
     knifeHit(k.a, k.stab, k);
   }
 }
+// 武士刀 / 消防斧:橫砍掃到前方扇形內好幾隻 (會被砍退),直劈只劈正前方一隻、傷害極大
+function meleeHit(a, stab, k, d) {
+  const isP = a === player, yaw = isP ? a.yaw : k.y, pitch = isP ? a.pitch : k.p, o = eyePos(a), f = fwd(yaw, pitch);
+  const sp = isP ? {} : { pos: a.pos.clone(), range: 7, curve: 1.8 }, hits = [];
+  for (const v of actors) {
+    if (v === a || !v.alive || !isEnemy(a, v)) continue;
+    const c = new V3(v.pos.x, v.pos.y + (v.zCrawl ? 0.35 : v.crouch ? 0.8 : 1.15), v.pos.z), dx = c.x - o.x, dz = c.z - o.z, dh = Math.hypot(dx, dz);
+    if (dh > d.range + 0.3 || Math.abs(c.y - o.y) > 1.7) continue;
+    const ang = Math.abs(angDiff(yawTo(dx, dz), yaw));
+    if (dh > 0.7 && ang > (stab ? 0.42 : 1.05)) continue;
+    const to = c.clone().sub(o), L = to.length(); if (L > 0.05 && rayWorld(o, to.divideScalar(L), L - 0.2)) continue;
+    hits.push({ v, c, s: dh + ang * 1.5 });
+  }
+  hits.sort((p, q) => p.s - q.s);
+  const list = hits.slice(0, stab ? 1 : (d.cleave || 3));
+  list.forEach(({ v, c }, i) => {
+    const dir = new V3(c.x - o.x, 0, c.z - o.z).normalize();
+    applyDamage(v, a, stab ? d.dmg2 : d.dmg * (i ? 0.8 : 1), 'chest', d.id, 0.85, dir, true);
+    fxBlood(c, dir); fxBlood(c, dir); if (stab) for (let j = 0; j < 3; j++) fxBlood(c.clone().add(new V3(0, 0.2, 0)), new V3(rand(-1, 1), 1, rand(-1, 1)));
+    if (v.zkind && v.alive && v.zkind !== 'brute') { const kb = stab ? 1.5 : 4.5; v.vel.x += dir.x * kb; v.vel.z += dir.z * kb; v.stunT = Math.max(v.stunT || 0, game.time + (stab ? 0.5 : 0.35)); }
+  });
+  if (list.length) {
+    Snd.play('stab', Object.assign({ vol: 1, rate: d.id === 'axe' ? 0.7 : 0.85 }, sp)); if (stab) Snd.play('stab', Object.assign({ vol: 0.8, rate: 0.55 }, sp));
+    if (isP) { VM.knifeImpact(stab); VM.kn && (VM.kn.slow = stab ? 0.14 : 0.06); shake = Math.max(shake, stab ? 0.4 : 0.22); }
+  } else {
+    const res = traceShot(a, o, f, d.range);
+    if (res.wall && res.wall.t < d.range) { addDecal(res.end, res.wall.n, 'hole', 0.08); Snd.play('knifeWall', Object.assign({ vol: 0.9, rate: 0.8 }, sp)); if (isP) VM.knifeImpact(stab, true); }
+  }
+}
 function knifeHit(a, stab, k) {
+  const cw = curW(a); if (cw && cw.def.melee) return meleeHit(a, stab, k, cw.def);
   const d = WEAPONS.knife, isP = a === player, yaw = isP ? a.yaw : k.y, pitch = isP ? a.pitch : k.p;
   const o = eyePos(a), f = fwd(yaw, pitch), res = traceShot(a, o, f, d.range);
   const sp = isP ? {} : { pos: a.pos.clone(), range: 5, curve: 2 };
@@ -373,7 +404,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
     if (ad > v.armor) ad = v.armor;
     v.armor = Math.max(0, Math.round(v.armor - ad)); dmg = nd;
   }
-  if (v.zVar === 'riot') dmg *= zmArmor(v, att, part);
+  if (v.zVar === 'riot') dmg *= WEAPONS[wid] && WEAPONS[wid].melee ? 0.75 : zmArmor(v, att, part);
   dmg = Math.max(1, Math.round(dmg));
   v.hp -= dmg;
   if (v.netm) NET.toA(v, { t: 'hu', d: dmg, a: att ? att.nid : -1, ar: armored ? 1 : 0, w: wid });
@@ -613,7 +644,7 @@ function spawnItem(kind, id, pos, vel, from, w) {
 function dropPos(a) { return eyePos(a).addScaledVector(fwd(a.yaw, 0), a.alive ? 0.5 : 0.1).add(new V3(rand(-0.15, 0.15), -0.5, rand(-0.15, 0.15))); }
 function throwVel(a) { return a.alive ? fwd(a.yaw, 0).multiplyScalar(5).add(new V3(0, 2.2, 0)) : new V3(rand(-1.5, 1.5), 1.5, rand(-1.5, 1.5)); }
 function dropWeapon(a, slot) {
-  const w = a.weapons[slot]; if (NET.client || !w || w.def.type === 'knife') return null;
+  const w = a.weapons[slot]; if (NET.client || !w || w.def.id === 'knife') return null;
   if (slot === 3) { dropNade(a, a.nadeSel); return null; }
   a.weapons[slot] = null;
   let it;
@@ -633,13 +664,13 @@ function dropNade(a, type) {
   if (a.alive && a.slot === 3 && !a.weapons[3]) switchSlot(a, bestSlot(a));
 }
 function dropKit(a) { if (NET.client || !a.hasKit) return; a.hasKit = false; spawnItem('kit', 'kit', dropPos(a), throwVel(a).add(new V3(rand(-0.6, 0.6), 0, rand(-0.6, 0.6))), a); }
-function itemLabel(it) { if (BR_KINDS[it.kind]) return brItemLabel(it); return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
+function itemLabel(it) { if (it.kind === 'weapon' && it.w.def.type === 'knife') return it.w.def.name; if (BR_KINDS[it.kind]) return brItemLabel(it); return it.kind === 'weapon' ? `${it.w.def.name} (${it.w.clip}/${it.w.res})` : it.kind === 'nade' ? WEAPONS[it.id].name : it.kind === 'c4' ? 'C4 炸彈' : '拆彈器'; }
 function canTake(a, it) {
   if (a.veh || a.zkind) return false;
   if (BR_KINDS[it.kind]) return brCanTake(a, it);
   if (game.mode === 'br' && it.kind === 'weapon' && a.weapons[it.w.def.slot] && a.weapons[it.w.def.slot].def.id === it.id) return a.weapons[it.w.def.slot].res < a.weapons[it.w.def.slot].def.res;
   if (it.kind === 'weapon') return !a.weapons[it.w.def.slot];
-  if (it.kind === 'nade') return a.nades[it.id] < WEAPONS[it.id].max;
+  if (it.kind === 'nade') return a.nades[it.id] < (game.mode === 'zm' && it.id === 'he' ? 3 : WEAPONS[it.id].max);
   if (it.kind === 'c4') return a.team === 'T';
   return a.team === 'CT' && !a.hasKit;
 }

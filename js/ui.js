@@ -415,7 +415,7 @@ function updatePlayer(dt) {
       if (d.auto || d.type === 'knife') fireWeapon(p);
       else if (!triggerHeld) { if (fireWeapon(p) || d.type === 'grenade') triggerHeld = true; }
     }
-    const zmSv2 = game.mode === 'zm' && d.zoom !== 'scope';   // 屍潮:右鍵推開殭屍 (狙擊槍仍是開鏡,可用 V 推)
+    const zmSv2 = game.mode === 'zm' && d.zoom !== 'scope' && !d.melee;   // 武士刀 / 斧頭:右鍵是直劈,推擊用 V   // 屍潮:右鍵推開殭屍 (狙擊槍仍是開鏡,可用 V 推)
     if (zmSv2 && mouse.rightEdge) zmShoveKey();
     if (!zmSv2 && mouse.rightEdge && t >= p.switchEnd && t >= p.silEnd) {
       if (d.zoom === 'scope' && !p.reloading) { p.zoom = (p.zoom + 1) % 3; p.rezoomAt = 0; Snd.play('zoom', { vol: 0.6, rev: 0 }); }
