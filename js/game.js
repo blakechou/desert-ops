@@ -229,6 +229,7 @@ function spreadOf(a, d, w) {
 //  開火
 // ======================================================================
 function fireWeapon(a) {
+  if (a.zCan) return false;   // 屍潮:搬油桶時不能開槍
   const w = curW(a); if (!w || (a.veh && a.seat === 0)) return false;
   const d = w.def, t = game.time;
   if (t < a.nextFire || t < a.switchEnd || t < a.silEnd) return false;

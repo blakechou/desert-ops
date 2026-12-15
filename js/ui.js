@@ -461,6 +461,7 @@ function updatePlayer(dt) {
     $('usePrompt').textContent = prompt;
   }
   if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
+  if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmDoorNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zd' }); else zmDoorToggle(p); }
@@ -775,10 +776,10 @@ function render() {
   sky.position.copy(camera.position);
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && zmCine()) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || player.zCan)) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && zmCine()) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || player.zCan)) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {
@@ -857,7 +858,7 @@ function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox
 $('startBtn').onclick = () => {
   if (NET.client) return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
-  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
+  game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = +optVal('zmch') || 1; game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
   try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }
@@ -881,7 +882,7 @@ function backToMenu() {
   if (NET.host) NET.lobbyCast();
 }
 $('overMenuBtn').onclick = () => { if (NET.client) NET.leave(); backToMenu(); };
-$('againBtn').onclick = () => { if (NET.client) return; $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
+$('againBtn').onclick = () => { if (NET.client) return; if (game.mode === 'zm' && ZM.nextCh) { game.zmCh = ZM.nextCh; ZM.nextCh = 0; const cb = document.querySelector('.opt[data-k="zmch"] button[data-v="' + game.zmCh + '"]'); if (cb) cb.click(); } $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
 // ---------- 連線對戰 ----------
 try { $('netName').value = localStorage.getItem('dust15name') || ''; } catch (e) { /* 忽略 */ }
 $('netHost').onclick = () => NET.hostRoom();
