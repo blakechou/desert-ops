@@ -519,6 +519,7 @@ function flashBang(p) {
     const toF = new V3().subVectors(p, e).normalize(), face = fwd(a.yaw + a.punchY, a.pitch + a.punchP).dot(toF);
     const amt = clamp(1 - d / 45, 0, 1) * (face > 0.5 ? 1 : face > 0 ? 0.7 : face > -0.5 ? 0.4 : 0.18);
     const dur = amt * 5.5; if (dur < 0.3) continue;
+    if (game.mode === 'zm') { if (a.zkind) { a.stunT = Math.max(a.stunT || 0, game.time + dur * 0.6); a.zst = 'chase'; } continue; }   // 屍潮:閃光彈只會閃暈殭屍,不會閃到倖存者
     a.blindUntil = Math.max(a.blindUntil, game.time + dur); a.blindDur = dur;
     if (a === player) { HUD.flash(dur); if (amt > 0.35) Snd.play('ring', { vol: amt * 0.8, rev: 0 }); Snd.deafen(amt * 0.7); }
     else if (amt > 0.5 && Math.random() < 0.5) radioSay(a, "I'm blind!", false, 0);

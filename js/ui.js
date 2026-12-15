@@ -415,7 +415,9 @@ function updatePlayer(dt) {
       if (d.auto || d.type === 'knife') fireWeapon(p);
       else if (!triggerHeld) { if (fireWeapon(p) || d.type === 'grenade') triggerHeld = true; }
     }
-    if (mouse.rightEdge && t >= p.switchEnd && t >= p.silEnd) {
+    const zmSv2 = game.mode === 'zm' && d.zoom !== 'scope';   // 屍潮:右鍵推開殭屍 (狙擊槍仍是開鏡,可用 V 推)
+    if (zmSv2 && mouse.rightEdge) zmShoveKey();
+    if (!zmSv2 && mouse.rightEdge && t >= p.switchEnd && t >= p.silEnd) {
       if (d.zoom === 'scope' && !p.reloading) { p.zoom = (p.zoom + 1) % 3; p.rezoomAt = 0; Snd.play('zoom', { vol: 0.6, rev: 0 }); }
       else if (d.zoom === 'aug' && !p.reloading) { p.zoom = p.zoom ? 0 : 1; Snd.play('zoom', { vol: 0.5, rev: 0 }); }
       else if (d.silencer && !p.reloading) {
@@ -687,8 +689,9 @@ function updateVM(dt) {
   const sil = VM.silT > 0 ? Math.sin(Math.PI * (1 - VM.silT / (VM.silDur || 2))) : 0;
   const plant = p.planting ? 0.5 + Math.sin(t * 9) * 0.02 : 0, defuse = bomb.defuser === p ? 1 : 0;
   const draw = 1 - VM.drawT, breathe = Math.sin(t * 1.6) * 0.0015, kickMul = u.dual ? 0.6 : 1;
-  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - Math.abs(Math.sin(VM.bob)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul);
-  VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 - rl * 0.7 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + rl * 0.35 + sil * 0.3);
+  const svk = game.mode === 'zm' && player.zShoveAt ? (k => k < 0 ? 0 : k < 0.12 ? sst(0, 0.12, k) : 1 - sst(0.12, 0.4, k))(game.time - player.zShoveAt) : 0;   // 推擊:槍往前左撞出去
+  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - Math.abs(Math.sin(VM.bob)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
+  VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 - rl * 0.7 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + rl * 0.35 + sil * 0.3 + svk * 0.7); VM.root.rotation.y += svk * 0.45;
   if (VM.kn) {
     // 命中時短暫頓一下 (刀卡進去的感覺),之後照常收刀
     const kn = VM.kn; if (kn.slow > 0) { kn.slow -= dt; kn.t += dt * 0.15; } else kn.t += dt;
