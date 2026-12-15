@@ -334,7 +334,7 @@ function knifeAttack(a, stab) {
   if (a === player) { VM.knifeStart(stab, a.knifeDir, hv); VM.anim(stab ? 'stab' : 'slash'); }
   if (hv && a === player) { a.punchY += (stab ? 0 : a.knifeDir * 0.012); a.punchP += stab ? -0.02 : -0.008; }
   if (hv) Snd.play('slash', a === player ? { vol: 0.9, rate: d.id === 'axe' ? 0.5 : 0.7 } : { pos: a.pos.clone(), vol: 0.8, rate: 0.6, range: 6, curve: 1.8 });
-  KNIFE_Q.push({ a, stab, t: game.time + (hv ? (stab ? 0.33 : 0.2) : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
+  KNIFE_Q.push({ a, stab, t: game.time + (hv ? (d.id === 'axe' ? (stab ? 0.46 : 0.3) : stab ? 0.32 : 0.2) : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
 }
 function knifeTick() {
   for (let i = KNIFE_Q.length - 1; i >= 0; i--) {
@@ -362,17 +362,26 @@ function meleeHit(a, stab, k, d) {
   list.forEach(({ v, c }, i) => {
     const dir = new V3(c.x - o.x, 0, c.z - o.z).normalize();
     applyDamage(v, a, stab ? d.dmg2 : d.dmg * (i ? 0.8 : 1), 'chest', d.id, 0.85, dir, true);
-    fxBlood(c, dir); fxBlood(c, dir); if (stab) for (let j = 0; j < 3; j++) fxBlood(c.clone().add(new V3(0, 0.2, 0)), new V3(rand(-1, 1), 1, rand(-1, 1)));
-    if (v.zkind && v.alive && v.zkind !== 'brute') { const kb = stab ? 1.5 : 4.5; v.vel.x += dir.x * kb; v.vel.z += dir.z * kb; v.stunT = Math.max(v.stunT || 0, game.time + (stab ? 0.5 : 0.35)); }
+    const cut = stab ? new V3(0, -1, 0) : new V3(-f.z, 0, f.x).normalize().multiplyScalar(a.knifeDir > 0 ? -1 : 1), dd = Math.hypot(c.x - o.x, c.z - o.z);
+    fxBlood(c, dir); fxSlashBlood(c, dir, cut, stab || !v.alive ? 2 : 1, isP ? dd : 9);
+    if (v.zkind && v.alive && v.zkind !== 'brute') { const kb = stab ? 2 : d.id === 'axe' ? 6 : 5; v.vel.x += dir.x * kb; v.vel.z += dir.z * kb; v.stunT = Math.max(v.stunT || 0, game.time + (stab ? 0.5 : 0.35)); }
   });
   if (list.length) {
-    Snd.play('stab', Object.assign({ vol: 1, rate: d.id === 'axe' ? 0.7 : 0.85 }, sp)); if (stab) Snd.play('stab', Object.assign({ vol: 0.8, rate: 0.55 }, sp));
-    if (isP) { VM.knifeImpact(stab); VM.kn && (VM.kn.slow = stab ? 0.14 : 0.06); shake = Math.max(shake, stab ? 0.4 : 0.22); }
+    const ax = d.id === 'axe';
+    Snd.play('chop', Object.assign({ vol: 1, rate: ax ? 0.8 : 1 }, sp)); Snd.play('stab', Object.assign({ vol: 0.75, rate: ax ? 0.6 : 0.8 }, sp)); if (stab || ax) Snd.play('chop', Object.assign({ vol: 0.7, rate: 0.6 }, sp));
+    if (isP) {
+      // 打擊感:刀卡進肉裡停一下 (整個畫面短暫頓格),鏡頭被反作用力震一下
+      VM.knifeImpact(stab); VM.kn && (VM.kn.slow = (stab ? 0.16 : 0.09) + (ax ? 0.04 : 0));
+      HITSTOP.until = performance.now() + (stab ? 95 : 60) + (ax ? 25 : 0) + Math.min(3, list.length - 1) * 12;
+      shake = Math.max(shake, (stab ? 0.75 : 0.42) + (ax ? 0.15 : 0) + list.length * 0.05);
+      a.punchP += stab ? -0.035 : -0.012; a.punchY += stab ? 0 : (a.knifeDir > 0 ? 0.03 : -0.03);
+    }
   } else {
     const res = traceShot(a, o, f, d.range);
     if (res.wall && res.wall.t < d.range) { addDecal(res.end, res.wall.n, 'hole', 0.08); Snd.play('knifeWall', Object.assign({ vol: 0.9, rate: 0.8 }, sp)); if (isP) VM.knifeImpact(stab, true); }
   }
 }
+const HITSTOP = { until: 0 };
 function knifeHit(a, stab, k) {
   const cw = curW(a); if (cw && cw.def.melee) return meleeHit(a, stab, k, cw.def);
   const d = WEAPONS.knife, isP = a === player, yaw = isP ? a.yaw : k.y, pitch = isP ? a.pitch : k.p;
@@ -394,7 +403,7 @@ function knifeHit(a, stab, k) {
 // ======================================================================
 function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
-  if (!v.alive || game.state === 'over') return;
+  if (!v.alive || game.state === 'over' || v.zCaged) return;
   if (att && att !== v && !isEnemy(att, v)) return;
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;

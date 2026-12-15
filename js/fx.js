@@ -80,6 +80,31 @@ function fxBlood(p, d, k = 1) {
   for (let i = 0; i < 16 * k; i++) { const v = rv3(0.9).addScaledVector(d, rand(1.5, 5.5)); v.y += rand(0.2, 1.6); PS.chunk.spawn(p, v, [rand(0.3, 0.45), 0.005, 0.005], rand(0.5, 0.9), rand(0.02, 0.035), 0.015, 1, 1, 0.25); }
   for (let i = 0; i < 5 * k; i++) { const v = rv3(1.2).addScaledVector(d, -rand(0.5, 2)); v.y += rand(0.3, 1.4); PS.chunk.spawn(p, v, [0.38, 0.01, 0.01], rand(0.4, 0.7), 0.025, 0.015, 1, 1, 0.3); }
 }
+// 刀斧砍中:血沿著刀口的方向成扇形噴出 (動脈噴血),地上、牆上留下大片血跡,很近時濺到畫面上
+function fxSlashBlood(p, d, cut, k = 1, dist = 9) {
+  for (let i = 0; i < 26 * k; i++) {
+    const s = rand(-0.25, 0.25), o = p.clone().addScaledVector(cut, s), v = rv3(0.7).addScaledVector(cut, rand(1.5, 5.5)).addScaledVector(d, rand(0.5, 2.5)); v.y += rand(0.4, 2.6);
+    PS.chunk.spawn(o, v, [rand(0.28, 0.45), 0.005, 0.005], rand(0.5, 1.1), rand(0.025, 0.05), 0.015, 1, 1, 0.2);
+  }
+  for (let i = 0; i < 9 * k; i++) { const v = rv3(0.6).addScaledVector(cut, rand(0.8, 2.6)).addScaledVector(d, rand(0.3, 1.2)); v.y += rand(0.1, 0.6); PS.soft.spawn(p.clone().addScaledVector(cut, rand(-0.2, 0.2)), v, [rand(0.36, 0.5), 0.01, 0.01], rand(0.4, 0.8), 0.12, rand(0.55, 0.95), 0.85, 0.08, 3); }
+  if (typeof addDecal === 'function' && typeof rayWorld === 'function') {
+    const down = rayWorld(p, new V3(0, -1, 0), 3);
+    if (down) { const g = p.y - down.t + 0.02; for (let i = 0; i < 2 + k; i++) { const f = rand(0.3, 2.2), q = p.clone().addScaledVector(cut, f * 0.6).addScaledVector(d, f); addDecal(new V3(q.x, g, q.z), down.n, 'blood', rand(0.4, 0.95)); } }
+    const side = cut.clone().multiplyScalar(0.7).add(d).normalize(), w = rayWorld(p, side, 3); if (w) addDecal(p.clone().addScaledVector(side, w.t), w.n, 'blood', rand(0.6, 1.1));
+  }
+  if (dist < 2 && Math.random() < 0.45) fxScreenBlood(0.5 + Math.random() * 0.4);
+}
+function fxScreenBlood(a) {
+  let el = document.getElementById('scrBlood');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'scrBlood';
+    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity 1.4s ease-out';
+    document.body.appendChild(el);
+  }
+  const blobs = []; const n = 4 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { const x = rand(5, 95), y = rand(10, 95), r = rand(3, 9); blobs.push(`radial-gradient(circle at ${x}% ${y}%, rgba(150,8,6,.92) 0, rgba(125,4,4,.78) ${r * 0.55}%, rgba(110,0,0,.35) ${r * 0.8}%, rgba(110,0,0,0) ${r}%)`); }
+  el.style.background = blobs.join(','); el.style.transition = 'none'; el.style.opacity = a;
+  requestAnimationFrame(() => { el.style.transition = 'opacity 1.6s ease-in'; el.style.opacity = 0; });
+}
 // 爆頭:頭部炸開 (大片血霧、碎塊、地上一灘血)
 function fxHeadBurst(p, d) {
   fxBlood(p, d, 2);

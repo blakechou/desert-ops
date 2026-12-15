@@ -711,8 +711,9 @@ const VMPOS_ID = { katana: [0.22, -0.2, -0.3], axe: [0.22, -0.26, -0.34], p90: [
 function vmHands(id, team, si) {
   const d = WEAPONS[id], T = GUN_T[id].userData, type = d.type, P = [];
   const box = (w, h, dd, x, y, z, rx = 0, ry = 0, rz = 0) => P.push(PART(superEll(w / 2 + 0.002, h / 2 + 0.002, dd / 2 + 0.002, 3.2, 12, 8), 'glove', x, y, z, rx, ry, rz));
-  const I4 = new THREE.Matrix4();
+  const I4 = new THREE.Matrix4(), dyn = (id === 'katana' || id === 'axe') ? [] : null;
   const arm = (a, e, r1, r2) => {
+    if (dyn) { dyn.push({ a: a.clone(), r1, r2 }); return; }   // 雙手近戰:手臂另外做,每格朝肩膀擺
     const dir = new V3().subVectors(e, a), len = dir.length(); dir.normalize();
     const X = new V3().crossVectors(dir, new V3(0, 1, 0)).normalize(), Z = new V3().crossVectors(X, dir).normalize();
     const ring = (t, r, k = 1) => ({ c: a.clone().addScaledVector(dir, t * len), X, Z, hw: r * 1.08, fd: r * k, bd: r * k, e: 2, w: [[0, 1]] });
@@ -724,7 +725,7 @@ function vmHands(id, team, si) {
     for (let i = 0; i < 4; i++) { const y = -0.033 - i * 0.02; box(0.052, 0.018, 0.022, ox, y, -0.026 + i * 0.006, -0.35); box(0.014, 0.017, 0.03, ox - 0.026, y, -0.01 + i * 0.006, -0.35); }
     box(0.015, 0.016, 0.06, ox - 0.024, 0.006, -0.02, 0, 0.15, 0);
   };
-  if (id === 'katana') { box(0.05, 0.054, 0.07, 0.004, -0.004, 0.13); box(0.014, 0.046, 0.06, -0.026, 0, 0.13); arm(new V3(-0.006, -0.016, 0.17), new V3(-0.2, -0.3, 0.42), 0.033, 0.045); }
+  if (id === 'katana' || id === 'axe') { const z2 = id === 'axe' ? 0.2 : 0.13; box(0.05, 0.054, 0.07, 0.004, -0.004, z2); box(0.014, 0.046, 0.06, -0.026, 0, z2); arm(new V3(-0.006, -0.016, z2 + 0.04), new V3(-0.2, -0.3, 0.42), 0.033, 0.045); }
   if (type === 'knife') { box(0.046, 0.05, 0.085, 0.004, -0.004, 0.005); box(0.014, 0.042, 0.075, -0.024, 0, 0); box(0.016, 0.017, 0.045, -0.012, 0.025, -0.018, 0, 0.3, 0); arm(new V3(0.012, -0.012, 0.05), new V3(0.08, -0.2, 0.38), 0.033, 0.045); }
   else if (type === 'grenade') { box(0.05, 0.055, 0.06, 0.024, -0.03, 0.02); box(0.014, 0.05, 0.05, -0.03, -0.005, 0); box(0.016, 0.017, 0.045, -0.012, 0.03, 0.01, 0, 0.3, 0); arm(new V3(0.03, -0.05, 0.05), new V3(0.1, -0.3, 0.38), 0.034, 0.046); }
   else if (type === 'c4') {
@@ -748,7 +749,27 @@ function vmHands(id, team, si) {
       arm(new V3(L.x - 0.01, L.y - 0.04, L.z + 0.045), new V3(-0.24, -0.36, L.z + 0.42), 0.033, 0.045);
     }
   }
+  const mesh = new THREE.Mesh(mergeParts(P), charMat(team, si)); mesh.userData.dyn = dyn; return mesh;
+}
+// 雙手近戰的手臂:一條沿 +z、長 1 的前臂+袖子,每格從手腕拉到肩膀 (視角空間固定點)
+const VM_SHOULDER = [new V3(0.22, -0.44, 0.12), new V3(-0.2, -0.47, 0.1)];
+function vmDynArm(r1, r2, team, si) {
+  const X = new V3(-1, 0, 0), Z = new V3(0, 1, 0), ring = (t, r) => ({ c: new V3(0, 0, t), X, Z, hw: r * 1.08, fd: r, bd: r, e: 2, w: [[0, 1]] });
+  const I4 = new THREE.Matrix4(), P = [
+    { geo: loft([ring(-0.012, r1 * 0.85), ring(0.0, r1 + 0.003), ring(0.035, r1 + 0.006), ring(0.06, r1 + 0.004)], 16), r: 'glove', m: I4 },
+    { geo: loft([ring(0.05, r1 + 0.002), ring(0.07, r1 + 0.009), ring(0.11, r1 + 0.008), ring(0.45, r2 * 1.04), ring(0.75, r2 * 1.08), ring(1.05, r2 * 1.12)], 18), r: 'shirt', m: I4 }];
   return new THREE.Mesh(mergeParts(P), charMat(team, si));
+}
+const _vmA = new V3(), _vmB = new V3(), _vmZ = new V3(0, 0, 1);
+function vmArmsTick() {
+  const u = VM.cur && VM.cur.userData; if (!u || !u.arms) return;
+  VM.cur.updateMatrixWorld(true); vmCam.updateMatrixWorld();
+  for (const A of u.arms) {
+    u.inner.localToWorld(_vmA.copy(A.a)); VM.cur.worldToLocal(_vmA);
+    vmCam.localToWorld(_vmB.copy(A.sh)); VM.cur.worldToLocal(_vmB);
+    _vmB.sub(_vmA); const len = _vmB.length();
+    A.m.position.copy(_vmA); A.m.quaternion.setFromUnitVectors(_vmZ, _vmB.multiplyScalar(1 / len)); A.m.scale.set(1, 1, len);
+  }
 }
 function buildVM(id, team, si) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -762,7 +783,8 @@ function buildVM(id, team, si) {
   else if (type === 'pistol' && !d.dual) inner.rotation.set(0.02, -0.05, 0);
   else if (type === 'c4') inner.rotation.set(0.5, 0, 0);
   else if (type !== 'grenade' && !d.dual) inner.rotation.set(0, -0.06, -0.04);
-  inner.add(vmHands(id, team, si));
+  const hands = vmHands(id, team, si); inner.add(hands);
+  const arms = hands.userData.dyn ? hands.userData.dyn.map((A, i) => { const m = vmDynArm(A.r1, A.r2, team, si); g.add(m); return { m, a: A.a, sh: VM_SHOULDER[i] || VM_SHOULDER[0] }; }) : null;
   const mz = v3a(T.muzzle), mzs = T.silMuzzle ? v3a(T.silMuzzle) : mz;
   const mkFlash = () => {
     const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.flash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
@@ -775,7 +797,7 @@ function buildVM(id, team, si) {
   const f1 = mkFlash(), f2 = d.dual ? mkFlash() : null;
   const sil = gun.children.find(c => c.name === 'sil') || null, pump = gun.children.find(c => c.name === 'pump') || null;
   const base = VMPOS_ID[id] || VMPOS[type];
-  g.userData = { base, mz, mzs, eject: T.eject ? v3a(T.eject) : null, casing: T.casing || null, f1, f2, inner, gun, gun2, sil, pump, dual: !!d.dual, alt: 0 };
+  g.userData = { base, mz, mzs, eject: T.eject ? v3a(T.eject) : null, casing: T.casing || null, f1, f2, inner, gun, gun2, sil, pump, dual: !!d.dual, alt: 0, arms };
   return g;
 }
 // [時間, 位移 x y z, 旋轉 x y z]  (視角空間:x 右、y 上、-z 前)
@@ -786,9 +808,13 @@ const KNIFE_STAB = [[0, 0, 0, 0, 0, 0, 0], [0.24, 0.06, 0.02, 0.16, -0.75, 0.05,
 const MELEE_CHOP = [[0, 0, 0, 0, 0, 0, 0], [0.2, 0.0, 0.15, 0.08, 1.05, 0.1, 0.15], [0.33, -0.04, -0.1, -0.12, -0.95, 0.02, 0.05], [0.58, -0.04, -0.1, -0.12, -1.0, 0.02, 0.05], [0.9, 0, 0, 0, 0, 0, 0]];
 // 武士刀 (雙手持刀):左鍵「橫劈」輪流右→左、左→右水平斬;右鍵「直砍」高舉過頭 (上段) 再垂直劈下
 // [時間, 位移 x y z, 旋轉 x y z]:先蓄勢、再爆發揮過、刀停住 (收刀),最後回到中段架勢;關鍵姿勢依刀尖在畫面上的位置反推,刀尖走一條水平 / 垂直線
-const KATANA_A = [[0, 0, 0, 0, 0, 0, 0], [0.11, 0.12, 0.04, -0.17, -0.6, -0.35, -1.74], [0.15, 0.12, 0.04, -0.17, -0.6, -0.38999999999999996, -1.74], [0.2, -0.15, 0.14, 0.13, -0.69, 1.2, -1.54], [0.25, -0.29, 0.13, 0.11, -0.71, 1.97, -1.78], [0.36, -0.29, 0.13, 0.11, -0.71, 2.03, -1.78], [0.66, 0, 0, 0, 0, 0, 0]];
-const KATANA_B = [[0, 0, 0, 0, 0, 0, 0], [0.11, -0.3, 0.14, 0.13, -0.61, 0.19, 0.71], [0.15, -0.3, 0.14, 0.13, -0.61, 0.23, 0.71], [0.2, -0.18, 0.05, -0.06, -0.58, -1.29, 0.53], [0.25, 0.01, 0.09, -0.01, -0.65, -2, 0.73], [0.36, 0.01, 0.09, -0.01, -0.65, -2.06, 0.73], [0.66, 0, 0, 0, 0, 0, 0]];
-const KATANA_V = [[0, 0, 0, 0, 0, 0, 0], [0.2, -0.11, 0.3, -0.17, 0.26, -0.21, -0.32], [0.27, -0.11, 0.3, -0.17, 0.26, -0.21, -0.32], [0.31, -0.09, 0.06, -0.25, -0.2, -0.27, -0.22], [0.35, -0.09, -0.13, -0.25, -0.65, -0.34, -0.07], [0.6, -0.09, -0.13, -0.25, -0.65, -0.34, -0.07], [0.92, 0, 0, 0, 0, 0, 0]];
+const AXE_A = [[0, 0, 0, 0, 0, 0, 0], [0.19, 0.1, 0.17, 0.01, -0.27, -0.08, -0.87], [0.25, 0.1, 0.17, 0.01, -0.27, -0.13, -0.87], [0.3, -0.15, -0.03, -0.12, -0.16, 0.32, 0.59], [0.35, -0.44, -0.03, -0.04, -0.29, 0.2, 0.84], [0.5, -0.44, -0.03, -0.04, -0.29, 0.25, 0.84], [0.8, 0, 0, 0, 0, 0, 0]];
+const AXE_B = [[0, 0, 0, 0, 0, 0, 0], [0.19, -0.45, 0.13, 0, -0.02, -0.01, 0.67], [0.25, -0.45, 0.13, 0, -0.02, 0.04, 0.67], [0.3, -0.24, -0.03, -0.14, 0.29, -2.08, 0.91], [0.35, 0.09, -0.04, -0.06, 0.19, -2.21, 1.07], [0.5, 0.09, -0.04, -0.06, 0.19, -2.26, 1.07], [0.8, 0, 0, 0, 0, 0, 0]];
+const AXE_V = [[0, 0, 0, 0, 0, 0, 0], [0.3, -0.09, 0.4, 0.07, -0.11, -0.09, 0.02], [0.4, -0.09, 0.4, 0.07, -0.11, -0.09, 0.02], [0.45, -0.15, 0.15, -0.19, -0.6, -0.23, 0.01], [0.5, -0.17, -0.12, -0.13, -0.91, -0.4, 0.07], [0.78, -0.17, -0.12, -0.13, -0.91, -0.4, 0.07], [1.08, 0, 0, 0, 0, 0, 0]];
+const VM_KAT = [], VM_AXE = [];
+const KATANA_A = [[0, 0, 0, 0, 0, 0, 0], [0.11, 0.12, 0.05, -0.11, -0.52, -0.28, -1.74], [0.15, 0.12, 0.05, -0.11, -0.52, -0.33, -1.74], [0.2, -0.2, -0.03, -0.23, -0.62, 1.11, -1.46], [0.25, -0.45, -0.02, -0.13, -0.53, 2.11, -1.8], [0.36, -0.45, -0.02, -0.13, -0.53, 2.16, -1.8], [0.66, 0, 0, 0, 0, 0, 0]];
+const KATANA_B = [[0, 0, 0, 0, 0, 0, 0], [0.11, -0.45, -0.01, -0.11, 0.14, 0.25, 0.94], [0.15, -0.45, -0.01, -0.11, 0.14, 0.3, 0.94], [0.2, -0.14, -0.06, -0.23, -0.01, -1.26, 1.08], [0.25, 0.12, -0.01, -0.14, 0.05, -2.03, 1.02], [0.36, 0.12, -0.01, -0.14, 0.05, -2.08, 1.02], [0.66, 0, 0, 0, 0, 0, 0]];
+const KATANA_V = [[0, 0, 0, 0, 0, 0, 0], [0.2, -0.11, 0.27, -0.03, 0.15, -0.21, -0.33], [0.27, -0.11, 0.27, -0.03, 0.15, -0.21, -0.33], [0.31, -0.13, 0.1, -0.21, -0.31, -0.29, -0.29], [0.35, -0.13, -0.11, -0.17, -0.71, -0.4, -0.1], [0.6, -0.13, -0.11, -0.17, -0.71, -0.4, -0.1], [0.92, 0, 0, 0, 0, 0, 0]];
 const _knP = [0, 0, 0, 0, 0, 0];
 // 揮刀殘光:記錄刀身 (中段 → 刀尖) 在視角空間的軌跡,畫成漸淡的光帶
 const VMTR = { mesh: null, pts: [], N: 40, life: 0.1, a: new V3(), b: new V3() };
@@ -845,14 +871,15 @@ const VM = {
   },
   // ---- 小刀關鍵影格動作 (加在視角模型的位置 / 旋轉上) ----
   kn: null,
-  knifeStart(stab, dir, hv) { this.kn = { stab, dir, t: 0, slow: 0, hv: !!hv, kat: this.curId === 'katana' }; },
+  knifeStart(stab, dir, hv) { this.kn = { stab, dir, t: 0, slow: 0, hv: !!hv, kat: this.curId === 'katana', axe: this.curId === 'axe' }; },
   knifeImpact(stab, wall) { if (this.kn) this.kn.slow = wall ? 0.12 : stab ? 0.11 : 0.07; },
   knifePose(out) {
     const k = this.kn; out.fill(0); if (!k) return out;
-    const kat = k.kat && !k.stab, K = k.stab ? (k.kat ? KATANA_V : k.hv ? MELEE_CHOP : KNIFE_STAB) : kat ? (k.dir > 0 ? KATANA_A : KATANA_B) : k.dir > 0 ? KNIFE_SLASH_R : KNIFE_SLASH_L, end = K[K.length - 1][0], tt = k.hv && !k.stab && !kat ? k.t / 1.25 : k.t, am = k.hv && !k.stab && !kat ? 1.25 : 1;
+    const T2 = k.kat ? VM_KAT : k.axe ? VM_AXE : null, kat = !!T2, K = T2 ? (k.stab ? T2[2] : k.dir > 0 ? T2[0] : T2[1]) : k.stab ? (k.hv ? MELEE_CHOP : KNIFE_STAB) : k.dir > 0 ? KNIFE_SLASH_R : KNIFE_SLASH_L, end = K[K.length - 1][0], tt = k.hv && !k.stab && !kat ? k.t / 1.25 : k.t, am = k.hv && !k.stab && !kat ? 1.25 : 1;
     if (tt >= end) { this.kn = null; return out; }
     let i = 0; while (i < K.length - 2 && tt > K[i + 1][0]) i++;
-    const A = K[i], B = K[i + 1], f = sst(0, 1, (tt - A[0]) / (B[0] - A[0]));
+    // 雙手武器:蓄勢 → 劈過中段是一口氣加速 (不在中途減速),過了中段才收力
+    const A = K[i], B = K[i + 1], u = clamp((tt - A[0]) / (B[0] - A[0]), 0, 1), f = kat && i === 2 ? u * u : kat && i === 3 ? 1 - (1 - u) * (1 - u) : sst(0, 1, u);
     for (let j = 0; j < 6; j++) out[j] = (A[j + 1] + (B[j + 1] - A[j + 1]) * f) * am;
     return out;
   },
@@ -897,3 +924,4 @@ const VM = {
     }
   },
 };
+VM_KAT.push(KATANA_A, KATANA_B, KATANA_V); VM_AXE.push(AXE_A, AXE_B, AXE_V);

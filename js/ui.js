@@ -463,6 +463,7 @@ function updatePlayer(dt) {
   if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
   if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmDoorNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zd' }); else zmDoorToggle(p); }
   if (eEdge && game.mode === 'zm' && TOUCH.on && !useItem && p.zKits > 0 && (p.hp < 100 || zmHealTarget(p))) { eEdge = false; zmHealKey(); }   // 手機:沒東西可撿時,使用鍵 = 急救包
@@ -700,6 +701,7 @@ function updateVM(dt) {
     VM.root.position.x += P[0]; VM.root.position.y += P[1]; VM.root.position.z += P[2];
     VM.root.rotation.x += P[3]; VM.root.rotation.y += P[4]; VM.root.rotation.z += P[5];
   }
+  vmArmsTick();
   vmTrailTick(dt);
   if (u.pump) u.pump.position.z = Math.sin(clamp(VM.pumpT / 0.35, 0, 1) * Math.PI) * 0.07;
   VM.flashT -= dt;
@@ -805,7 +807,7 @@ function frame(now) {
   if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
   else if (game.state !== 'boot') {
     // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑
-    try { if (!game.paused && game.state !== 'over') { game.time += dt; update(dt); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); brTags(); }
+    try { if (!game.paused && game.state !== 'over') { const wd = now < HITSTOP.until && !NET.client ? dt * 0.12 : dt; game.time += wd; update(wd); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); brTags(); }
     catch (e) { if (!frame.errN || frame.errN < 5) console.error(e); frame.errN = (frame.errN || 0) + 1; }
   }
   if (game.state !== 'boot') render();
@@ -884,7 +886,8 @@ function backToMenu() {
   if (NET.host) NET.lobbyCast();
 }
 $('overMenuBtn').onclick = () => { if (NET.client) NET.leave(); backToMenu(); };
-$('againBtn').onclick = () => { if (NET.client) return; if (game.mode === 'zm' && ZM.nextCh) { game.zmCh = ZM.nextCh; ZM.nextCh = 0; const cb = document.querySelector('.opt[data-k="zmch"] button[data-v="' + game.zmCh + '"]'); if (cb) cb.click(); } $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
+$('againBtn').onclick = () => { if (NET.client) return; if (game.mode === 'zm' && !ZM.nextCh && ZMC.carry) ZMC.carry = ZMC.carry.map(c => c && (c.dead || c.stay) ? { name: c.name, dead: 1 } : c);   // 重打這一章:全隊復活
+  if (game.mode === 'zm' && ZM.nextCh) { game.zmCh = ZM.nextCh; ZM.nextCh = 0; const cb = document.querySelector('.opt[data-k="zmch"] button[data-v="' + game.zmCh + '"]'); if (cb) cb.click(); } $('over').classList.add('hide'); startMatch(); game.paused = false; requestLock(); };
 // ---------- 連線對戰 ----------
 try { $('netName').value = localStorage.getItem('dust15name') || ''; } catch (e) { /* 忽略 */ }
 $('netHost').onclick = () => NET.hostRoom();
