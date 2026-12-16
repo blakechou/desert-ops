@@ -439,7 +439,8 @@ function decorateFace(b, face, runs) {
     if (a1 - a0 < 5) continue;
     for (let p = a0 + srange(2.5, 4); p < a1 - 2.2; p += srange(6, 10)) {
       const X = face === '-x' ? b.min.x : face === '+x' ? b.max.x : face === '-z' ? b.min.z : b.max.z;
-      const r = srand();
+      const r = srand(), nd = typeof MAPDEFS !== 'undefined' && MAPDEFS[game.map] && MAPDEFS[game.map].noDecor;
+      if (nd && (face[1] === 'x' ? nd(X, p) : nd(p, X))) continue;
       if (r < 0.42 && H >= 6) addWindow(face, X, p, srange(3.4, 4.2));
       else if (r < 0.5 && H >= 5) { addDoor(face, X, p); if (srand() < 0.4) addAwning(face, X, p, 2.95); }
       else if (r < 0.58) addAC(face, X, p, srange(2.5, 3.2));

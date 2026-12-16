@@ -461,6 +461,7 @@ const MAPDEFS = {
       [-72, 22, -10, 26],    // 軌道 (月台門後面)
     ],
     layout: { x0: -72, z0: -76, w: 138, h: 156 }, bounds: { minX: -71, maxX: 65.4, minZ: -76.4, maxZ: 79 },
+    noDecor: (x, z) => x < -25 && z > 21 && z < 51,
     seaSouth: true, farSkip: (x, z) => x > 50 || (x < -50 && Math.abs(z - 24) < 30),
     sites: { A: { x1: 0, z1: 62, x2: 30, z2: 76, plant: [20, 70] }, B: { x1: 26, z1: -42, x2: 48, z2: -22, plant: [37, -32] } },
     spawn: { T: { x: -56, z: -70 }, CT: { x: -48, z: 34 } },
@@ -615,6 +616,96 @@ const MAPDEFS = {
       // 隧道 (地圖外,列車從西邊開進來)
       addBlock(-220, 21.4, -72, 22, 4.4, 'dark', 0, { noCollide: true, ao: false }); addBlock(-220, 26, -72, 26.6, 4.4, 'dark', 0, { noCollide: true, ao: false }); addBlock(-220, 21.4, -72, 26.6, 0.4, 'dark', 4.4, { noCollide: true, ao: false });
       addBlock(-220, 22, -72, 26, 0.01, 'dark', 0, { noCollide: true, ao: false });
+      flushBags();
+    },
+  },
+  // ---------------- 地鐵隧道 → 城郊 (屍潮求生第五章專用) ----------------
+  //   停下的列車 → 南北隧道 → 維修機廠 (發電機、倉庫) → 防爆門 → 東西隧道 → 隧道口 → 鐵道機廠 → 北邊公路 → 軍方檢查站
+  tunnel: {
+    name: '地鐵隧道', sub: '城郊', zmOnly: true,
+    walk: [
+      [-68, -80, -58, -6],   // 南北隧道 (列車停在西側軌道)
+      [-68, -6, -28, 24],    // 維修機廠
+      [-68, 24, -44, 36],    // 倉庫
+      [-28, 4, 40, 14],      // 東西隧道 (防爆門在西端),東端出隧道口
+      [40, -24, 68, 34],     // 鐵道機廠
+      [44, 34, 60, 60],      // 北邊公路
+      [-72, 60, 68, 74],     // 檢查站前的公路
+      [-40, 56, 40, 78],     // 軍方檢查站
+    ],
+    sites: { A: { x1: -20, z1: 60, x2: 20, z2: 76, plant: [0, 70] }, B: { x1: 44, z1: -20, x2: 64, z2: 30, plant: [54, 10] } },
+    spawn: { T: { x: -60, z: -66 }, CT: { x: -14, z: 67 } },
+    hostages: [[-48, 4], [-46, 4], [-48, 6], [-46, 6]], hostageRoom: [-48, 4], rescue: { x: -14, z: 67, r: 8 },
+    pts: { tsp: [-60, -66], ctsp: [-14, 67], A: [0, 70], B: [54, 10] },
+    zmRoute: [[-60, -66], [-48, 2], [-38, 20], [-33, 9], [54, 10]],
+    zmGate: [-27.6, 4, -26.4, 14, 5.2],
+    zmLocked: x => x > -27,
+    zmTruck: { E: [-12, 67] },
+    zmStopTrain: { x: -64.5, zf: -52, L: 34, W: 3.6 },
+    noDecor: (x, z) => (x < -56 && z < -5) || (x < -26 && z > -7 && z < 37) || (x < 31 && z > 3 && z < 15),
+    farSkip: (x, z) => (x < -50 && z < -40) || (x < -55 && z > 40 && z < 95),
+    theme: { tex: { wall: 'wall_town', wall2: 'wall_brick', ground: 'ground_asphalt', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.5, wall2: 0.42, concrete: 0.4 }, sun: 0xffd2a8, sunI: 2.2, hemi: [0xb4c2d4, 0x7a6e62, 0.66], fog: 0xb8b4b0, fogD: 0.004, sunDir: [-0.6, 0.45, 0.3] },
+    build() {
+      const M = (k, o) => MATS[k] || (MATS[k] = std(o));
+      M('rail', { color: 0x8c8f92, metalness: 0.7, roughness: 0.35 }); M('olive', { color: 0x4a5236, roughness: 0.75 }); M('tarp', { color: 0x5b5f45, roughness: 0.95, side: THREE.DoubleSide });
+      M('emerg', { color: 0xff7a3a, emissive: 0xff5a1a, emissiveIntensity: 1.4 }); M('neon', { color: 0xf4f8ff, emissive: 0xe8f2ff, emissiveIntensity: 1.1 }); M('jersey', { color: 0xbcb8ae, roughness: 0.8 }); M('stripeR', { color: 0xc8302a, roughness: 0.6 });
+      const T = 0.45;   // 隧道內牆蓋住外面的建築立面
+      const wallZ = (x, z1, z2, H, side) => addBlock(side < 0 ? x - 1 : x - T, z1, side < 0 ? x + T : x + 1, z2, H, 'concrete', 0, { ao: false });
+      const wallX = (z, x1, x2, H, side) => addBlock(x1, side < 0 ? z - 1 : z - T, x2, side < 0 ? z + T : z + 1, H, 'concrete', 0, { ao: false });
+      const roof = (x1, z1, x2, z2, y) => { slab(x1, z1, x2, z2, y, 0.4, 'concrete'); addBlock(x1, z1, x2, z2, 4, 'wall', y, { ao: false }); };
+      const rails = (x1, z1, x2, z2, alongZ) => { const g = alongZ; for (const o of [-0.72, 0.72]) { const c = (g ? (x1 + x2) / 2 : (z1 + z2) / 2) + o; if (g) addBlock(c - 0.05, z1, c + 0.05, z2, 0.14, 'rail', 0, { noCollide: true, ao: false }); else addBlock(x1, c - 0.05, x2, c + 0.05, 0.14, 'rail', 0, { noCollide: true, ao: false }); } for (let a = g ? z1 : x1; a < (g ? z2 : x2); a += 0.9) { if (g) addBlock((x1 + x2) / 2 - 1.2, a, (x1 + x2) / 2 + 1.2, a + 0.25, 0.08, 'wood', 0, { noCollide: true, ao: false }); else addBlock(a, (z1 + z2) / 2 - 1.2, a + 0.25, (z1 + z2) / 2 + 1.2, 0.08, 'wood', 0, { noCollide: true, ao: false }); } };
+      const emergency = (list) => { for (const [x, y, z] of list) addBlock(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 0.2, 'emerg', y, { noCollide: true, ao: false }); };
+      // ===== 南北隧道:列車停在西側軌道,前面是翻覆的車廂 =====
+      wallZ(-68, -80, -6, 5.5, -1); wallZ(-58, -80, -6, 5.5, 1); roof(-68, -80, -58, -6, 5.5);
+      rails(-66.3, -80, -62.7, -6, true); rails(-61.3, -80, -58.4, -6, true);
+      boxes.push({ min: { x: -66.4, y: 0, z: -80 }, max: { x: -62.6, y: 3, z: -52 }, mat: 'metal' });
+      { const g = new THREE.Group(); g.position.set(-64.2, 0, -37); g.rotation.set(0, 0.18, 0.55); DECOR.add(g); lb(g, 3.4, 3, 14, MATS.container, 0, 1.6, 0); lb(g, 3.3, 0.8, 13.6, MATS.glass, 0, 2.2, 0.01); }
+      boxes.push({ min: { x: -67.6, y: 0, z: -44 }, max: { x: -61.6, y: 3.2, z: -30 }, mat: 'metal' });
+      cratesAt([[-59, -28, 1.0], [-59, -20, 1.2], [-61, -12, 1.0]]); barrelsAt([[-58.9, -46, 1]]);
+      emergency([[-58.4, 3.6, -70], [-58.4, 3.6, -50], [-58.4, 3.6, -30], [-58.4, 3.6, -12]]);
+      pointLights([[-60, 4.5, -60], [-60, 4.5, -24]], 0xff8a4a, 1.3, 18);
+      // 隧道往南延伸到地圖外 (列車開進來的方向)
+      addBlock(-69, -200, -68, -80, 5.5, 'concrete', 0, { noCollide: true, ao: false }); addBlock(-58, -200, -57, -80, 5.5, 'concrete', 0, { noCollide: true, ao: false }); addBlock(-69, -200, -57, -80, 0.5, 'concrete', 5.5, { noCollide: true, ao: false });
+      rails(-66.3, -200, -62.7, -80, true);
+      // ===== 維修機廠:檢修坑、維修列車、工作台、發電機 =====
+      wallZ(-68, -6, 36, 7, -1); wallX(-6, -58, -28, 7, -1); wallZ(-28, -6, 4, 7, 1); wallZ(-28, 14, 24, 7, 1); wallX(24, -44, -28, 7, 1); wallZ(-44, 24, 36, 4.2, 1); wallX(36, -68, -44, 4.2, 1);
+      roof(-68, -6, -28, 24, 7); roof(-68, 24, -44, 36, 4.2);
+      rails(-66, -6, -62, 22, true); addBlock(-66, 2, -62, 20, 3.1, 'container');
+      for (const [x, z] of [[-56, -2], [-56, 12], [-40, -2]]) addBlock(x - 1.5, z - 0.6, x + 1.5, z + 0.6, 0.95, 'wood');
+      for (const [x, z] of [[-52, 6], [-44, 6], [-52, 16], [-44, 16]]) addBlock(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 7, 'concrete');
+      cratesAt([[-30, -4, 1.2], [-31.2, -4, 1.0], [-58, 22.5, 1.0], [-36, 22.6, 1.2]]); barrelsAt([[-29.5, 2, 1], [-29.6, 16, 0], [-60, -4.5, 1]]);
+      for (let x = -66; x <= -46; x += 5) addBlock(x, 34.6, x + 3.6, 35.4, 2.6, 'wood');   // 倉庫貨架
+      cratesAt([[-66, 26, 1.0], [-50, 26, 1.2], [-46, 30, 1.0]]);
+      for (const x of [-60, -48, -36]) for (const z of [0, 16]) addBlock(x - 1.5, z - 0.05, x + 1.5, z + 0.05, 0.05, 'neon', 6.5, { noCollide: true, ao: false });
+      pointLights([[-48, 6, 2], [-48, 6, 18], [-56, 3.6, 30]], 0xe8eeff, 1.3, 20);
+      // ===== 東西隧道:西端防爆門,東端隧道口 =====
+      wallX(4, -28, 30, 5.5, -1); wallX(14, -28, 30, 5.5, 1); roof(-28, 4, 30, 14, 5.5);
+      rails(-28, 7.2, 40, 10.8, false);
+      addBlock(-28, 3, -26.6, 4.4, 5.5, 'concrete', 0, { ao: false }); addBlock(-28, 13.6, -26.6, 15, 5.5, 'concrete', 0, { ao: false });
+      cratesAt([[0, 4.9, 1.0], [14, 13.1, 1.2]]); barrelsAt([[-10, 13.2, 1], [22, 4.8, 0]]);
+      emergency([[-14, 3.6, 13.4], [4, 3.6, 4.6], [22, 3.6, 13.4]]);
+      pointLights([[-4, 4.5, 9], [20, 4.5, 9]], 0xff8a4a, 1.2, 18);
+      addBlock(29.6, 0, 30.4, 4, 0.8, 'wall2', 0, { noCollide: true, ao: false });
+      addBlock(29.5, 2.5, 30.6, 15.5, 4.5, 'wall2', 5.2, { ao: false }); addBlock(29.5, 2.5, 30.6, 4, 5.2, 'wall2'); addBlock(29.5, 14, 30.6, 15.5, 5.2, 'wall2');   // 隧道口門面
+      // ===== 鐵道機廠 (地面) =====
+      for (const x of [46, 54, 62]) rails(x - 1.8, -24, x + 1.8, 34, true);
+      addBlock(44.3, -22, 47.7, -6, 3.2, 'container'); addBlock(60.3, 12, 63.7, 30, 3.2, 'container'); addBlock(52.3, 20, 55.7, 32, 3.2, 'container');
+      addBlock(63, -20, 67, -12, 3.6, 'wall2'); slab(62.5, -20.5, 67.5, -11.5, 4.0, 0.3, 'concrete');   // 號誌房
+      for (let z = -20; z <= 30; z += 12) addBlock(41.2, z - 0.15, 41.5, z + 0.15, 7, 'rail');
+      cratesAt([[50, -2, 1.2], [51.2, -2, 1.0], [58, 4, 1.0], [42, 30, 1.2], [66, 32, 1.0]]); barrelsAt([[58, -20, 1], [44, 18, 0], [66, 0, 1]]);
+      // ===== 北邊公路 =====
+      addCar(47, 40, 0.2); addCar(57, 46, Math.PI - 0.3); addCar(50, 54, 1.3); cratesAt([[59, 36, 1.0]]);
+      for (let z = 34; z < 60; z += 6) addBlock(51.9, z, 52.1, z + 3, 0.01, 'jersey', 0, { noCollide: true, ao: false });
+      // ===== 軍方檢查站:沙包、紐澤西護欄、瞭望塔、帳篷、探照燈 =====
+      addSandbags(20, 58, 32, 58.8); addSandbags(-34, 58, -24, 58.8); addSandbags(8, 75, 20, 75.8); addSandbags(-6, 59, 2, 59.8);
+      for (const [x1, x2, z] of [[36, 40, 62], [24, 28, 72], [-40, -36, 72], [-28, -24, 62]]) addBlock(x1, z - 0.3, x2, z + 0.3, 0.9, 'jersey');
+      for (const [x, z] of [[-36, 76], [36, 76]]) { for (const [dx, dz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) addBlock(x + dx - 0.12, z + dz - 0.12, x + dx + 0.12, z + dz + 0.12, 5, 'wood'); addBlock(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 0.2, 'wood', 5, { noCollide: true }); addBlock(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 0.15, 'olive', 7.2, { noCollide: true }); addBlock(x - 0.4, z - 1.2, x + 0.4, z - 0.6, 0.5, 'rail', 5.4, { noCollide: true }); }
+      for (const [x, z] of [[-22, 76], [24, 66], [12, 77]]) { const g = new THREE.Group(); g.position.set(x, 0, z); DECOR.add(g); const tg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 2.4, 2.4, 4, 1, true), MATS.tarp); tg.rotation.y = Math.PI / 4; tg.scale.set(1.6, 1, 1); tg.position.y = 1.2; g.add(tg); boxes.push({ min: { x: x - 2.2, y: 0, z: z - 1.6 }, max: { x: x + 2.2, y: 1.6, z: z + 1.6 }, mat: 'wood' }); }
+      cratesAt([[30, 76, 1.2], [31.2, 76, 1.0], [-30, 64, 1.0], [-10, 77, 1.2]]); barrelsAt([[6, 77, 1], [-38, 66, 0]]);
+      { const b = (x, z) => { addBlock(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 1.1, 'rail'); }; b(-4, 62); b(4, 62); addBlock(-4, 61.9, 4, 62.1, 0.12, 'stripeR', 1.0, { noCollide: true }); }
+      pointLights([[-36, 6.6, 74], [36, 6.6, 74], [0, 5, 66]], 0xfff2d6, 1.4, 24);
+      // 往西的公路通到地圖外 (軍方卡車從這裡開進來)
+      addBlock(-200, 60, -72, 74, 0.02, 'concrete', 0, { noCollide: true, ao: false });
       flushBags();
     },
   },
