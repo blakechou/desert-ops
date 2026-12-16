@@ -225,78 +225,79 @@ function zmSpawnSurv(a, x, z, yaw, hp, prim) {
 //  done:抵達 / 完成時的大字與說明 ({next} 會換成下一步目標)
 const ZM_CH = {
   1: {
-    map: 'dust', atmos: 'dusk', cineT: 'truck', next: '2',
-    tag: '第一章 · 序幕', name: '逃出營地', start: '營地大門', end: ['end', '地下掩體'], win: '安全了!',
-    route: [['key', '指揮所'], ['cp', '彈藥庫'], ['alarm', '閘門控制室'], ['radio', '通訊站'], ['cp', '醫護站']],
-    story: [
+    map:'dust', atmos:'dusk', cineT:'truck', next:'2',
+    tag:'第一章', name:'熄燈令', start:'隔離營南門', end:['end','西區掩體'], win:'熄燈，保持安靜。',
+    route:[['key','東哨值勤桌'],['cp','檢疫棚'],['lights','探照燈陣列'],['alarm','升降機控制箱'],['radio','北牆電台'],['cp','野戰醫護站']],
+    story:[
       null,
-      { goal: '到指揮所找閘門鑰匙卡', act: '拿起鑰匙卡', done: ['拿到閘門鑰匙卡', '{next}', '#ffd27a'] },
-      { goal: '用鑰匙卡打開彈藥庫,補充裝備', done: ['彈藥庫打開了!', '地上有武器、防彈衣和彈藥 · 補給箱按 E 拿急救包 (最多 3 個) · {next}'] },
-      { goal: '到閘門控制室啟動閘門電源', act: '啟動閘門電源', on: ['閘門電源啟動了!', '警報大作,閘門要 {s} 秒才會完全打開 — 撐住,屍群會從四面八方湧來'], off: ['閘門開了!', '警報停了 — {next}'] },
-      { goal: '到通訊站用無線電呼叫救援', act: '呼叫救援', done: ['「營地小隊，收到。直升機天亮才能到。」','無線電傳來三聲敲擊，接著又重播了一次你剛說過的話。 · {next}', '#a6d8ff'] },
-      { goal: '到醫護站補充醫療用品', done: ['抵達醫護站', '補給箱按 E 補充急救包和彈藥 · 對著受傷的隊友按 H 幫他包紮 · {next}'] },
-      { goal: '所有活著的隊友都進地下掩體,關上安全門' },
+      {goal:'沿東側車道找到失守的哨站', act:'取下哨兵的識別卡', done:['哨兵的最後一筆紀錄','「牠們不追人，牠們追的是影子。把檢疫棚後面的燈關了。」']},
+      {goal:'穿過雙門，進檢疫棚補給',done:['隔離名單','最後四張床，寫著你們的名字。名單上已經蓋了死亡章。']},
+      {goal:'沿東牆找到三座聯動探照燈',done:['營地陷入黑暗','牆上的人影消失了。升降機底下卻傳來了撞擊聲。']},
+      {goal:'啟動升降機，守住東北平台',act:'升起通訊天線',on:['天線卡在半空','馬達還要轉 {s} 秒。守住平台，留意兩側入口！'],off:['接收到求救頻道','穿過北牆缺口，去電台回話。']},
+      {goal:'穿過北牆，回覆求救訊號',act:'接通北牆電台',done:['「收到，天亮後到城裡匯合。」','你放下話筒，裡面卻還有你的聲音。然後是三聲敲擊。','#a6d8ff']},
+      {goal:'往西通過雙門，到醫護站拿補給',done:['醫護帳篷','護士把鑰匙留在門上。先把人帶進掩體。']},
+      {goal:'全員進入西區掩體，清空屋內後按 E 關安全門'},
     ],
-    cine: ['爆發第三天,營地失守了。', '「找到鑰匙卡、打開閘門,撤到地下掩體 — 活下來!」'],
-    intro: '先到指揮所找閘門鑰匙卡 (跟著綠色光柱)',
+    cine:['感染第 3 天，日落前十二分鐘。','「車燈關掉！哨塔上那個人，剛才已經死過一次了。」'],
+    intro:'沿東側車道去哨站。熄滅探照燈，今晚只能躲進西區掩體。',
   },
   2: {
-    map: 'dust', atmos: 'dawn', cineT: 'pan', fromRoom: true, next: '2b', seamless: true,
-    tag: '第二章', name: '城鎮突圍', start: '掩體出口', end: ['exit', '營地後門'], win: '離開營地',
-    route: [['cp', '車庫'], ['key', '警衛室']],
-    story: [
-      null,
-      { goal: '到車庫搜刮補給', done: ['車庫裡還有些補給', '地上有武器和彈藥 · {next}'] },
-      { goal: '到警衛室拿後門鑰匙', act: '拿起後門鑰匙', done: ['拿到後門鑰匙了','值班簿最後一行寫著「聽到自己的聲音，別回答。」 · {next}', '#ffd27a'] },
-      { goal: '所有活著的隊友到營地後門集合,前往城鎮' },
+    map:'dust', atmos:'dawn', cineT:'pan', fromRoom:true, next:'2b', seamless:true,
+    tag:'第二章', name:'空頻道', start:'西區掩體', end:['exit','南側逃生口'], win:'離開隔離營',
+    route:[['cp','地下車庫'],['key','廢棄調度亭']],
+    story:[null,
+      {goal:'沿西側下穿道撤到地下車庫',done:['有人把收音機留在車庫','每隔幾秒就有人在報你的位置。調度亭還有一把後門鑰匙。']},
+      {goal:'到調度亭取得車道鑰匙',act:'拿走車道鑰匙',done:['調度員的字條','「只有短促的三聲鈴是真的。聽見自己說話，千萬別回答。」']},
+      {goal:'在南側逃生口集合，等所有生還者到齊'},
     ],
-    cine: ['天亮了。無線電另一頭再也沒有回應。', '「營地守不住了 — 從後門出去,穿過城鎮找別的出路!」'],
-    intro: '先到車庫搜刮補給 (跟著綠色光柱)',
+    cine:['天亮了。門外沒有腳印。','「那三聲是從掩體裡面傳來的。快走！」'],
+    intro:'由西線下穿道離開營地，穿過城鎮找回救援頻道。',
   },
   '2b': {
-    map: 'town', atmos: 'dawn', cineT: 'fade', next: '3',
-    tag: '第二章', name: '城鎮突圍', start: '城鎮入口', end: ['heli', '撤離點'], win: '成功撤離!',
-    route: [['cp', '警察局'], ['fuel', '加油站'], ['radio', '廣播電台'], ['cp', '醫院']],
-    story: [
-      null,
-      { goal: '到警察局的軍械庫補充裝備', done: ['軍械庫打開了!', '地上有武器、防彈衣和彈藥 · 補給箱按 E 拿急救包 · {next}'] },
-      { goal: '到加油站,找 4 桶油加進發電機', done: ['發電機啟動,廣播電台有電了!', '{next}'] },
-      { goal: '到廣播電台呼叫救援直升機', act: '呼叫救援', done: ['「救援 2 號收到!」', '「到醫院北邊的空地發射信號彈 — 我們會去接你們。」 拿到了信號槍 · {next}', '#a6d8ff'] },
-      { goal: '到醫院補充醫療用品', done: ['抵達醫院', '補給箱按 E 補充急救包和彈藥 · {next}'] },
-      { goal: '到撤離點發射信號彈,撐到直升機抵達', act: '發射信號彈' },
+    map:'town', atmos:'dawn', cineT:'fade', next:'3',
+    tag:'第二章', name:'空頻道', start:'西城入口', end:['heli','屋外停機坪'], win:'搭上救援二號',
+    route:[['cp','運河麵包店'],['fuel','噴泉發電站'],['tune','教堂中繼站'],['radio','修道院花園'],['cp','坡道急救站']],
+    story:[null,
+      {goal:'沿西邊階梯巷走到運河麵包店',done:['今天的麵包還是熱的','櫃檯壓著鎮公所的通知。廣播系統改用噴泉廣場的備用電源。']},
+      {goal:'到噴泉廣場，找回四桶燃料',done:['街上的喇叭同時響了','雜訊蓋住了求救聲。去教堂中繼站鎖定頻道。']},
+      {goal:'經上坡巷或花園，到教堂廣場調頻',done:['救援二號，聽見了嗎？','三聲鈴。這次是活人。去修道院花園的發話機回覆。']},
+      {goal:'到花園呼叫救援二號',act:'確認直升機接應',done:['「在北面的空地等我。」','駕駛說只有一個人，背景卻有兩個人在呼吸。']},
+      {goal:'沿坡道街補給，準備守住停機坪',done:['急救站','駕駛要求先打信號。他沒說自己被咬了多久。']},
+      {goal:'在停機坪發出信號，守到直升機降落',act:'發出接應信號'},
     ],
-    intro: '進入城鎮了 — 先到警察局補充裝備 (跟著綠色光柱)',
+    intro:'沿西側階梯巷找麵包店，繞過失守的大街。',
   },
   3: {
-    map: 'harbor', atmos: 'storm', cineT: 'pilot', wreck: true, next: '4',
-    tag: '第三章', name: '血色港口', start: '墜機殘骸', end: ['boat', '碼頭'], win: '逃出生天!',
-    route: [['cp', '魚市場'], ['fuse', '配電站'], ['alarm', '吊車控制室'], ['key', '港務大樓'], ['cp', '碼頭倉庫']],
-    story: [
-      null,
-      { goal: '到魚市場搜刮補給', done: ['魚市場裡還有補給', '地上有武器和彈藥 · {next}'] },
-      { goal: '到配電站找 3 個保險絲,裝進配電箱恢復電力', done: ['電力恢復了!', '吊車控制室亮燈了 — {next}', '#ffd27a'] },
-      { goal: '到吊車控制室啟動吊車,移開擋路的貨櫃', act: '啟動吊車', on: ['吊車啟動了!', '貨櫃要 {s} 秒才會吊開,警報聲把整個港口的屍群都引來了 — 撐住!'], off: ['貨櫃吊開了!', '通往港務大樓的路打開了 — {next}'] },
-      { goal: '到港務大樓拿巡邏艇鑰匙', act: '拿起巡邏艇鑰匙', done: ['拿到巡邏艇鑰匙','港務電台只收到三聲敲擊，接著是地鐵的報站鈴。 · {next}', '#ffd27a'] },
-      { goal: '到碼頭倉庫做最後補給', done: ['碼頭倉庫', '最後的補給了 · {next}'] },
-      { goal: '到碼頭發動巡邏艇,撐到引擎暖機完成', act: '發動引擎' },
+    map:'harbor', atmos:'storm', cineT:'pilot', wreck:true, next:'4',
+    tag:'第三章', name:'黑潮倒灌', start:'墜機卸貨道', end:['boat','南岸巡邏艇'], win:'離開淹水港區',
+    route:[['cp','鐵路調車場'],['valve','排水泵群'],['fuse','中央倉庫'],['alarm','吊車操控台'],['key','冷藏市場'],['cp','西側棧橋']],
+    story:[null,
+      {goal:'離開殘骸，沿鐵路進入調車場',done:['港區防汛警報','抽水泵過載，地下倉庫正在進水。去貨櫃堆場調整壓力。']},
+      {goal:'穿過堆場，重新分配泵壓',done:['水位開始下降','抽水聲停了。貨櫃裡的敲擊聲卻越來越密。']},
+      {goal:'從北巷進入倉庫，裝回三枚保險絲',done:['吊車通電','通往冷藏市場的貨道上，吊著一只不停搖晃的貨櫃。']},
+      {goal:'穿過倉庫南門，啟動碼頭吊車',act:'升起貨櫃',on:['有人在貨櫃裡！','吊索還要拉 {s} 秒。別讓屍群從堆場包圍你們。'],off:['吊索停了','沿海側貨道往西，進冷藏市場找船鑰匙。']},
+      {goal:'去冷藏市場拿船鑰匙',act:'取出巡邏艇鑰匙',done:['鑰匙上掛著飯店行李牌','「霧港大飯店，凌晨兩點十三分退房。」收音機裡響起地鐵的報站鈴。']},
+      {goal:'繞到西側棧橋做最後補給',done:['海上只剩一盞燈','碼頭快要被淹沒了。沿岸找巡邏艇。']},
+      {goal:'發動巡邏艇，抵擋引擎聲引來的屍群',act:'發動引擎'},
     ],
-    cine: ['「離開城市了…前面就是港口。」', '駕駛突然抽搐、咬向操縱桿 — 他早就被咬過了!'],
-    intro: '直升機墜毀在港口 — 先到魚市場搜刮補給 (跟著綠色光柱)',
+    cine:['救援二號飛入暴風雨。駕駛的袖口一直在滴血。','「鬆手！下面是港口……抓緊！」'],
+    intro:'穿過鐵路調車場，排水、恢復供電，再往南岸逃生。',
   },
   4: {
-    map: 'portcity', atmos: 'dawn', cineT: 'dock', dock: true, gate: true, next: '5',
-    tag: '第四章', name: '霧港之城', start: '渡輪碼頭', end: ['train', '地鐵月台'], win: '搭上列車了!',
-    route: [['cp', '漁市場'], ['code', '海景飯店'], ['alarm', '電車總站'], ['cp', '舊城廣場']],
-    story: [
-      null,
-      { goal: '沿著濱海大道往東,再順著海岸公路到漁市場', done: ['漁市場', '攤位上還有武器和彈藥 · 補給箱按 E 拿急救包 · 海岸公路被車禍堵死了 — {next}'] },
-      { goal: '穿過後巷,進海景飯店 — 電車總站的鑰匙鎖在櫃台的保險箱裡', done: ['保險箱打開了!', '拿到電車總站的鑰匙 — 從飯店後門出去,穿過中庭花園 — {next}', '#ffd27a'] },
-      { goal: '沿著電車大街到電車總站,啟動電源升起鐵捲門', act: '啟動總站電源', on: ['電源啟動了!', '鐵捲門要 {s} 秒才會完全升起,警報把整座城的屍群都引來了 — 撐住!'], off: ['鐵捲門升起來了!', '往北走 — {next}'] },
-      { goal: '穿過北大道,爬上階梯到舊城廣場做最後補給', done: ['廣場上的末班車告示','北環線 02:13。有人用紅筆在下面寫了「別坐到終點」。 · {next}'] },
-      { goal: '沿著地鐵站街走下地鐵站,到月台按緊急呼叫鈕叫列車', act: '按下緊急呼叫鈕' },
+    map:'portcity', atmos:'dawn', cineT:'dock', dock:true, gate:true, next:'5',
+    tag:'第四章', name:'無人退房', start:'渡輪碼頭', end:['train','末班車月台'], win:'末班車已離站',
+    route:[['radio','海濱失物台'],['cp','封鎖漁市場'],['guest','霧港大飯店'],['key','中庭寄物處'],['alarm','電車總站'],['cp','舊城廣場']],
+    story:[null,
+      {goal:'沿海堤到失物台，播放留言',act:'播放最後一則留言',done:['「請替我保管行李。」','留言來自飯店夜班站長。那把車站鑰匙，沒跟他一起上船。']},
+      {goal:'穿過連環車禍旁的漁市場',done:['魚攤上的交班單','站長住在霧港大飯店。從市場後巷進去。']},
+      {goal:'在飯店查明站長的房號，取回寄物牌',done:['寄物牌上有一行刻字','「中庭等我，別坐最後一班。」背後印著你們四個人的名字。']},
+      {goal:'穿過後門，去中庭領取車站鑰匙',act:'打開寄物櫃',done:['總站鑰匙','遠處電車的鈴聲響了三次。沿軌道繞過出軌車廂。']},
+      {goal:'到電車總站升起鐵捲門',act:'啟動總站電源',on:['整條街都亮了','守住總站 {s} 秒，等鐵捲門升起！'],off:['北大道已開放','沿階梯走上舊城廣場。']},
+      {goal:'前往舊城廣場補給',done:['末班車公告','02:13，北環站。有人把所有回程時刻都刮掉了。']},
+      {goal:'沿地鐵站街下樓，呼叫末班車',act:'按下月台呼叫鈕'},
     ],
-    cine: ['巡邏艇在霧裡開了一整夜,天亮時駛進了一座海邊的城市。', '「這裡也淪陷了…上岸,地鐵還有列車在跑,去地鐵站!」'],
-    intro: '上岸了 — 沿著濱海大道往東走 (跟著綠色光柱)',
+    cine:['霧港的燈還亮著。旅館每天都有人入住。','「渡輪的名冊上，沒有一個人退房。」'],
+    intro:'沿海堤找失物台。循著行李牌，查清末班車的來歷。',
   },
   5: {
     map: 'tunnel', atmos: 'underground', cineT: 'tunnel', near: true, gate: true, shock: true, next: null,
@@ -335,9 +336,9 @@ function zmBuildRoute(E0, S0) {
   for (const k in PTS) if (k !== 'tsp') cand.push(PTS[k]);
   for (const n of NAV.nodes) if (Math.round(n.x) % 10 === 0 && Math.round(n.z) % 10 === 0) cand.push([n.x, n.z]);
   const C = cand.filter(p => !zmInRoomXZ(p[0], p[1], 3) && zmComp(p[0], p[1]) === comp && areaFree(p[0], p[1], 1.2, topGround(p[0], p[1])));
-  let best = null, bs = -1e9;
+  let best = campaignRoute(S,E,comp), bs = -1e9;
   const FR = (MAPDEFS[CUR_MAP] || {}).zmRoute;   // 線性地圖:路線固定
-  if (FR && FR.length === zmCh().route.length + 1) best = FR.map(p => p.slice()).concat([E]);
+  if (!best && FR && FR.length === zmCh().route.length + 1) best = FR.map(p => p.slice()).concat([E]);
   for (let tr = 0; tr < (best ? 0 : 500); tr++) {
     const r = [S]; let ok = true;
     for (let k = 0; k < zmCh().route.length && ok; k++) {
@@ -642,11 +643,11 @@ function zmTrainTick(dt) {
 // ---------------------------------------------------------------------
 //  解謎任務點:同步斷路器 (三個開關要同時合上)、密碼鎖 (找紙條湊出密碼)
 // ---------------------------------------------------------------------
-const ZM_PUZ = { switch: { n: 3, hold: 15 }, code: { n: 3 }, signal: { n: 3 } };
+const ZM_PUZ = { ...CAMPAIGN_TRIALS, switch: { n: 3, hold: 15 }, code: { n: 3 }, signal: { n: 3 } };
 function zmPuzStart(P) {
   const K = ZM_PUZ[P.kind], comp = zmComp(P.x, P.z), lock = (MAPDEFS[CUR_MAP] || {}).zmLocked || (() => false);
   const N = NAV.nodes.filter(n => { const d = Math.hypot(n.x - P.x, n.z - P.z); return d > 12 && d < 36 && n.c === comp && !lock(n.x, n.z) && !zmInRoomXZ(n.x, n.z, 1); });
-  const items = CUR_MAP === 'tunnel' ? metroItems(P.kind) : [];
+  const items = CAMPAIGN_TRIALS[P.kind] ? campaignItems(P) : CUR_MAP === 'tunnel' ? metroItems(P.kind) : [];
   for (let k = 0; k < 600 && items.length < K.n; k++) {
     const n = pick(N); if (!n) break; const y = n.y != null ? n.y : topGround(n.x, n.z);
     if (items.some(c => Math.hypot(c.x - n.x, c.z - n.z) < (k < 300 ? 11 : 7))) continue;
@@ -654,13 +655,13 @@ function zmPuzStart(P) {
   }
   while (items.length < K.n) items.push({ x: P.x + rand(-5, 5), y: P.y, z: P.z + rand(-5, 5), on: 0, read: 0, d: (Math.random() * 10) | 0 });
   ZM.puz = { P, k: P.kind, items };
-  if (!ZM.metro || P.kind === 'switch') ZM.hordeT = game.time + 8;
+  if (P.kind === 'switch' || (!ZM.metro && !CAMPAIGN_TRIALS[P.kind])) ZM.hordeT = game.time + 8;
   zmPuzBuild(); zmPuzFx(); zmPuzSend();
 }
 function zmPuzData() { const Z = ZM.puz; if (!Z) return null; return { bypass:Z.bypass||0, t: 'zpz', i: ZM.pts.indexOf(Z.P), k: Z.k, it: Z.items.map(c => [r2n(c.x), r2n(c.y), r2n(c.z), c.on ? r2n(c.on) : 0, c.read | 0, c.d]) }; }
 function zmPuzSend() { if (ZM.puz) NET.ev(zmPuzData()); }
 function zmPuzFromNet(d) {
-  if (d.done) { zmPuzClear(); return; }
+  if (d.done) { campaignFinish(ZM.puz); zmPuzClear(); return; }
   const Z = ZM.puz, P = ZM.pts[d.i]; if (!P) return;
   if (!Z || Z.P !== P) { zmPuzClear(); ZM.puz = { P, k: d.k, bypass:d.bypass, items: d.it.map(r => ({ x: r[0], y: r[1], z: r[2], on: r[3], read: r[4], d: r[5] })) }; zmPuzBuild(); zmPuzFx(); return; }
   Z.bypass = d.bypass;
@@ -668,7 +669,9 @@ function zmPuzFromNet(d) {
 }
 function zmPuzFx() {
   const Z = ZM.puz; if (!Z) return;
-  if (Z.k === 'switch') HUD.center('斷路器跳掉了!', `附近有 ${Z.items.length} 個斷路器 (藍色光柱) — 合上後 ${ZM_PUZ.switch.hold} 秒就會跳開,要同時全部合上才行,分頭行動!`, 6, '#7ad8ff');
+  const trial=CAMPAIGN_TRIALS[Z.k];
+  if (trial) HUD.center(trial.title,trial.hint,7,'#ffda96');
+  else if (Z.k === 'switch') HUD.center('斷路器跳掉了!', `附近有 ${Z.items.length} 個斷路器 (藍色光柱) — 合上後 ${ZM_PUZ.switch.hold} 秒就會跳開,要同時全部合上才行,分頭行動!`, 6, '#7ad8ff');
   else if (Z.k === 'signal') HUD.center('停駛列車仍在報站','按 E 依發車時間從早到晚確認三班車。按錯會重置，警報會引來屍群。',7,'#7ad8ff');
   else if (CUR_MAP === 'tunnel') HUD.center('樓梯門禁鎖死','找齊三張值班密碼條，回到保險箱取門卡。也能按樓梯旁的紅色開關，守住 24 秒。',7,'#ffd27a');
   else HUD.center('保險箱上了密碼鎖!', `密碼的 ${Z.items.length} 個數字寫在附近的紙條上 (黃色光柱) — 找到紙條按 E 查看,湊齊後回保險箱輸入`, 6, '#ffd27a');
@@ -676,6 +679,7 @@ function zmPuzFx() {
 }
 function zmPuzBuild() {
   const Z = ZM.puz, M = zmMats(); if (!Z) return;
+  if(CAMPAIGN_TRIALS[Z.k]) { campaignBuildTrial(Z); return; }
   if (!M.brk) {
     M.brk = std({ color: 0x59626b, metalness: 0.55, roughness: 0.5 }); M.brkH = std({ color: 0x1c1c1c, roughness: 0.6 }); M.brkK = std({ color: 0xc02a20, roughness: 0.5 });
     M.desk = std({ color: 0x6a4a30, roughness: 0.8 });
@@ -706,12 +710,14 @@ function zmPuzBuild() {
 }
 function zmPuzClear() {
   const Z = ZM.puz; if (!Z) return;
+  if(Z.root) campaignDispose(Z);
   for (const c of Z.items) if (c.g) { if(c.label){c.label.material.map.dispose();c.label.material.dispose();} scene.remove(c.g); const i = ZM.meshes.indexOf(c.g); if (i >= 0) ZM.meshes.splice(i, 1); }
   ZM.puz = null;
 }
 function zmPuzTick() {
   const Z = ZM.puz; if (!Z) return;
   const t = game.time;
+  if(CAMPAIGN_TRIALS[Z.k]) { campaignTrialTick(Z); return; }
   for (const c of Z.items) {
     if (Z.k === 'switch') {
       const on = c.on > t; if (c.lever) c.lever.rotation.x = on ? -2.4 : -0.5;
@@ -733,6 +739,7 @@ function zmPuzNear(a) {
   const Z = ZM.puz; if (!Z || !a || !a.alive || a.downed || game.state !== 'live') return null;
   const t = game.time;
   if (Z.bypass || a.zmPin || a.zCaged) return null;
+  if(CAMPAIGN_TRIALS[Z.k])return campaignNear(Z,a);
   if (ZM.metro && Z.k==='code' && a.pos.distanceTo(ZM.metro.panel.position)<2.1) return 'override';
   if (Z.k === 'code' && Z.items.every(c => c.read)) return Math.hypot(a.pos.x - Z.P.ox, a.pos.z - Z.P.oz) < 2.3 && Math.abs(a.pos.y - Z.P.y) < 1.6 ? 'pad' : null;
   for (const c of Z.items) { if (Z.k === 'switch' ? c.on > t : c.read) continue; if (Math.hypot(c.x - a.pos.x, c.z - a.pos.z) < 1.9 && Math.abs(c.y - a.pos.y) < 1.6) return c; }
@@ -741,6 +748,7 @@ function zmPuzNear(a) {
 function zmPuzUse(a) {
   const Z = ZM.puz, c = zmPuzNear(a); if (!Z || !c) return false;
   const t = game.time;
+  if(CAMPAIGN_TRIALS[Z.k])return campaignUse(Z,c,a);
   if (c === 'override') {
     Z.bypass=t+24; ZM.hordeSpot=null; ZM.hordeT=t+2; ZM.hordeLeft+=8;
     zmPuzSend(); return true;
@@ -763,9 +771,10 @@ function zmPuzUse(a) {
   }
   zmPuzSend(); return true;
 }
-function zmPuzDone() { const Z = ZM.puz; if (!Z) return; const P = Z.P; zmPuzClear(); NET.ev({ t: 'zpz', done: 1 }); zmAdvance(P, null); }
+function zmPuzDone() { const Z = ZM.puz; if (!Z) return; const P = Z.P; campaignFinish(Z); zmPuzClear(); NET.ev({ t: 'zpz', done: 1 }); zmAdvance(P, null); }
 function zmPuzTop() {
   const Z = ZM.puz, t = game.time, N = Z.items.length;
+  if(CAMPAIGN_TRIALS[Z.k])return campaignTop(Z);
   if (Z.k === 'switch') { const on = Z.items.filter(c => c.on > t).length; return `<b style="color:#7ad8ff">合上斷路器 (${on}/${N})</b> · 合上後 ${ZM_PUZ.switch.hold} 秒會跳開,要同時全部合上`; }
   if (Z.k==='signal') return '<b style="color:#7ad8ff">依發車時間由早到晚按 E</b>　'+Z.items.filter(c=>c.read).length+'/3　·　月台兩端與中央各一台';
   if (Z.bypass) return '<b style="color:#ff9955">緊急開門中，守住樓梯 '+Math.max(0,Math.ceil(Z.bypass-t))+' 秒</b>';
@@ -777,6 +786,7 @@ function zmPuzTop() {
 function zmBotPuz(b) {
   const Z = ZM.puz; if (!Z || b.downed || b.zmPin || b.zHeal) return false;
   const t = game.time;
+  if(CAMPAIGN_TRIALS[Z.k])return campaignBot(Z,b);
   if (Z.bypass) {
     if(!b.curGoal?.watch) {
       const p=[Z.P.x+rand(-4,4), Z.P.z+rand(-3,3)];
@@ -937,7 +947,7 @@ function zmBuildProps() {
     if (P.act) zmActProp(P);
     if (P.kind === 'start' && zmCh().wreck) zmWreckAt(P);
     if (ZM_COLL[P.kind]) zmGenProp(P);
-    if (ZM_PUZ[P.kind]) zmPuzProp(P);
+    if (ZM_PUZ[P.kind] && !CAMPAIGN_TRIALS[P.kind]) zmPuzProp(P);
     if (zmEvac(P.kind)) { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
     if (P.kind === 'alarm') {
       // 警報器:鐵柱 + 會轉的紅燈
@@ -949,13 +959,14 @@ function zmBuildProps() {
       zmAddMesh(g); P.siren = lamp;
     }
   }
+  if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
 }
 // 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
 function zmActSpot(P) {
-  if (NET.client) return;
+  if (NET.client || CAMPAIGN_TRIALS[P.kind]) return;
   if (CUR_MAP === 'tunnel') { P.ox = P.x + 1.25; P.oz = P.z; return; }
-  for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, r = rand(1.5, 3.5), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = topGround(x, z); if (Math.abs(y - P.y) < 0.4 && boxFree(x, z, 0.9, y + 0.05, y + 1.6) && isWalkCell(x, z)) { P.ox = x; P.oz = z; return; } }
+  for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, r = rand(1.5, 3.5), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = topGround(x, z); if (Math.abs(y - P.y) < 0.4 && boxFree(x, z, 0.9, y + 0.05, y + 1.6) && isWalkCell(x, z) && los(P.x,P.y+1.3,P.z,x,y+1,z)) { P.ox = x; P.oz = z; return; } }
 }
 function zmActProp(P) {
   const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
@@ -1211,6 +1222,7 @@ function zmWeatherClear() {
 }
 function zmClear() {
   Snd.setRain(false);
+  campaignDispose(ZM.campaign); ZM.campaign=null;
   metroClear();
   zmWeatherClear();
   zmCageClear(); zmRemoveRoom(); zmPuzClear(); ZM.shockSeen = 0;
@@ -1339,7 +1351,7 @@ function zmStart() {
   else if (ek === 'truck') { ZM.room = null; const D = MAPDEFS[CUR_MAP].zmTruck; zmBuildRoute(D ? D.E.slice() : zmFindHeliSpot()); }
   else if (ek === 'train') { ZM.room = null; const T = zmTrainDef(); zmBuildRoute(T ? T.E.slice() : zmFindHeliSpot()); }
   else if (ek === 'exit') {   // 從第一章的地下掩體出發,走到地圖另一頭的出口
-    let R = ZMC.room && ZMC.room.map === CUR_MAP ? ZMC.room : null;
+    let R = ZMC.room && ZMC.room.map === CUR_MAP ? ZMC.room : {...MAPDEFS.dust.zmRoom, y:0};
     if (R && !zmRoomFits(R.cx, R.cz, R.rot)) R = null;
     if (!R) R = zmFindRoom();
     if (R) { ZM.room = Object.assign({}, R); zmBuildRoom(ZM.room); const [fx, fz] = zmRoomAxes(R.rot), dd = (R.rot % 2 ? zmRoomHalf(R.rot)[0] : zmRoomHalf(R.rot)[1]); zmBuildRoute(zmFindExit([R.cx + fx * (dd + 2), R.cz + fz * (dd + 2)]), [R.cx + fx * (dd + 2.5), R.cz + fz * (dd + 2.5)]); }
@@ -2081,7 +2093,7 @@ function zmBotRoom(b) {
   const leadIn = !lead || zmInRoom(lead) || Math.hypot(lead.pos.x - R.cx, lead.pos.z - R.cz) < 14 || ZM.stage === ZM.pts.length - 1;
   if (!leadIn) return false;
   if (inMe) {
-    if (ZM.metro && zmSv().some(o=>!o.isBot && zmStanding(o)) && !S.out.length) {
+    if ((ZM.metro || ZM.campaign) && zmSv().some(o=>!o.isBot && zmStanding(o)) && !S.out.length) {
       if (!g || !g.room) { b.curGoal={p:zmRoomGoal(b),room:1}; setBotGoal(b,...b.curGoal.p); }
       return true;
     }
@@ -2283,11 +2295,12 @@ function zmTick(dt) {
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
+  if(ZM.campaign) campaignTick(ZM.campaign);
   metroTick(); zmDoorAnim(dt); zmCageAnim(); zmGateTick(); zmPuzTick(); zmShockTick(dt); zmAmbience(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt);
   { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
-    ZM.beam.visible = !!P && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
+    ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
     ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
   }
   if (NET.client || game.state !== 'live') return;
@@ -2686,7 +2699,7 @@ function zmHUD() {
       const fz = ZM.fuel && ZM.fuel.P.kind === 'fuse';
       if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : '<b style="color:#ffd27a">按 E 把油倒進發電機</b>') : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
       else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按 E 撿起油桶</b>');
-      { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? '合上斷路器' : '查看紙條'}</b>`); }
+      { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${CAMPAIGN_TRIALS[ZM.puz.k] ? campaignLabel(ZM.puz,pz) : pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? '合上斷路器' : '查看紙條'}</b>`); }
       if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
       { const C = zmCageNear(p); if (C) bits.push(`<b style="color:#7ad8ff">按 E 打開籠門,救出 ${esc(C.who ? C.who.name : '隊友')}</b>`); }
       if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按 E 補給</b>');
@@ -2713,7 +2726,7 @@ function zmRadar(c) {
   c.strokeStyle = 'rgba(120,255,140,.9)'; c.lineWidth = 0.9; c.beginPath(); c.arc(N.x, N.z, N.kind === 'end' ? 9 : 7, 0, TAU); c.stroke();
   for (const P of ZM.pts) if (P.crate && P.i <= ZM.stage) { c.fillStyle = '#ffd27a'; c.fillRect(P.crate.x - 1.2, P.crate.z - 1.2, 2.4, 2.4); }
   for (const C of ZM.cages || []) if (!C.open) { c.fillStyle = '#7ad8ff'; c.fillRect(C.x - 1.8, C.z - 1.8, 3.6, 3.6); }
-  if (ZM.puz) { const t = game.time; for (const q of ZM.puz.items) { if (ZM.puz.k === 'switch' ? q.on > t : q.read) continue; c.fillStyle = ZM.puz.k === 'switch' ? '#5ac8ff' : '#ffd24a'; c.fillRect(q.x - 1.6, q.z - 1.6, 3.2, 3.2); } }
+  if (ZM.puz) { const t = game.time; for (const q of ZM.puz.items) { if (CAMPAIGN_TRIALS[ZM.puz.k] ? ZM.puz.k==='guest' && q.read : ZM.puz.k === 'switch' ? q.on > t : q.read) continue; c.fillStyle = ZM.puz.k === 'switch' ? '#5ac8ff' : '#ffd24a'; c.fillRect(q.x - 1.6, q.z - 1.6, 3.2, 3.2); } }
   if (ZM.fuel) { c.fillStyle = ZM.fuel.P.kind === 'fuse' ? '#ffd24a' : '#ff4a3a'; for (const q of ZM.cans) { const o = q.carrier ? q.carrier.pos : q; c.fillRect(o.x - 1.4, o.z - 1.4, 2.8, 2.8); } }
   const R = ZM.room; if (R && R.boxes) { c.strokeStyle = 'rgba(255,210,122,.95)'; c.lineWidth = 1.2; c.strokeRect(R.cx - R.hx, R.cz - R.hz, R.hx * 2, R.hz * 2); }
   for (const P of ZM.pools) { c.fillStyle = 'rgba(140,255,40,.6)'; c.beginPath(); c.arc(P.x, P.z, P.r, 0, TAU); c.fill(); }

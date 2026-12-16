@@ -129,6 +129,7 @@ function doorTop(x1, z1, x2, z2, y, top = 7.5, mat = 'wall2') { addBlock(x1, z1,
 const MAPDEFS = {
   // ---------------- 沙漠2 (原本的地圖,修正中路直線視線) ----------------
   dust: {
+    zmRoom: {cx:-58,cz:-44,rot:1},
     name: '沙漠2', sub: 'de_dust2 風格',
     walk: [
       [-22, 50, 24, 76], [24, 54, 56, 66], [46, 36, 56, 54], [46, -36, 64, 36], [64, 18, 70, 34], [26, -66, 66, -36],
@@ -461,13 +462,12 @@ const MAPDEFS = {
       [-72, 22, -10, 26],    // 軌道 (月台門後面)
     ],
     layout: { x0: -72, z0: -76, w: 138, h: 156 }, bounds: { minX: -71, maxX: 65.4, minZ: -76.4, maxZ: 79 },
-    noDecor: (x, z) => x < -25 && z > 21 && z < 51,
+    noDecor: (x, z) => (x < -25 && z > 21 && z < 51) || (x >= -34 && x <= 2 && z >= -44 && z <= -20),
     seaSouth: true, farSkip: (x, z) => x > 50 || (x < -50 && Math.abs(z - 24) < 30),
     sites: { A: { x1: 0, z1: 62, x2: 30, z2: 76, plant: [20, 70] }, B: { x1: 26, z1: -42, x2: 48, z2: -22, plant: [37, -32] } },
     spawn: { T: { x: -56, z: -70 }, CT: { x: -48, z: 34 } },
     hostages: [[-18, -30], [-16, -30], [-20, -28], [-14, -28]], hostageRoom: [-18, -30], rescue: { x: -48, z: 34, r: 8 },
     pts: { tsp: [-56, -70], ctsp: [-48, 34], A: [26, 68], B: [37, -32] },
-    zmRoute: [[-56, -70], [37, -32], [-18, -35], [54, 17], [26, 68]],
     zmGate: [44, 32.6, 56, 33.4, 4.6],
     zmTrain: { x1: -65, x2: -31, z1: 22.3, z2: 25.9, dz: 26.15, doors: [-62, -55, -48, -41, -34], E: [-48, 32] },
     theme: { tex: { wall: 'wall_town', wall2: 'wall_brick', ground: 'ground_asphalt', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.56, wall2: 0.44, concrete: 0.46 }, sun: 0xfff0dc, sunI: 2.4, hemi: [0xbcd4ea, 0x8a8070, 0.72], fog: 0xc4d2dc, fogD: 0.0026, sunDir: [0.45, 0.6, -0.5] },
