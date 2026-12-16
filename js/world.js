@@ -353,16 +353,36 @@ function addBarrel(x, z, red) {
 function addCar(x, z, ry) {
   const L = 4.2, Wd = 1.8;
   const ax = Math.abs(Math.sin(ry)) > 0.5;
-  boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: 1.45, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel' });
+  boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: 1.45, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel', carYaw: ry });
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; DECOR.add(g);
-  lb(g, Wd, 0.55, L, MATS.carPaint, 0, 0.62, 0);
-  lb(g, Wd - 0.1, 0.48, L * 0.5, MATS.carPaint, 0, 1.13, 0.15);
-  lb(g, Wd - 0.08, 0.38, 0.05, MATS.glass, 0, 1.12, -0.97);
-  lb(g, Wd - 0.08, 0.36, 0.05, MATS.glass, 0, 1.12, 1.25);
-  for (const s of [-1, 1]) lb(g, 0.05, 0.34, L * 0.44, MATS.glass, s * (Wd / 2 - 0.04), 1.13, 0.15);
-  lb(g, Wd + 0.04, 0.16, 0.12, MATS.metalCap, 0, 0.45, -L / 2);
-  lb(g, Wd + 0.04, 0.16, 0.12, MATS.metalCap, 0, 0.45, L / 2);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18), MATS.tire); t.rotation.z = Math.PI / 2; t.position.set(sx * (Wd / 2 - 0.05), 0.33, sz * L * 0.32); g.add(t); }
+  // 車體由下至上收窄，擋風玻璃與車柱沿同一條斜線。
+  const shell = (w, h, l, y, z, topW, topL, m) => {
+    const mesh = lb(g,w,h,l,m,0,y,z), geo = mesh.geometry, p = geo.attributes.position;
+    for (let i=0; i<p.count; i++) if (p.getY(i)>0) p.setXYZ(i,p.getX(i)*topW,p.getY(i),p.getZ(i)*topL);
+    geo.computeVertexNormals();
+  };
+  shell(1.8,0.51,4.2,0.595,0,0.96,0.97,MATS.carPaint);
+  shell(1.7,0.52,2.65,1.11,0.14,0.84,0.63,MATS.glass);
+  shell(1.46,0.075,1.71,1.404,0.14,0.94,0.95,MATS.carPaint);
+  MATS.tailLight ||= std({color:0x872318,roughness:0.28});
+  lb(g,0.82,0.21,0.06,MATS.grille,0,0.66,-2.063);
+  lb(g,0.43,0.14,0.04,MATS.ac,0,0.62,2.085);
+  for (const s of [-1,1]) {
+    lb(g,0.39,0.19,0.068,MATS.ac,0.644*s,0.675,-2.06);
+    lb(g,0.36,0.16,0.063,MATS.tailLight,0.66*s,0.688,2.06);
+    lb(g,0.17,0.09,0.17,MATS.metalCap,0.924*s,0.94,-0.83);
+    lb(g,0.04,0.11,3.97,MATS.grille,0.897*s,0.41,0);
+    rod(g,new V3(s*0.85,0.85,0.21),new V3(s*0.714,1.37,0.21),0.051,MATS.metalCap);
+    for (const end of [-1,1]) {
+      rod(g,new V3(s*0.85,0.85,0.14+end*1.325),new V3(s*0.714,1.37,0.14+end*0.835),0.057,MATS.carPaint);
+      const z = end*1.34;
+      rod(g,new V3(0.74*s,0.335,z),new V3(0.97*s,0.335,z),0.335,MATS.tire);
+      rod(g,new V3(0.95*s,0.335,z),new V3(0.975*s,0.335,z),0.19,MATS.metalCap);
+      rod(g,new V3(0.97*s,0.335,z),new V3(0.985*s,0.335,z),0.083,MATS.grille);
+      if (s===1) lb(g,1.81,0.13,0.15,MATS.metalCap,0,0.43,end*2.08);
+      lb(g,0.045,0.037,0.17,MATS.metalCap,s*0.88,0.766,0.45+end*0.52);
+    }
+  }
 }
 const bagMatrices = [];
 function addSandbags(x1, z1, x2, z2, h = 0.85) {
@@ -433,19 +453,24 @@ function buildLayout() {
   return rects;
 }
 // 沿牆面自動擺放窗戶、門、冷氣、管線、壁燈
+const streetFronts = [];
 function decorateFace(b, face, runs) {
   const H = b.max.y - b.min.y; if (H < 4) return;
   for (const [a0, a1] of runs) {
     if (a1 - a0 < 5) continue;
+    const occupied = [];
+    streetFronts.push({ b, face, a0, a1, occupied });
     for (let p = a0 + srange(2.5, 4); p < a1 - 2.2; p += srange(6, 10)) {
       const X = face === '-x' ? b.min.x : face === '+x' ? b.max.x : face === '-z' ? b.min.z : b.max.z;
       const r = srand(), nd = typeof MAPDEFS !== 'undefined' && MAPDEFS[game.map] && MAPDEFS[game.map].noDecor;
       if (nd && (face[1] === 'x' ? nd(X, p) : nd(p, X))) continue;
+      const decorCount = DECOR.children.length;
       if (r < 0.42 && H >= 6) addWindow(face, X, p, srange(3.4, 4.2));
       else if (r < 0.5 && H >= 5) { addDoor(face, X, p); if (srand() < 0.4) addAwning(face, X, p, 2.95); }
       else if (r < 0.58) addAC(face, X, p, srange(2.5, 3.2));
       else if (r < 0.65) addPipe(face, X, p, Math.min(H, 8));
       else if (r < 0.7) addLamp(face, X, p, 2.9);
+      if (DECOR.children.length !== decorCount) occupied.push({ p, high: r < 0.42 && H >= 6 });
     }
   }
 }
@@ -564,6 +589,7 @@ function buildMap(def) {
     const tm = new THREE.Mesh(tg, tmat); tm.receiveShadow = true; tm.renderOrder = -2; scene.add(tm);
   }
   // ---- 建築量體 (由可行走區域的補集自動生成) ----
+  streetFronts.length = 0;
   const rects = buildLayout(), { w, h } = LAYOUT;
   for (const [cx, cz, ww, hh] of rects) {
     const border = cx === 0 || cz === 0 || cx + ww === w || cz + hh === h, area = ww * hh;

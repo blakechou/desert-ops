@@ -503,12 +503,15 @@ function zmMats() {
   if (ZM_GEO) return ZM_GEO;
   const c = makeCanvas(64, 64), g = c.getContext('2d');
   g.fillStyle = '#e8e6df'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#c4161c'; g.fillRect(24, 10, 16, 44); g.fillRect(10, 24, 44, 16);
+  const column = makeCanvas(4, 128), cg = column.getContext('2d'), fade = cg.createLinearGradient(0,0,0,128);
+  fade.addColorStop(0,'#ffffff00'); fade.addColorStop(0.54,'#ffffff7d'); fade.addColorStop(1,'#ffffff');
+  cg.fillStyle=fade; cg.fillRect(0,0,4,128);
   ZM_GEO = {
     can: new THREE.BoxGeometry(0.42, 0.26, 0.22), kit: new THREE.BoxGeometry(0.34, 0.12, 0.26), crate: new THREE.BoxGeometry(1.1, 0.5, 0.7),
     canM: std({ color: 0x4a5236, roughness: 0.6, metalness: 0.4 }), crateM: std({ color: 0x5b4a33, roughness: 0.9 }),
     kitM: std({ map: canvasTex(c, { srgb: true, repeat: false }), roughness: 0.6 }),
     beam: new THREE.CylinderGeometry(0.55, 0.55, 40, 16, 1, true),
-    beamM: new THREE.MeshBasicMaterial({ color: 0x70ff90, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+    beamM: new THREE.MeshBasicMaterial({ map: canvasTex(column, {repeat:false}), color: 0x70ff90, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     pool: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
     poolM: new THREE.MeshBasicMaterial({ color: 0x8cff2a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false }),
     spitM: new THREE.SpriteMaterial({ map: TEX.spark, color: 0x9cff3a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }),
@@ -535,6 +538,15 @@ function zmTrainMesh(L, W, dxs) {
   const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
   box(L, 0.06, W, M.trFloor, 0, 0.03, 0); box(L, 0.14, W + 0.1, M.trBody, 0, 2.66, 0); box(L - 1, 0.04, 0.32, M.trLight, 0, 2.56, 0);
   box(L, 2.6, 0.08, M.trBody, 0, 1.3, -W / 2); box(L - 1, 0.75, 0.1, MATS.glass, 0, 1.65, -W / 2); box(L, 0.22, 0.04, M.trStripe, 0, 0.85, -W / 2 - 0.05);
+  // 車窗分隔與外側壓條跟著整列車移動，保留月台側的活動門。
+  for (let x = -L/2 + 1.95; x < L/2 - 0.5; x += 1.95)
+    box(0.15, 0.85, 0.14, M.trDoor, x, 1.65, -W/2);
+  for (const y of [0.23, 1.25, 2.05, 2.48])
+    box(L, 0.045, 0.08, M.trFloor, 0, y, -W/2 - 0.055);
+  for (const x of dxs) {
+    for (const off of [-0.86, 0, 0.86]) box(0.048, 2.29, 0.05, M.trFloor, x+off, 1.2, -W/2-0.09);
+    box(1.76, 0.055, 0.05, M.trFloor, x, 2.34, -W/2-0.09);
+  }
   const dl = dxs.slice().sort((a, b) => a - b); let a0 = -L / 2;
   for (const x of dl.concat([L / 2 + 0.95])) {
     const a1 = x - 0.95, m = (a0 + a1) / 2, w = a1 - a0;
@@ -1071,6 +1083,7 @@ function zmStreetDetails(w) {
       place(paper, x + nx * out + nz * l, 0.008, z + nz * out - nx * l, random() * TAU, 0.23, 1, 0.31, 0.46 + random() * 0.5);
     }
   }
+  zmStreets(batch, place, random, selected);
   const canvas = makeCanvas(64, 64), c = canvas.getContext('2d'), fade = c.createRadialGradient(32, 32, 0, 32, 32, 32);
   fade.addColorStop(0, '#000000a8'); fade.addColorStop(0.46, '#00000060'); fade.addColorStop(1, '#00000000');
   c.fillStyle = fade; c.fillRect(0, 0, 64, 64);

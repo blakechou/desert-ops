@@ -484,7 +484,27 @@ const MAPDEFS = {
         const lean = srange(0.04, 0.1);
         for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.17 - i * 0.012, 0.2 - i * 0.012, H / 6 + 0.05, 9), MATS.palmT); s.position.set(i * i * lean * 0.12, H / 6 * (i + 0.5), 0); g.add(s); }
         const top = new V3(36 * lean * 0.12, H, 0);
-        for (let k = 0; k < 9; k++) { const f = new THREE.Group(); f.position.copy(top); f.rotation.y = k / 9 * TAU + srand() * 0.3; g.add(f); const l = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.7), MATS.palm); l.rotation.set(-Math.PI / 2 + 0.25, 0, 0); l.rotation.order = 'YXZ'; l.position.set(1.5, -0.45, 0); l.rotation.z = -0.35; f.add(l); }
+        // 彎曲的羽狀葉片，主脈和兩排小葉共用靜態幾何。
+        const leaves = [];
+        for (let k = 0; k < 9; k++) {
+          const a = k / 9 * TAU + srand() * 0.3, c = Math.cos(a), s = Math.sin(a);
+          const reach = 2.35 + 0.7 * Math.sin(k*4), droop = 1.6 + 0.83*Math.cos(k*3.5);
+          const leaf = (t, side) => {
+            const r = reach*t + Math.abs(side)*0.32;
+            const w = side*(0.09 + 0.36*Math.sin(t*Math.PI));
+            return [top.x + r*c - w*s, H + 1.95*t - droop*t*t - Math.abs(side)*(0.22+0.15*t), r*s + w*c];
+          };
+          for (let i = 0; i < 22; i++) {
+            const t = i/22, end = (i+1)/22;
+            for (const d of [-1,1]) {
+              const tip = leaf(t,d*(0.84+0.16*Math.sin(i*18+k)));
+              leaves.push(...leaf(t,0), ...tip, ...leaf(end,0), ...tip, ...leaf(end-0.015,d*0.9), ...leaf(end,0));
+            }
+          }
+        }
+        const fronds = new THREE.BufferGeometry();
+        fronds.setAttribute('position', new THREE.Float32BufferAttribute(leaves,3)); fronds.computeVertexNormals();
+        g.add(new THREE.Mesh(fronds,MATS.palm));
       };
       const post = (x, z, y = 0, arm = [0, 1]) => {   // 路燈
         const g = new THREE.Group(); g.position.set(x, y, z); DECOR.add(g);
