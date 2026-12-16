@@ -558,7 +558,7 @@ function buildMap(def) {
   let fmat = MATS.ground; if (grass) { fmat = MATS.ground.clone(); fmat.color.setRGB(0.36, 0.56, 0.22); }
   const terPal = TERRAIN && PH.ok ? (TERRAIN.palette || 'desert') : null, terMat = terPal ? terrainMat(terPal) : null;
   if (terMat) { fg.computeVertexNormals(); terrainApply(fg, terPal); fmat = terMat; }
-  const floor = new THREE.Mesh(fg, fmat); floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
+  const floor = new THREE.Mesh(fg, fmat); floor.position.y = FLOOR.max.y; floor.receiveShadow = true; floor.renderOrder = -2; scene.add(floor);
   if (TERRAIN) {
     const TSX = MAP.maxX - MAP.minX + 30, TSZ = MAP.maxZ - MAP.minZ + 30, st = def.terStep || (TSX * TSZ > 500000 ? 3 : 2), tg = new THREE.PlaneGeometry(TSX, TSZ, Math.round(TSX / st), Math.round(TSZ / st)); tg.rotateX(-Math.PI / 2);
     tg.translate((MAP.minX + MAP.maxX) / 2, 0, (MAP.minZ + MAP.maxZ) / 2);
@@ -595,7 +595,7 @@ function buildMap(def) {
     const border = cx === 0 || cz === 0 || cx + ww === w || cz + hh === h, area = ww * hh;
     const H0 = border ? 12 : area > 300 ? srange(8.5, 11) : srange(6.5, 8.5);
     const x1 = LAYOUT.x0 + cx, z1 = LAYOUT.z0 + cz, H = def.blockH ? def.blockH(x1, z1, ww, hh, H0) : H0;
-    const b = addBlock(x1, z1, x1 + ww, z1 + hh, H, srand() < 0.5 ? 'wall' : 'wall2', 0, { trim: H > 1 });
+    const b = addBlock(x1, z1, x1 + ww, z1 + hh, H - FLOOR.max.y, srand() < 0.5 ? 'wall' : 'wall2', FLOOR.max.y, { trim: H > 1 });
     for (const f of ['-x', '+x', '-z', '+z']) decorateFace(b, f, faceRuns(cx, cz, ww, hh, f));
   }
   def.build();
@@ -603,7 +603,7 @@ function buildMap(def) {
   addRubble(320);
   buildFar(def);
   bakeObject(DECOR); flushStatic(); foliFlush(); grassBuild(terPal);
-  buildGroundOverlay();
+  if (!def.floorY) buildGroundOverlay();
 }
 
 // ======================================================================
@@ -636,13 +636,13 @@ function boxFree(x, z, r, y0, y1) {
 }
 function groundAt(x, z, y) {
   if (BSPW) return bspGroundAt(x, z, y);
-  let best = TERRAIN ? terrainH(x, z) : 0;
+  let best = TERRAIN ? terrainH(x, z) : FLOOR.max.y;
   for (const b of queryBoxes(x, z, x, z)) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && b.max.y <= y + 0.05 && b.max.y > best) best = b.max.y;
   return best;
 }
 function surfaceUnder(a) {
   if (BSPW) return bspSurface(a);
-  const ground = ['town', 'harbor', 'portcity'].includes(game.map) ? 'concrete' : 'sand';
+  const ground = ['town', 'harbor', 'portcity', 'tunnel'].includes(game.map) ? 'concrete' : 'sand';
   if (a.pos.y < 0.05) return ground;
   for (const b of queryBoxes(a.pos.x - PR, a.pos.z - PR, a.pos.x + PR, a.pos.z + PR)) {
     if (Math.abs(b.max.y - a.pos.y) > 0.06) continue;
@@ -735,7 +735,7 @@ function buildNav() {
   for (let iz = 0; iz < NAV.rows; iz++) for (let ix = 0; ix < NAV.cols; ix++) {
     const x = x0 + ix * s, z = z0 + iz * s;
     if (!isWalkCell(x, z)) continue;
-    const y = groundAt(x, z, terrainH(x, z) + 2.2);
+    const y = topGround(x, z);
     if (boxFree(x, z, 0.5, y + 0.47, y + 1.7)) { const n = { x, y, z, i: NAV.nodes.length, n: [] }; NAV.nodes.push(n); NAV.grid[iz * NAV.cols + ix] = n; }
   }
   const dirs = [[1, 0], [0, 1], [1, 1], [-1, 1]];
@@ -807,7 +807,12 @@ function sweepFree(x1, z1, x2, z2, r, y = 0) {
 }
 function areaFree(x, z, r, y = 0) { return boxFree(x, z, r, y + 0.47, y + 1.7); }
 // 某點最上層可站立的高度
-function topGround(x, z) { return BSPW ? bspTopGround(x, z) : groundAt(x, z, terrainH(x, z) + 2.2); }
+function topGround(x, z) {
+  if (BSPW) return bspTopGround(x, z);
+  // 多層站區以樓面為基準，避免下層的尋路點落在警衛室屋頂。
+  const base = FLOOR.max.y < 0 ? FLOOR.max.y * clamp((z - 36) / 18, 0, 1) : terrainH(x, z);
+  return groundAt(x, z, base + 2.2);
+}
 const FPBUF = { g: null, came: null, closed: null };
 function findPath(sx, sz, tx, tz, sy = 0, ty = null) {
   const s = nearestNode(sx, sz, sy);

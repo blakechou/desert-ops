@@ -642,28 +642,23 @@ const MAPDEFS = {
   // ---------------- 地鐵隧道 → 城郊 (屍潮求生第五章專用) ----------------
   //   停下的列車 → 南北隧道 → 維修機廠 (發電機、倉庫) → 防爆門 → 東西隧道 → 隧道口 → 鐵道機廠 → 北邊公路 → 軍方檢查站
   tunnel: {
-    name: '地鐵隧道', sub: '城郊', zmOnly: true,
+    name: '末班回音', sub: '北環轉乘站', zmOnly: true, floorY: -4.8, navStep: 1,
     walk: [
-      [-68, -80, -58, -6],   // 南北隧道 (列車停在西側軌道)
-      [-68, -6, -28, 24],    // 維修機廠
-      [-68, 24, -44, 36],    // 倉庫
-      [-28, 4, 40, 14],      // 東西隧道 (防爆門在西端),東端出隧道口
-      [40, -24, 68, 34],     // 鐵道機廠
-      [44, 34, 60, 60],      // 北邊公路
-      [-72, 60, 68, 74],     // 檢查站前的公路
-      [-40, 56, 40, 78],     // 軍方檢查站
+      [-68,-80,-58,-6], [-68,-6,-28,24], [-68,24,-44,36],
+      [-28,4,4,14], [4,-18,68,32],                  // B1 票廳
+      [10,-42,24,-18], [48,-42,62,-18], [4,-70,68,-42], // 環狀轉乘通道和月台
+      [48,32,58,54], [40,54,68,78], [-24,60,40,72], [-68,54,-24,78],
     ],
-    sites: { A: { x1: -20, z1: 60, x2: 20, z2: 76, plant: [0, 70] }, B: { x1: 44, z1: -20, x2: 64, z2: 30, plant: [54, 10] } },
-    spawn: { T: { x: -60, z: -66 }, CT: { x: -14, z: 67 } },
-    hostages: [[-48, 4], [-46, 4], [-48, 6], [-46, 6]], hostageRoom: [-48, 4], rescue: { x: -14, z: 67, r: 8 },
-    pts: { tsp: [-60, -66], ctsp: [-14, 67], A: [0, 70], B: [54, 10] },
-    zmRoute: [[-60, -66], [-48, 2], [-38, 20], [-33, 9], [54, 10]],
-    zmGate: [-27.6, 4, -26.4, 14, 5.2],
+    sites: { A: { x1: 4, z1: -70, x2: 68, z2: -42, plant: [34,-54] }, B: { x1: -68,z1:54,x2:-24,z2:78,plant:[-46,66] } },
+    spawn: { T: { x:-60,z:-66 }, CT: { x:-46,z:66 } },
+    hostages: [[-48,4],[-46,4],[-48,6],[-46,6]], hostageRoom: [-48,4], rescue: { x:-46,z:66,r:8 },
+    pts: { tsp:[-60,-66], ctsp:[-46,66], A:[34,-54], B:[-46,66] },
+    zmRoute: [[-60,-66],[-48,2],[-38,20],[-33,9],[14,9],[32,-52],[54,24],[52,66],[6,66]],
+    zmGate: [-27.6,4,-26.4,14,5.2],
     zmLocked: x => x > -27,
-    zmTruck: { E: [-12, 67] },
+    zmRoom: { cx:-46, cz:66, rot:1 },
     zmStopTrain: { x: -64.5, zf: -52, L: 34, W: 3.6 },
-    noDecor: (x, z) => (x < -56 && z < -5) || (x < -26 && z > -7 && z < 37) || (x < 31 && z > 3 && z < 15),
-    farSkip: (x, z) => (x < -50 && z < -40) || (x < -55 && z > 40 && z < 95),
+    noDecor: () => true, noCity: true,
     theme: { tex: { wall: 'wall_town', wall2: 'wall_brick', ground: 'ground_asphalt', concrete: 'concrete', crate: 'crate', container: 'container' }, albedo: { wall: 0.5, wall2: 0.42, concrete: 0.4 }, sun: 0xffd2a8, sunI: 2.2, hemi: [0xb4c2d4, 0x7a6e62, 0.66], fog: 0xb8b4b0, fogD: 0.004, sunDir: [-0.6, 0.45, 0.3] },
     build() {
       const M = (k, o) => MATS[k] || (MATS[k] = std(o));
@@ -698,34 +693,7 @@ const MAPDEFS = {
       cratesAt([[-66, 26, 1.0], [-50, 26, 1.2], [-46, 30, 1.0]]);
       for (const x of [-60, -48, -36]) for (const z of [0, 16]) addBlock(x - 1.5, z - 0.05, x + 1.5, z + 0.05, 0.05, 'neon', 6.5, { noCollide: true, ao: false });
       pointLights([[-48, 6, 2], [-48, 6, 18], [-56, 3.6, 30]], 0xe8eeff, 1.3, 20);
-      // ===== 東西隧道:西端防爆門,東端隧道口 =====
-      wallX(4, -28, 30, 5.5, -1); wallX(14, -28, 30, 5.5, 1); roof(-28, 4, 30, 14, 5.5);
-      rails(-28, 7.2, 40, 10.8, false);
-      addBlock(-28, 3, -26.6, 4.4, 5.5, 'concrete', 0, { ao: false }); addBlock(-28, 13.6, -26.6, 15, 5.5, 'concrete', 0, { ao: false });
-      cratesAt([[0, 4.9, 1.0], [14, 13.1, 1.2]]); barrelsAt([[-10, 13.2, 1], [22, 4.8, 0]]);
-      emergency([[-14, 3.6, 13.4], [4, 3.6, 4.6], [22, 3.6, 13.4]]);
-      pointLights([[-4, 4.5, 9], [20, 4.5, 9]], 0xff8a4a, 1.2, 18);
-      addBlock(29.6, 0, 30.4, 4, 0.8, 'wall2', 0, { noCollide: true, ao: false });
-      addBlock(29.5, 2.5, 30.6, 15.5, 4.5, 'wall2', 5.2, { ao: false }); addBlock(29.5, 2.5, 30.6, 4, 5.2, 'wall2'); addBlock(29.5, 14, 30.6, 15.5, 5.2, 'wall2');   // 隧道口門面
-      // ===== 鐵道機廠 (地面) =====
-      for (const x of [46, 54, 62]) rails(x - 1.8, -24, x + 1.8, 34, true);
-      addBlock(44.3, -22, 47.7, -6, 3.2, 'container'); addBlock(60.3, 12, 63.7, 30, 3.2, 'container'); addBlock(52.3, 20, 55.7, 32, 3.2, 'container');
-      addBlock(63, -20, 67, -12, 3.6, 'wall2'); slab(62.5, -20.5, 67.5, -11.5, 4.0, 0.3, 'concrete');   // 號誌房
-      for (let z = -20; z <= 30; z += 12) addBlock(41.2, z - 0.15, 41.5, z + 0.15, 7, 'rail');
-      cratesAt([[50, -2, 1.2], [51.2, -2, 1.0], [58, 4, 1.0], [42, 30, 1.2], [66, 32, 1.0]]); barrelsAt([[58, -20, 1], [44, 18, 0], [66, 0, 1]]);
-      // ===== 北邊公路 =====
-      addCar(47, 40, 0.2); addCar(57, 46, Math.PI - 0.3); addCar(50, 54, 1.3); cratesAt([[59, 36, 1.0]]);
-      for (let z = 34; z < 60; z += 6) addBlock(51.9, z, 52.1, z + 3, 0.01, 'jersey', 0, { noCollide: true, ao: false });
-      // ===== 軍方檢查站:沙包、紐澤西護欄、瞭望塔、帳篷、探照燈 =====
-      addSandbags(20, 58, 32, 58.8); addSandbags(-34, 58, -24, 58.8); addSandbags(8, 75, 20, 75.8); addSandbags(-6, 59, 2, 59.8);
-      for (const [x1, x2, z] of [[36, 40, 62], [24, 28, 72], [-40, -36, 72], [-28, -24, 62]]) addBlock(x1, z - 0.3, x2, z + 0.3, 0.9, 'jersey');
-      for (const [x, z] of [[-36, 76], [36, 76]]) { for (const [dx, dz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) addBlock(x + dx - 0.12, z + dz - 0.12, x + dx + 0.12, z + dz + 0.12, 5, 'wood'); addBlock(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 0.2, 'wood', 5, { noCollide: true }); addBlock(x - 1.6, z - 1.6, x + 1.6, z + 1.6, 0.15, 'olive', 7.2, { noCollide: true }); addBlock(x - 0.4, z - 1.2, x + 0.4, z - 0.6, 0.5, 'rail', 5.4, { noCollide: true }); }
-      for (const [x, z] of [[-22, 76], [24, 66], [12, 77]]) { const g = new THREE.Group(); g.position.set(x, 0, z); DECOR.add(g); const tg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 2.4, 2.4, 4, 1, true), MATS.tarp); tg.rotation.y = Math.PI / 4; tg.scale.set(1.6, 1, 1); tg.position.y = 1.2; g.add(tg); boxes.push({ min: { x: x - 2.2, y: 0, z: z - 1.6 }, max: { x: x + 2.2, y: 1.6, z: z + 1.6 }, mat: 'wood' }); }
-      cratesAt([[30, 76, 1.2], [31.2, 76, 1.0], [-30, 64, 1.0], [-10, 77, 1.2]]); barrelsAt([[6, 77, 1], [-38, 66, 0]]);
-      { const b = (x, z) => { addBlock(x - 0.15, z - 0.15, x + 0.15, z + 0.15, 1.1, 'rail'); }; b(-4, 62); b(4, 62); addBlock(-4, 61.9, 4, 62.1, 0.12, 'stripeR', 1.0, { noCollide: true }); }
-      pointLights([[-36, 6.6, 74], [36, 6.6, 74], [0, 5, 66]], 0xfff2d6, 1.4, 24);
-      // 往西的公路通到地圖外 (軍方卡車從這裡開進來)
-      addBlock(-200, 60, -72, 74, 0.02, 'concrete', 0, { noCollide: true, ao: false });
+      buildMetroStation(roof, rails, pointLights);
       flushBags();
     },
   },
@@ -811,6 +779,8 @@ const MAPDEFS = {
 // ======================================================================
 function applyMapData(def) {
   WALK = def.walk;
+  FLOOR.max.y = def.floorY || 0;
+  FLOOR.min.y = FLOOR.max.y - 3;
   setTerrain(def.terrain || null); BLOCK_Y = 0;
   const L = def.layout || { x0: -72, z0: -80, w: 144, h: 160 }; LAYOUT.x0 = L.x0; LAYOUT.z0 = L.z0; LAYOUT.w = L.w; LAYOUT.h = L.h;
   replaceObj(SITES, JSON.parse(JSON.stringify(def.sites)));
