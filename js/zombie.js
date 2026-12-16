@@ -300,7 +300,7 @@ const ZM_CH = {
     intro:'沿海堤找失物台。循著行李牌，查清末班車的來歷。',
   },
   5: {
-    map: 'tunnel', atmos: 'underground', cineT: 'tunnel', near: true, gate: true, shock: true, next: null,
+    map: 'tunnel', atmos: 'underground', cineT: 'tunnel', near: true, gate: true, shock: true, next: '6',
     tag: '第五章', name: '末班回音', start: '迫停列車', end: ['end','西岔警衛室'], win: '西岔警衛室已封閉',
     route: [['cp','檢修庫'],['switch','配電室'],['alarm','防爆門'],['cp','北環站票廳'],['signal','一號月台行控台'],['code','樓梯門禁'],['cp','B2 二號線'],['radio','軌旁通話機']],
     story: [
@@ -317,6 +317,24 @@ const ZM_CH = {
     ],
     cine:['02:13　北環站前，末班車突然失去動力。','「司機呢？……別開那扇門！從旁邊的維修道下車！」'],
     intro:'沿著翻覆車廂旁的窄道前進。找到配電室，恢復車站供電。',
+  },
+  6:{
+    map:'aquarium',atmos:'underground',cineT:'watch',near:true,gate:true,next:null,tbc:true,
+    tag:'第六章',name:'閉館之後',start:'B2 西岔警衛室',end:['end','救生艙氣密室'],win:'氣密室已封閉',
+    route:[['radio','西岔值班電話'],['cp','海生館員工入口'],['prism','鯨骨大廳'],['key','冷藏標本庫'],['cp','深水池急救站'],['listen','水下錄音台'],['alarm','隧道防水閘'],['radio','救生艙對講機']],
+    story:[null,
+      {goal:'從警衛室東門出發，接起岔軌旁的電話',act:'接起值班電話',done:['「請替我辦理退房。」','站長的聲音。背景傳來鯨鳴。沿藍色扶手上樓，找海生館的員工入口。']},
+      {goal:'走上岔軌旁的階梯，到員工入口補給',done:['閉館第 19 天','值班簿記著最後四位訪客。每個簽名都是同一個字跡，入館時間都是 02:13。']},
+      {goal:'到鯨骨下方，轉動三座稜鏡接通光路',done:['展館的燈亮了','鯨骨在晃。左邊是標本庫，右邊是隔離病房，兩條路都能到冷藏庫。']},
+      {goal:'穿過標本庫或病房，拿到冷藏庫的工作證',act:'取下站長的工作證',done:['標本 0213　聲音模仿','「牠會重複溺水者最後一句話。閉館後，請拔掉所有電話。」']},
+      {goal:'沿橫廊進入深水觀測池，補給後再靠近玻璃',done:['玻璃裡有人','工作證上的人正浮在水裡。兩支水聽器還通著電，別讓腳步聲蓋過錄音。']},
+      {goal:'到觀測池中央，在兩側水聽器分別錄音',done:['錄音比現在早了三分鐘','耳機裡是你們撞門求救的聲音。再抬頭，池子已經空了。']},
+      {goal:'啟動防水閘，守住海底隧道入口',act:'啟動緊急排水',on:['玻璃開始裂了','還有 {s} 秒！背靠閘門，別讓牠們從觀測池兩側包過來。'],off:['防水閘已開','穿過藍色隧道，去盡頭的對講機呼叫救生艙。']},
+      {goal:'穿過海底隧道，到盡頭呼叫救生艙',act:'呼叫救生艙',done:['「確認，五名乘客。」','只有四個人。別回頭數。下樓，進右邊的氣密室關門！']},
+      {goal:'下樓至 B2，所有人進入救生艙氣密室後按 E 關門'}
+    ],
+    cine:['02:14　西岔警衛室。牆上的鐘終於走了一格。','「那支電話的線斷了。它怎麼還在響？」'],
+    intro:'出東門接電話，循藍色扶手進入閉館的海生館。'
   },
 };
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
@@ -959,7 +977,8 @@ function zmBuildProps() {
       zmAddMesh(g); P.siren = lamp;
     }
   }
-  if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
+  if(CUR_MAP==='aquarium')aquaScene();
+  else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
 }
 // 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
@@ -1081,6 +1100,17 @@ function zmStreetDetails(w) {
     m.setMatrixAt(m.count, matrix.matrix);
     m.setColorAt(m.count++, new THREE.Color(shade, shade, shade));
   };
+  if(CUR_MAP!=='aquarium')zmStreetProps(batch,place,random,count);
+  const canvas = makeCanvas(64, 64), c = canvas.getContext('2d'), fade = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, '#000000a8'); fade.addColorStop(0.46, '#00000060'); fade.addColorStop(1, '#00000000');
+  c.fillStyle = fade; c.fillRect(0, 0, 64, 64);
+  w.shadow = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: canvasTex(canvas, { repeat: false }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+  }), 96);
+  w.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  w.matrix = matrix;
+}
+function zmStreetProps(batch,place,random,count){
   const stone = batch(new THREE.DodecahedronGeometry(1, 0), std({ color: 0x99897a, flatShading: true }), count);
   const print = makeCanvas(256, 320), ink = print.getContext('2d');
   ink.fillStyle = '#c4bba6'; ink.fillRect(0, 0, 256, 320);
@@ -1137,14 +1167,6 @@ function zmStreetDetails(w) {
     }
   }
   zmStreets(batch, place, random, selected);
-  const canvas = makeCanvas(64, 64), c = canvas.getContext('2d'), fade = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-  fade.addColorStop(0, '#000000a8'); fade.addColorStop(0.46, '#00000060'); fade.addColorStop(1, '#00000000');
-  c.fillStyle = fade; c.fillRect(0, 0, 64, 64);
-  w.shadow = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-    map: canvasTex(canvas, { repeat: false }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
-  }), 96);
-  w.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  w.matrix = matrix;
 }
 function zmContact(w) {
   const shadow = w.shadow, o = w.matrix; shadow.count = 0;
@@ -1846,7 +1868,7 @@ function zmSurvivors(dt) {
   // 抵達下一個目標 (安全屋要走進屋裡)
   const N = ZM.pts[ZM.stage + 1];
   for (const s of zmSv()) if (s.zAct) zmActTick(s);
-  const hit = N && !N.act && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < 7 && Math.abs(s.pos.y - N.y) < 3));
+  const hit = N && !N.act && !ZM.finEnd && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < (AQUA_TRIALS[N.kind]?.radius ?? 7) && Math.abs(s.pos.y - N.y) < 3));
   if (hit) { if (ZM_COLL[N.kind]) { if (!ZM.fuel) zmFuelStart(N); } else if (ZM_PUZ[N.kind]) { if (!ZM.puz) zmPuzStart(N); } else zmAdvance(N, null); }
   zmFuelTick();
   if (ZM.heli) zmHeliHost();
@@ -1961,6 +1983,7 @@ function zmShowOver(win) {
   zmCineUI(false); ZM.outro = null;
   ZM.nextCh = win && zmCh().next ? zmCh().next : 0;
   if (win && !zmCh().next) $('overTitle').textContent = (zmCh().tbc ? '未完待續 — ' : '全劇終 — ') + zmCh().win;
+  if (win && ZM.ch==='6') $('overSub').insertAdjacentHTML('beforeend','<p>02:17　艙外的水位已經淹過舷窗。第五個聲音從艙內響起。「請替我辦理退房。」</p>');
   if (win && ZM.metro) $('overSub').insertAdjacentHTML('beforeend','<p>02:13　警衛室的時鐘停了。門外，又響起三聲敲擊。</p>');
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
@@ -2356,6 +2379,9 @@ function zmCineStart(left = ZM_CINE_T) {
     ZM.cine.heli = zmHeliMesh(false); ZM.cine.K = K; ZM.cine.pilot = 1;
     ZM.cine.H = [new V3(W.x - fx * 110 + sx * 20, W.y + 42, W.z - fz * 110 + sz * 20), new V3(W.x - fx * 30 - sx * 10, W.y + 30, W.z - fz * 30 - sz * 10), new V3(W.x, W.y + 1.2, W.z)];
     if (S.wreck) S.wreck.visible = false;
+  } else if (T === 'watch') {
+    ZM.cine.pan=[new V3(-48,-3.2,66),new V3(-40,-3.1,66),new V3(-34,-3.7,60),new V3(-34,-3.3,66)];
+    Snd.play('metroChime',{rate:.74,rev:.64,vol:.5,delay:1.5});
   } else if (T === 'tunnel') {
     // 第五章:列車在隧道裡緊急煞車,停在翻覆的車廂前
     ZM.cine.tt = ZM.stopTrain;
@@ -2726,7 +2752,7 @@ function zmRadar(c) {
   c.strokeStyle = 'rgba(120,255,140,.9)'; c.lineWidth = 0.9; c.beginPath(); c.arc(N.x, N.z, N.kind === 'end' ? 9 : 7, 0, TAU); c.stroke();
   for (const P of ZM.pts) if (P.crate && P.i <= ZM.stage) { c.fillStyle = '#ffd27a'; c.fillRect(P.crate.x - 1.2, P.crate.z - 1.2, 2.4, 2.4); }
   for (const C of ZM.cages || []) if (!C.open) { c.fillStyle = '#7ad8ff'; c.fillRect(C.x - 1.8, C.z - 1.8, 3.6, 3.6); }
-  if (ZM.puz) { const t = game.time; for (const q of ZM.puz.items) { if (CAMPAIGN_TRIALS[ZM.puz.k] ? ZM.puz.k==='guest' && q.read : ZM.puz.k === 'switch' ? q.on > t : q.read) continue; c.fillStyle = ZM.puz.k === 'switch' ? '#5ac8ff' : '#ffd24a'; c.fillRect(q.x - 1.6, q.z - 1.6, 3.2, 3.2); } }
+  if (ZM.puz) { const t = game.time; for (const q of ZM.puz.items) { if (CAMPAIGN_TRIALS[ZM.puz.k] ? (ZM.puz.k==='guest'||ZM.puz.k==='listen') && q.read : ZM.puz.k === 'switch' ? q.on > t : q.read) continue; c.fillStyle = ZM.puz.k === 'switch' ? '#5ac8ff' : '#ffd24a'; c.fillRect(q.x - 1.6, q.z - 1.6, 3.2, 3.2); } }
   if (ZM.fuel) { c.fillStyle = ZM.fuel.P.kind === 'fuse' ? '#ffd24a' : '#ff4a3a'; for (const q of ZM.cans) { const o = q.carrier ? q.carrier.pos : q; c.fillRect(o.x - 1.4, o.z - 1.4, 2.8, 2.8); } }
   const R = ZM.room; if (R && R.boxes) { c.strokeStyle = 'rgba(255,210,122,.95)'; c.lineWidth = 1.2; c.strokeRect(R.cx - R.hx, R.cz - R.hz, R.hx * 2, R.hz * 2); }
   for (const P of ZM.pools) { c.fillStyle = 'rgba(140,255,40,.6)'; c.beginPath(); c.arc(P.x, P.z, P.r, 0, TAU); c.fill(); }
