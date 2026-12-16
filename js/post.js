@@ -22,7 +22,7 @@ function updateEnv(dt) {
 let _moteT = 0, _wispT = 0;
 const WIND = new V3(0.9, 0, 0.35).normalize(), _ap = new V3(), _av = new V3();
 function updateAtmos(dt) {
-  if (!PS.soft) return;
+  if (!PS.soft || (isZm() && zmCh().atmos === 'storm')) return;
   const c = camera.position, out = 1 - ENV.roof * 0.8;
   _moteT += dt * 16 * out;
   while (_moteT > 1) {
@@ -32,6 +32,7 @@ function updateAtmos(dt) {
     PS.soft.spawn(_ap, _av, [1.0, 0.93, 0.78], rand(3, 6), 0.03, 0.05, rand(0.06, 0.13), 0, 0, rand(-0.5, 0.5));
   }
   if (BSPW) return;
+  const mist = isZm() && zmCh().atmos === 'dawn';
   _wispT += dt * 1.3 * out;
   while (_wispT > 1) {
     _wispT -= 1;
@@ -39,7 +40,7 @@ function updateAtmos(dt) {
     _ap.set(c.x + Math.cos(a) * r, 0.12, c.z + Math.sin(a) * r);
     if (!boxFree(_ap.x, _ap.z, 0.6, 0.1, 0.8)) continue;
     _av.copy(WIND).multiplyScalar(rand(1.6, 3.4)); _av.y = rand(0.05, 0.3);
-    PS.soft.spawn(_ap, _av, [0.86, 0.76, 0.58], rand(2.2, 3.8), 0.9, 3.2, rand(0.03, 0.055), 0, 0.15, rand(-0.4, 0.4));
+    PS.soft.spawn(_ap, _av, mist ? [0.59, 0.67, 0.75] : [0.86, 0.76, 0.58], rand(2.2, 3.8), 0.9, mist ? 5 : 3.2, rand(0.03, 0.055), 0, 0.15, rand(-0.4, 0.4));
   }
 }
 
@@ -71,7 +72,7 @@ vec3 aces(vec3 color){
 }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
-  vec2 d = vUv - 0.5; float ca = 0.0012 + hurt * 0.012;
+  vec2 d = vUv - 0.5; float ca = 0.00028 + hurt * 0.010;
   vec3 c = vec3(texture2D(tMain, vUv + d * ca).r, texture2D(tMain, vUv).g, texture2D(tMain, vUv - d * ca).b);
   vec3 b = texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.3 + texture2D(tB3, vUv).rgb * 0.25;
   c += b * bloom + texture2D(tB2, vUv).rgb * vec3(0.12, 0.03, 0.0) * bloom;   // 底片暈光 (亮部外圍泛紅)
@@ -83,14 +84,14 @@ void main(){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, sat);
   // 電影調色:柔和 S 曲線 + 暗部青綠、亮部琥珀的分離色調 + 稍微抬起的黑位
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
-  c *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.2, 0.85, l));
-  c += vec3(-0.012, 0.004, 0.02) * (1.0 - smoothstep(0.0, 0.4, l));
-  c = c * 0.975 + 0.012;
-  c *= 1.0 - smoothstep(0.25, 0.95, dot(d, d) * 1.9) * 0.42;                 // 暗角
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.20);
+  c *= mix(vec3(1.0), vec3(1.028, 1.0, 0.965), smoothstep(0.2, 0.85, l));
+  c *= mix(vec3(0.96, 1.015, 1.07), vec3(1.0), smoothstep(0.0, 0.4, l));
+  c = c * 0.991 + 0.004;
+  c *= 1.0 - smoothstep(0.25, 0.95, dot(d, d) * 1.9) * 0.28;                 // 暗角
   c = mix(c, vec3(c.r * 1.2, c.g * 0.55, c.b * 0.5), hurt * smoothstep(0.08, 0.5, dot(d, d)) * 0.55);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.028;
+  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.011;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -162,7 +163,7 @@ void main(){
   float lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE), lM = luma(rgbM);
   float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
   vec3 c = rgbM;
-  if (lMax - lMin > max(0.04, lMax * 0.125)) {
+  if (lMax - lMin > max(0.018, lMax * 0.125)) {
     vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
     float rd = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + rd), -8.0, 8.0) * px;
@@ -171,7 +172,8 @@ void main(){
     float lB = luma(B); c = (lB < lMin || lB > lMax) ? A : B;
   }
   float ao = useAO > 0.5 ? texture2D(tAO, vUv).r : 1.0;
-  c *= ao;
+  // 避免接觸陰影把暗處的布料壓成純黑。
+  c *= mix(0.34, 1.0, ao);
   // 大氣散射:越遠、越朝太陽方向,越被陽光染成暖色霧氣
   float dz = texture2D(tDepth, vUv).x; vec4 vp = projInv * vec4(vUv * 2.0 - 1.0, dz * 2.0 - 1.0, 1.0); vp.xyz /= vp.w;
   float dist = dz >= 0.99999 ? 0.0 : length(vp.xyz); vec3 vd = normalize(vp.xyz);
@@ -271,10 +273,11 @@ const POST = {
       }
     }
     // 曝光適應:進入室內/暗處時慢慢變亮
-    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : 1 + 0.38 * ENV.indoor) : 1;
+    const infected = playing && isZm();
+    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : (infected ? 1.16 : 1) + 0.38 * ENV.indoor) : 1;
     this.exposure += (tgt - this.exposure) * Math.min(1, dt * (tgt > this.exposure ? 0.9 : 2.2));
     const dead = playing && !player.alive, low = playing && player.alive && player.hp <= 25;
-    const st = dead ? 0.35 : low ? 0.72 : 1.08; this.sat += (st - this.sat) * Math.min(1, dt * 3);
+    const st = dead ? 0.35 : low ? 0.72 : infected ? 0.93 : 1.01; this.sat += (st - this.sat) * Math.min(1, dt * 3);
     // 太陽在畫面上的位置
     const sp = U.sunPos.value; sp.copy(camera.position).addScaledVector(SUN_DIR, 500).project(camera);
     const front = sp.z < 1 && Math.abs(sp.x) < 1.6 && Math.abs(sp.y) < 1.6;
@@ -282,7 +285,7 @@ const POST = {
     U.tMain.value = this.rt.texture; U.tB1.value = this.lv[0].a.texture; U.tB2.value = this.lv[1].a.texture; U.tB3.value = this.lv[2].a.texture;
     U.bloom.value = this.hi ? 0.55 : 0; U.exposure.value = this.exposure; U.sat.value = this.sat; U.time.value = performance.now() / 1000;
     U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h);
-    U.sunI.value = camera.fov < 40 ? 0.5 : 1;
+    U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
     this.pass(m.final, null);
   },
 };

@@ -539,7 +539,7 @@ function animateModel(a, dt) {
   if (a.onGround && a._air) { a.landT = game.time; a.landV = clamp(-(a._vy || 0) / 7, 0.15, 1); }
   a._air = !a.onGround; a._vy = a.vel.y;
   const lt = game.time - (a.landT || -9), land = lt < 0.35 ? (a.landV || 0) * Math.sin(Math.min(1, lt / 0.35) * Math.PI) * 0.5 : 0;
-  u.crouchK += ((a.crouch ? 1 : 0) - u.crouchK) * Math.min(1, dt * 10);
+  u.crouchK += ((a.zPin ? 0.44 : a.crouch ? 1 : 0) - u.crouchK) * Math.min(1, dt * 10);
   const ck = Math.min(1, u.crouchK + land), air = a.onGround ? 0 : 1, kn = 0.9 + 0.5 * run;
   u.legs.L.thigh.rotation.x = s * amp * (1 - ck * 0.5) + 1.15 * ck + (0.75 - clamp(a.vel.y / 8, -0.5, 0.5)) * air;
   u.legs.R.thigh.rotation.x = -s * amp * (1 - ck * 0.5) + 1.15 * ck + 0.25 * air;
@@ -574,7 +574,12 @@ function animateModel(a, dt) {
       if (a.knifeStab) { const k = kt < 0.3 ? -sst(0, 0.3, kt) : kt < 0.4 ? -1 + 2.2 * sst(0.3, 0.4, kt) : 1.2 * (1 - sst(0.5, 0.9, kt)); u.arms.rotation.x += k * 0.5; u.spine.rotation.x -= Math.max(0, k) * 0.12; }
       else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
     } }
-  if (a.zkind) zmAnim(a, u);
+  if (isZm()) {
+    a._backStep = back;
+    u.hips.position.z = u.spine.position.z = 0;
+    zmGait(a, u, dt, spd, ck);
+    if (a.zkind) zmAnim(a, u);
+  }
 }
 
 // 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
@@ -594,6 +599,12 @@ function animDeath(a, u, m, dt) {
     m.position.x = a.pos.x - fx * dd * dist; m.position.z = a.pos.z - fz * dd * dist; y += Math.sin(k * Math.PI) * 1.0;
   }
   m.position.y = y;
+  if (a.zkind) {
+    const relax = Math.exp(-dt * 10);
+    u.hips.position.z *= relax; u.spine.position.z *= relax;
+    u.legs.L.ankle.rotation.x *= relax; u.legs.R.ankle.rotation.x *= relax;
+    if (u.face) u.face.morphTargetInfluences[0] *= relax;
+  }
   const up = 1 - fall, lim = 1 - Math.min(1, T / 1.2);
   u.hips.position.y = u.spine.position.y = 0.92 - 0.4 * buck * up * (hs ? 1.2 : 0.85);
   u.hips.rotation.set(0, 0, 0);
@@ -679,8 +690,9 @@ function updateVM(dt) {
   { const fv = m.userData.gold ? 74 : 62; if (vmCam.fov !== fv) { vmCam.fov = fv; vmCam.updateProjectionMatrix(); } }
   if (m.userData.gold) { updateGoldVM(dt, m.userData); return; }
   const u = m.userData, b = u.base, spd = p.onGround ? Math.hypot(p.vel.x, p.vel.z) : 0;
-  VM.bob += dt * spd * 1.6;
-  const bobA = Math.min(1, spd / 6) * 0.012;
+  VM.pace = (VM.pace || 0) + (spd - (VM.pace || 0)) * (1 - Math.exp(-dt * 12));
+  VM.bob += dt * VM.pace * 1.6;
+  const bobA = Math.min(1, VM.pace / 6) * 0.011;
   VM.kick = Math.max(0, VM.kick - dt * 9); VM.drawT = Math.min(1, VM.drawT + dt * 3.2);
   VM.swayX *= Math.max(0, 1 - dt * 6); VM.swayY *= Math.max(0, 1 - dt * 6);
   VM.swing = Math.max(0, VM.swing - dt * 3.5); VM.throwT = Math.max(0, VM.throwT - dt);
@@ -692,8 +704,13 @@ function updateVM(dt) {
   const plant = p.planting ? 0.5 + Math.sin(t * 9) * 0.02 : 0, defuse = bomb.defuser === p ? 1 : 0;
   const draw = 1 - VM.drawT, breathe = Math.sin(t * 1.6) * 0.0015, kickMul = u.dual ? 0.6 : 1;
   const svk = game.mode === 'zm' && player.zShoveAt ? (k => k < 0 ? 0 : k < 0.12 ? sst(0, 0.12, k) : 1 - sst(0.12, 0.4, k))(game.time - player.zShoveAt) : 0;   // 推擊:槍往前左撞出去
-  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - Math.abs(Math.sin(VM.bob)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
+  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - (0.5 - 0.5 * Math.cos(VM.bob * 2)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
   VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 - rl * 0.7 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + rl * 0.35 + sil * 0.3 + svk * 0.7); VM.root.rotation.y += svk * 0.45;
+  if (isZm()) {
+    VM.root.rotation.z += Math.sin(VM.bob + 0.4) * bobA * 1.45;
+    VM.root.rotation.x += Math.sin(VM.bob * 2 - 0.65) * bobA * 0.52 + breathe * 0.9;
+    VM.root.position.z += Math.cos(VM.bob * 2 + 0.4) * bobA * 0.42;
+  }
   if (VM.kn) {
     // 命中時短暫頓一下 (刀卡進去的感覺),之後照常收刀
     const kn = VM.kn; if (kn.slow > 0) { kn.slow -= dt; kn.t += dt * 0.15; } else kn.t += dt;
@@ -778,6 +795,8 @@ function update(dt) {
 }
 function render() {
   sky.position.copy(camera.position);
+  SKY_U.skyTime.value = game.time;
+  if (isZm() && inGame()) zmWeatherView();
   updateSun(camera.position);
   Snd.listen(camera);
   if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }

@@ -431,13 +431,45 @@ function facePixel(fi, px, py) {
   const g = (xx, yy, c) => d[(yy * N + xx) * 4 + c] / 255, x1 = Math.min(N - 1, x0 + 1), y1 = Math.min(N - 1, y0 + 1);
   return [0, 1, 2].map(c => (g(x0, y0, c) * (1 - fx) + g(x1, y0, c) * fx) * (1 - fy) + (g(x0, y1, c) * (1 - fx) + g(x1, y1, c) * fx) * fy);
 }
-function photoFaceKey(sk, team) { return (sk.face === 'skin' || sk.face === 'beard') && typeof PHOTO !== 'undefined' && PHOTO.has(team === 'T' ? 'face_b' : 'face_a') ? (team === 'T' ? 'face_b' : 'face_a') : null; }
+function photoFaceKey(sk, team) {
+  if (sk.zkind && typeof PHOTO !== 'undefined' && PHOTO.has(sk.portrait)) return sk.portrait;
+  return (sk.face === 'skin' || sk.face === 'beard') && typeof PHOTO !== 'undefined' && PHOTO.has(team === 'T' ? 'face_b' : 'face_a') ? (team === 'T' ? 'face_b' : 'face_a') : null;
+}
+// 以照片保留鼻翼、嘴唇與皮膚紋理。病斑與衣服使用每套外觀各自的種子。
+function infectedPortrait(sk, p, x, y, u, v) {
+  const seed = sk.stainSeed, lum = p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11;
+  const mottling = fbm(u, v, 16, 3, seed), grain = fbm(u, v, 64, 2, seed + 2);
+  const socket = Math.hypot((Math.abs(x - 0.5) - 0.137) / 0.103, (y - (sk.portrait === 'face_a' ? 0.47 : 0.44)) / 0.068);
+  const shade = (0.44 + 0.56 * sst(0.35, 1.38, socket)) * (0.79 + 0.31 * mottling + 0.11 * grain);
+  const bruise = sst(0.54, 0.78, mottling + 0.14 * (grain - 0.5));
+  const mouth = Math.hypot((x - 0.5) / 0.135, (y - (sk.portrait === 'face_a' ? 0.76 : 0.81)) / 0.075);
+  const stain = (1 - sst(0.48, 1.54, mouth + (grain - 0.5) * 0.83)) * sst(0.26, 0.76, mottling);
+  const vein = (1 - sst(0.002, 0.024, Math.abs(fbm(u, v, 16, 3, seed + 9) - 0.5))) * bruise;
+  const l = lum * shade * (1 - 0.36 * vein) * (sk.portrait === 'face_a' ? 1.48 : 1.85);
+  return [l * sk.skin[0] * (1 - 0.21 * bruise) + 0.038 * stain,
+    l * sk.skin[1] * (1 - 0.48 * bruise) * (1 - 0.62 * stain),
+    l * sk.skin[2] * (1 - 0.32 * bruise) * (1 - 0.57 * stain)];
+}
 function headWrap(sk, team) {
   const f = sk.face, fk = photoFaceKey(sk, team), fi = fk ? faceInfo(fk) : null;
   if (fi) {
-    const hair = fi.hair, skin = fi.skin, bg = fi.bg, cal = fi.cal;
+    const hair = sk.zkind ? sk.hair : fi.hair, skin = sk.zkind ? sk.skin : fi.skin, bg = fi.bg, cal = fi.cal;
     return (u, v) => {
-      const a = (u - 0.75) * TAU, th = v * Math.PI, n = 0.94 + 0.08 * fbm(u, v, 8, 3, 71), aa = Math.abs(a);
+      // 抵消 mergeParts 在頭部圖塊四周預留的 6 像素。
+      const faceU = (u * ATL.head[2] - 6) / (ATL.head[2] - 12);
+      const faceV = clamp((v * ATL.head[3] - 6) / (ATL.head[3] - 12), 0, 1);
+      const a = (faceU - 0.75) * TAU, th = faceV * Math.PI, n = 0.94 + 0.08 * fbm(u, v, 8, 3, 71), aa = Math.abs(a);
+      if (sk.zkind && aa < 0.49) {
+        // 上下牙列跟著下顎的兩圈頂點分離。
+        const edge = Math.sqrt(1 - (a / 0.49) ** 2), lip = (faceV - sk.lip + 0.004 * (1 - edge)) / edge;
+        if (Math.abs(lip) < 0.023) {
+          const tooth = (a + 0.5) * 9 + (lip > 0 ? 0.46 : 0);
+          const enamel = 0.44 + 0.15 * Math.sin(Math.floor(tooth) * 13 + sk.stainSeed);
+          if (Math.abs(lip) > 0.009 && Math.abs(lip) < 0.019 && tooth % 1 > 0.15 && edge > 0.48)
+            return [enamel, enamel * 0.91, enamel * 0.73];
+          return Math.abs(lip) < 0.012 ? [0.062, 0.022, 0.023] : [0.21, 0.072, 0.058];
+        }
+      }
       // 背面與側面:頭髮 + 皮膚
       const hl = 0.4 + 0.24 * sst(1.3, 2.6, aa);
       let col = v < hl ? hair.map(c => c * (0.8 + 0.35 * fbm(u, v, 48, 2, 72))) : skin.map(c => c * n);
@@ -447,7 +479,8 @@ function headWrap(sk, team) {
         const p = facePixel(fi, px, py);
         const db = Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]);
         w *= sst(0.06, 0.16, db);
-        col = col.map((c, i) => c * (1 - w) + p[i] * w);
+        const portrait = sk.zkind ? infectedPortrait(sk, p, px, py, u, v) : p;
+        col = col.map((c, i) => c * (1 - w) + portrait[i] * w);
       }
       return col;
     };
@@ -518,11 +551,12 @@ function genCharAtlas(sk, team = 'CT') {
   const fabric = (spec, seed) => (u, v, x, y) => {
     let col = spec.color;
     if (spec.camo && !(uni && spec.direct)) { const p = spec.camo; col = p[0]; if (fbm(u, v, 4, 4, seed) > 0.56) col = p[1]; if (fbm(u, v, 8, 3, seed + 1) > 0.6) col = p[2]; if (fbm(u, v, 4, 4, seed + 2) < 0.37) col = p[3]; }
-    if (uni && !spec.plain) {
+    if (uni && (!spec.plain || sk.zkind)) {
       const s = uni.at(u, v, 1);
       const fold = 0.93 + 0.07 * Math.sin((v * 7 + 0.35 * Math.sin(u * TAU * 2 + seed)) * TAU), seam = (x % 64 < 1) ? 0.8 : 1;
       if (spec.direct) return s.rgb.map(cc => cc * fold * seam);
-      const kk = (1 + (s.k - 1) * (spec.camo ? 0.45 : 0.38)) * fold * seam;
+      const wrinkle = sk.zkind ? 0.94 + 0.08 * Math.sin(42 * v + 4 * Math.sin(18 * u + seed) + 2 * Math.sin(24 * v + 9 * u)) : 1;
+      const kk = (1 + (s.k - 1) * (spec.camo ? 0.45 : 0.38)) * fold * seam * wrinkle;
       return [col[0] * kk, col[1] * kk, col[2] * kk];
     }
     const fold = 0.9 + 0.1 * Math.sin((v * 7 + fbm(u, v, 4, 2, seed + 3) * 3) * TAU);
@@ -532,13 +566,18 @@ function genCharAtlas(sk, team = 'CT') {
   };
   const webbing = (base, rep) => vestP ? (u, v) => { const s = vestP.at(u, v, rep), kk = 0.55 + 0.45 * Math.min(2.2, s.k); return [base[0] * kk, base[1] * kk, base[2] * kk]; } : null;
   const noisy = (col, seed, a = 0.25) => (u, v) => { const n = 1 - a / 2 + a * fbm(u, v, 8, 3, seed); return [col[0] * n, col[1] * n, col[2] * n]; };
-  const fk = photoFaceKey(sk, team), fi = fk ? faceInfo(fk) : null, skinCol = fi ? fi.skin : sk.skin;
+  const fk = photoFaceKey(sk, team), fi = fk ? faceInfo(fk) : null, skinCol = fi && !sk.zkind ? fi.skin : sk.skin;
   // 殭屍:衣服沾滿血跡、髒污、破洞
-  const gore = (fn, seed) => !sk.gore ? fn : (u, v, x, y) => {
-    let col = fn(u, v, x, y); const b = fbm(u, v, 5, 4, seed), dirt = fbm(u, v, 3, 3, seed + 5);
+  const gore = (fn, base) => !sk.gore ? fn : (u, v, x, y) => {
+    const seed = base + (sk.stainSeed || 0);
+    let col = fn(u, v, x, y); const b = fbm(u, v, 8, 4, seed, 4), dirt = fbm(u, v, 4, 3, seed + 5);
     col = col.map(c => c * (0.75 + 0.3 * dirt));
     const chest = sst(0.15, 0.55, v) * (1 - sst(0.7, 0.95, v));   // 胸口、腹部最多血
-    if (b > 0.58 - 0.12 * chest) { const k = sst(0.58 - 0.12 * chest, 0.64 - 0.12 * chest, b); col = col.map((c, i) => c * (1 - k) + [0.28, 0.025, 0.02][i] * k * (0.7 + 0.4 * fbm(u, v, 24, 2, seed + 7))); }
+    if (b > 0.48 - 0.08 * chest) {
+      const grain = fbm(u, v, 64, 3, seed + 7);
+      const k = sst(0.61 - 0.065 * chest, 0.81 - 0.065 * chest, b + (grain - 0.5) * 0.24);
+      col = col.map((c, i) => c * (1 - 0.87 * k) + [0.235, 0.044, 0.029][i] * k * (0.48 + 0.82 * grain));
+    }
     return col;
   };
   fill(ATL.shirt, gore(fabric(sk.shirt, 11), 13), true);
@@ -549,7 +588,11 @@ function genCharAtlas(sk, team = 'CT') {
   fill(ATL.boots, (u, v, x, y) => { const cc = sk.boots, lace = (x > 48 && x < 80 && (y % 12) < 3) ? 0.55 : 1, sole = y > 108 ? 0.45 : 1, n = 0.8 + 0.35 * fbm(u, v, 8, 3, 51), k = lace * sole * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }, true);
   fill(ATL.gear, webbing(sk.gear, 2) || ((u, v, x, y) => { const cc = sk.gear, flap = y < 44 ? 1.12 : 1, seam = (y === 44 || y === 45) ? 0.55 : 1, snap = Math.hypot(x - 64, y - 30) < 5 ? 0.5 : 1, n = 0.85 + 0.25 * fbm(u, v, 8, 3, 61), k = flap * seam * snap * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }), true);
   fill(ATL.hat, sk.fur ? (u, v) => { const n = 0.7 + 0.45 * fbm(u, v, 64, 2, 81); return [sk.hat[0] * n, sk.hat[1] * n, sk.hat[2] * n]; } : noisy(sk.hat, 82, 0.2), true);
-  fill(ATL.glove, noisy(sk.glove, 91, 0.25), true);
+  fill(ATL.glove, sk.zkind ? (u, v) => {
+    const blot = fbm(u, v, 8, 4, sk.stainSeed), fine = fbm(u, v, 32, 3, 89);
+    const k = sst(0.51, 0.78, blot + fine * 0.09);
+    return sk.skin.map((c, i) => c * (0.63 + 0.27 * fine) * (1 - k * (i ? 0.81 : 0.35)));
+  } : noisy(sk.glove, 91, 0.25), true);
   fill(ATL.dark, noisy([0.05, 0.05, 0.055], 95, 0.3));
   g.putImageData(img, 0, 0);
   const map = canvasTex(c, { srgb: true, repeat: false });

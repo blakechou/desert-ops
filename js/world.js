@@ -10,11 +10,41 @@ const MATS = {};
 const TEXSCALE = { wall: 3, wall2: 3, concrete: 3, trim: 3, crate: 0, container: 2.5 };
 
 function pbr(t, o = {}) { return std(Object.assign({ map: t.map, normalMap: t.normalMap || null, roughnessMap: t.roughnessMap || null, roughness: 1 }, o)); }
+// 烘焙一次斑駁、水痕及細砂，牆面用世界高度控制牆腳的受潮範圍。
+function facadeWear() {
+  const n = 256, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, u = x / n, v = y / n;
+    data[i] = fbm(u, v, 4, 6, 35) * 255;
+    data[i + 1] = fbm(u, v, 32, 4, 42, 4) * 255;
+    data[i + 2] = fbm(u, v, 64, 3, 19) * 255;
+    data[i + 3] = 255;
+  }
+  const wear = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  wear.wrapS = wear.wrapT = THREE.RepeatWrapping;
+  wear.generateMipmaps = true; wear.minFilter = THREE.LinearMipmapLinearFilter;
+  wear.magFilter = THREE.LinearFilter; wear.needsUpdate = true;
+  return shader => {
+    shader.uniforms.wearMap = { value: wear };
+    shader.vertexShader = 'varying vec3 vFacade;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vFacade = (modelMatrix * vec4(position, 1.0)).xyz;`);
+    shader.fragmentShader = 'uniform sampler2D wearMap; varying vec3 vFacade;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 wallUV = vec2(vFacade.x + vFacade.z, vFacade.y) * 0.137;
+      vec3 patina = texture2D(wearMap, wallUV).rgb;
+      float damp = 1.0 - smoothstep(0.08, 0.25 + patina.r * 1.45, vFacade.y);
+      float drip = smoothstep(0.56, 0.84, patina.g + 0.24 * (patina.b - 0.5));
+      diffuseColor.rgb *= 0.83 + 0.32 * patina.r + 0.12 * (patina.b - 0.5);
+      diffuseColor.rgb *= 1.0 - vec3(0.24, 0.28, 0.31) * (damp + drip * 0.58);
+    `);
+  };
+}
 function buildMaterials() {
   MATS.wall = pbr(TEX.wall, { vertexColors: true });
   MATS.wall2 = pbr(TEX.wall2, { vertexColors: true });
   MATS.concrete = pbr(TEX.concrete, { vertexColors: true });
   MATS.trim = pbr(TEX.concrete, { color: 0xf6e9d0, vertexColors: true });
+  const weathering = facadeWear();
+  for (const m of [MATS.wall, MATS.wall2, MATS.concrete]) m.onBeforeCompile = weathering;
   MATS.crate = pbr(TEX.crate, { vertexColors: true });
   MATS.container = pbr(TEX.container, { metalness: 0.45, vertexColors: true });
   MATS.ground = pbr(TEX.ground, { normalScale: new THREE.Vector2(1.2, 1.2) });
@@ -45,7 +75,7 @@ function buildMaterials() {
 // ---------- 天空 ----------
 const SKY_VS = `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const SKY_FS = `
-uniform vec3 sunDir, zen, hor, gnd, glow, cld, cldLit; uniform float glowI, cldK; varying vec3 vP;
+uniform vec3 sunDir, zen, hor, gnd, glow, cld, cldLit; uniform float glowI, cldK, skyTime; varying vec3 vP;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -54,21 +84,25 @@ void main(){
   vec3 d = normalize(vP); float h = d.y;
   vec3 col = h > 0.0 ? mix(hor, zen, pow(clamp(h, 0.0, 1.0), 0.5)) : mix(hor, gnd, pow(clamp(-h, 0.0, 1.0), 0.35));
   float s = max(dot(d, sunDir), 0.0);
-  col += glow * (pow(s, 6.0) * 0.22 + pow(s, 2.0) * 0.12 * (glowI - 1.0)) * glowI + vec3(1.0, 0.95, 0.85) * pow(s, 90.0) * 0.4;
+  col += glow * (pow(s, 6.0) * 0.22 + pow(s, 2.0) * 0.12 * (glowI - 1.0)) * glowI + glow * pow(s, 90.0) * 0.4 * glowI;
+  float transmission = 1.0;
   if (h > 0.0) {
-    vec2 p = d.xz / (h + 0.15) * 1.4;
+    vec2 p = d.xz / (h + 0.12) * 1.25 + vec2(0.004, 0.0015) * skyTime;
     float c = fbm(p + vec2(3.0, 1.0)) * 0.7 + fbm(p * 3.0) * 0.3;
-    c = smoothstep(0.5 - cldK * 0.12, 0.8, c) * smoothstep(0.0, 0.3, h);
-    col = mix(col, mix(cld, cldLit, pow(s, 3.0)), c * 0.8);
+    float cover = smoothstep(0.48 - cldK * 0.16, 0.71, c) * smoothstep(0.0, 0.18, h);
+    float edge = 1.0 - smoothstep(0.38, 0.68, c);
+    vec3 clouds = mix(cld, cldLit, pow(s, 3.0) * (0.42 + 0.58 * edge));
+    col = mix(col, clouds * (0.82 + edge * 0.32), cover);
+    transmission = (1.0 - cover * 0.92) * glowI * glowI;
   }
-  col += vec3(1.0, 0.97, 0.9) * smoothstep(0.9994, 0.9998, s) * 6.0;
+  col += glow * smoothstep(0.99986, 0.99997, s) * 7.0 * transmission;
   col = mix(col, hor, exp(-abs(h) * 14.0) * 0.3);
   gl_FragColor = vec4(col, 1.0);${LIN_OUT}
   ${HDR_OK ? 'gl_FragColor.rgb *= 1.15;' : ''}
 }`;
 let sky = null;
 function buildSky() {
-  const u = SKY_U = { sunDir: { value: SUN_DIR }, glowI: { value: 1 }, cldK: { value: 0 } };
+  const u = SKY_U = { skyTime: { value: 0 }, sunDir: { value: SUN_DIR }, glowI: { value: 1 }, cldK: { value: 0 } };
   for (const k of ['zen', 'hor', 'gnd', 'glow', 'cld', 'cldLit']) u[k] = { value: new V3() };
   sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);

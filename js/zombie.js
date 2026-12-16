@@ -55,7 +55,12 @@ const zmStanding = s => s.alive && !s.downed && !s.zmPin && !s.zCaged;
     zs({ zkind: 'brute', name: '巨屍', shirt: pl([0.48, 0.44, 0.4]), pants: pl([0.22, 0.2, 0.18]), skin: [0.48, 0.44, 0.4], scale: 1.45, eye: 0xff3018 }),
   ];
   SKINS.T.push(...list);
-  list.forEach((sk, i) => { if (sk.zkind === 'common') ZK.common.skins.push(B + i); else ZK[sk.zkind].skin = B + i; });
+  list.forEach((sk, i) => {
+    sk.portrait = i % 2 ? 'face_b' : 'face_a';
+    sk.stainSeed = 17 * i;
+    sk.lip = sk.portrait === 'face_a' ? 27.5 / 42 : 30.5 / 42;
+    if (sk.zkind === 'common') ZK.common.skins.push(B + i); else ZK[sk.zkind].skin = B + i;
+  });
   ZK.riotSkin = B + list.findIndex(sk => sk.zvar === 'riot');
   ZK.common.skins = ZK.common.skins.filter(i => i !== ZK.riotSkin);
 }
@@ -565,7 +570,199 @@ function zmActTick(s) {
   if (game.time - s.zAct >= ZM_ACT_T) { for (const o of zmSv()) o.zAct = 0; zmAdvance(N, s); }
 }
 function zmCrateKits(P) { if (P.crate) P.crate.kits.forEach((m, i) => { m.visible = i < P.kits; }); }
+// 雨絲使用同一批線段，依世界座標循環，轉動鏡頭時不會跟著畫面移動。
+function zmRain() {
+  const count = game.quality === 'high' ? 2200 : game.quality === 'mid' ? 1100 : 480;
+  const geo = new THREE.BufferGeometry(), points = new Float32Array(count * 6);
+  for (let i = 0; i < points.length; i += 6) {
+    points[i] = points[i + 3] = Math.random() * 30;
+    points[i + 1] = points[i + 4] = Math.random() * 14;
+    points[i + 2] = points[i + 5] = Math.random() * 30;
+  }
+  const ends = new Float32Array(count * 2);
+  for (let i = 1; i < ends.length; i += 2) ends[i] = 1;
+  geo.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  geo.setAttribute('tail', new THREE.BufferAttribute(ends, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { clock: { value: 0 }, amount: { value: 0 } },
+    vertexShader: `
+      uniform float clock, amount;
+      attribute float tail;
+      varying float opacity;
+      void main() {
+        float speed = 0.88 + 0.25 * fract(position.x * 13.7);
+        vec3 wind = vec3(2.6, -13.0, 0.85) * speed;
+        vec3 span = vec3(30., 14., 30.);
+        vec3 offset = mod(position + wind * clock - cameraPosition, span) - span * 0.5;
+        float dist = length(offset);
+        opacity = amount * (1.0 - smoothstep(8., 14., dist)) * smoothstep(0.65, 2.4, dist)
+                * (1.0 - smoothstep(5., 7., abs(offset.y))) * (1.0 - tail * 0.92);
+        gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + offset - wind * tail * 0.021, 1.);
+      }`,
+    fragmentShader: `varying float opacity;
+      void main(){ gl_FragColor = vec4(0.61, 0.71, 0.82, opacity); }`
+  });
+  const rain = new THREE.LineSegments(geo, mat);
+  rain.frustumCulled = false;
+  return zmAddMesh(rain);
+}
+// 只在開局擺放碎石、散落的公告與隔離區標誌。同一張地圖使用相同配置，不改變碰撞與導航。
+function zmStreetDetails(w) {
+  let seed = 12761;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const count = game.quality === 'low' ? 280 : 840, matrix = new THREE.Object3D();
+  const batch = (geo, mat, n) => {
+    const m = zmAddMesh(new THREE.InstancedMesh(geo, mat, n));
+    // Three r128 依目前 count 配置 instanceColor，必須在清空數量之前建立。
+    m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.count = 0; m.frustumCulled = false; m.receiveShadow = true; w.batches.push(m);
+    return m;
+  };
+  const place = (m, x, y, z, yaw, sx, sy, sz, shade = 1) => {
+    if (m.count >= m.instanceMatrix.count) return;
+    matrix.position.set(x, y, z); matrix.rotation.set(0, yaw, 0); matrix.scale.set(sx, sy, sz); matrix.updateMatrix();
+    m.setMatrixAt(m.count, matrix.matrix);
+    m.setColorAt(m.count++, new THREE.Color(shade, shade, shade));
+  };
+  const stone = batch(new THREE.DodecahedronGeometry(1, 0), std({ color: 0x99897a, flatShading: true }), count);
+  const print = makeCanvas(256, 320), ink = print.getContext('2d');
+  ink.fillStyle = '#c4bba6'; ink.fillRect(0, 0, 256, 320);
+  ink.fillStyle = '#622c22'; ink.fillRect(14, 16, 228, 38);
+  ink.fillStyle = '#dcd5bf'; ink.font = 'bold 23px sans-serif'; ink.fillText('EVACUATION', 34, 44);
+  ink.fillStyle = '#48413a';
+  for (let j = 0; j < 20; j++) ink.fillRect(18, 77 + j * 11, 120 + random() * 96, 4);
+  const sheet = new THREE.PlaneGeometry(1, 1, 3, 2); sheet.rotateX(-Math.PI / 2);
+  const verts = sheet.attributes.position;
+  for (let j = 0; j < verts.count; j++) verts.setY(j, random() * 0.018 + (j === 3 ? 0.038 : 0));
+  sheet.computeVertexNormals();
+  const paper = batch(sheet, std({ map: canvasTex(print, { srgb: true }), side: THREE.DoubleSide }), 180);
+  const sign = makeCanvas(512, 256), ctx = sign.getContext('2d');
+  ctx.fillStyle = '#211f19'; ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#c59a4c'; ctx.fillRect(7, 7, 498, 242);
+  ctx.fillStyle = '#241f19'; ctx.textAlign = 'center'; ctx.font = '900 57px sans-serif'; ctx.fillText('QUARANTINE', 256, 92);
+  ctx.fillRect(18, 110, 476, 88); ctx.fillStyle = '#e2d9bc'; ctx.font = 'bold 46px sans-serif'; ctx.fillText('封 鎖 區', 256, 170);
+  ctx.fillStyle = '#241f19';
+  for (let x = -10; x < 510; x += 42) { ctx.beginPath(); ctx.moveTo(x, 244); ctx.lineTo(x + 22, 207); ctx.lineTo(x + 42, 207); ctx.lineTo(x + 20, 244); ctx.fill(); }
+  for (let i = 0; i < 3600; i++) { ctx.fillStyle = random() < 0.5 ? '#1b19154a' : '#eed9ac30'; ctx.fillRect(random() * 512, random() * 256, random() * 4, random() * 6); }
+  const boards = batch(new THREE.PlaneGeometry(1, 1), std({ map: canvasTex(sign, { srgb: true, repeat: false }), roughness: 0.74 }), 28);
+  const sites = [];
+  for (const b of boxes) {
+    if (!['wall','wall2','concrete'].includes(b.mat) || b.min.y > 0.1 || b.max.y < 2.7) continue;
+    for (let j = 0; j < 4; j++) {
+      const alongX = j < 2, right = j % 2, axis = alongX ? 'x' : 'z', len = b.max[axis] - b.min[axis];
+      if (len < 4) continue;
+      const nx = alongX ? 0 : right ? 1 : -1, nz = alongX ? right ? 1 : -1 : 0;
+      const x = alongX ? b.min.x + 1.4 + random() * (len - 2.8) : right ? b.max.x : b.min.x;
+      const z = alongX ? right ? b.max.z : b.min.z : b.min.z + 1.4 + random() * (len - 2.8);
+      if (!boxFree(x + nx, z + nz, 0.6, 0.1, 2.6) || Math.abs(x) > 100 || Math.abs(z) > 100) continue;
+      sites.push({x, z, nx, nz});
+    }
+  }
+  for (let i = sites.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1)); [sites[i], sites[j]] = [sites[j], sites[i]];
+  }
+  const selected = [];
+  for (const s of sites) {
+    const {x, z, nx, nz} = s;
+    if (selected.length < 28 && selected.every(p => Math.hypot(p.x - x, p.z - z) > 23)) {
+      selected.push(s); place(boards, x + nx * 0.045, 1.88, z + nz * 0.045, Math.atan2(nx, nz), 1.48, 0.74, 1);
+    }
+    for (let j = 0; j < 8 && stone.count < count; j++) {
+      const sideways = (random() - 0.5) * 3, out = 0.11 + random() ** 2 * 1.1;
+      const px = x + nz * sideways + nx * out, pz = z - nx * sideways + nz * out;
+      const r = 0.035 + random() ** 2 * 0.14;
+      place(stone, px, 0.12 * r, pz, random() * TAU, r, r * 0.47, r * 0.74, 0.35 + random() * 0.66);
+    }
+    if (random() < 0.48) for (let j = 0; j < 3; j++) {
+      const out = 0.75 + random() * 4.5, l = (random() - 0.5) * 3;
+      place(paper, x + nx * out + nz * l, 0.008, z + nz * out - nx * l, random() * TAU, 0.23, 1, 0.31, 0.46 + random() * 0.5);
+    }
+  }
+  const canvas = makeCanvas(64, 64), c = canvas.getContext('2d'), fade = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, '#000000a8'); fade.addColorStop(0.46, '#00000060'); fade.addColorStop(1, '#00000000');
+  c.fillStyle = fade; c.fillRect(0, 0, 64, 64);
+  w.shadow = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: canvasTex(canvas, { repeat: false }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+  }), 96);
+  w.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  w.matrix = matrix;
+}
+function zmContact(w) {
+  const shadow = w.shadow, o = w.matrix; shadow.count = 0;
+  for (const a of actors) {
+    if (a === player || !a.model.visible || !a.onGround || !nearCam(a.pos, 36) || shadow.count >= 96) continue;
+    const low = a.zCrawl || a.downed || !a.alive, size = a.zScale || 1;
+    o.position.copy(a.pos); o.position.y += 0.014;
+    o.rotation.set(0, a.yaw, 0); o.scale.set(size * 0.92, 1, size * (low ? 2.55 : 1.14));
+    o.updateMatrix(); shadow.setMatrixAt(shadow.count++, o.matrix);
+  }
+  shadow.instanceMatrix.needsUpdate = true;
+}
+function zmWeatherStart() {
+  const storm = zmCh().atmos === 'storm';
+  // 不投射額外陰影，僅在近處提供柔邊照明。
+  const light = zmAddMesh(new THREE.SpotLight(0xfff1d5, 0, 17, 0.61, 0.88, 1.8));
+  zmAddMesh(light.target);
+  ZM.weather = { light, rain: storm ? zmRain() : null, batches: [], inv: new THREE.Quaternion(),
+    sunColor: vmSun.color.clone(), sunPosition: vmSun.position.clone(), sunPower: vmSun.intensity,
+    fillColor: vmFill.color.clone(), fillPower: vmFill.intensity };
+  zmStreetDetails(ZM.weather);
+  if (storm) {
+    MATS.ground.onBeforeCompile = zmWetAsphalt;
+    MATS.ground.needsUpdate = true;
+  }
+}
+// 沿用柏油的法線、粗糙度與天空反射，讓積水集中在不規則的低窪處。
+function zmWetAsphalt(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    vec2 road = vUv * 3.7;
+    float pools = sin(road.x + 1.2 * sin(road.y)) + sin(road.y * 1.43 + 0.6 * sin(road.x * 2.3));
+    float water = smoothstep(-0.65, 0.52, pools * 0.44 + (0.52 - roughnessFactor) * 1.9);
+    diffuseColor.rgb *= mix(0.78, 0.46, water);
+    roughnessFactor = mix(roughnessFactor * 0.78, 0.135, water);
+  `).replace('#include <normal_fragment_maps>', `vec3 dryNormal = normal;
+    #include <normal_fragment_maps>
+    normal = normalize(mix(normal, dryNormal, water * 0.86));
+  `);
+}
+function zmWeatherView() {
+  const w = ZM.weather;
+  if (!w) return;
+  zmContact(w);
+  // 以相機空間的日照方向取代固定棚燈，遮蔽強度跟隨室內外曝光漸變。
+  w.inv.copy(camera.quaternion).invert();
+  vmSun.position.copy(SUN_DIR).applyQuaternion(w.inv);
+  vmSun.color.copy(sun.color);
+  vmSun.intensity = sun.intensity * (0.19 + 0.94 * ENV.sunVis) * (1 - 0.6 * ENV.indoor);
+  vmFill.color.copy(hemi.color).lerp(w.fillColor, 0.42);
+  vmFill.intensity = 0.48 + 0.14 * ENV.indoor;
+  const light = w.light;
+  light.position.set(0.16, -0.14, 0).applyQuaternion(camera.quaternion).add(camera.position);
+  light.target.position.set(0, -0.04, -6).applyQuaternion(camera.quaternion).add(camera.position);
+  light.intensity = zmCine() || !player || !player.alive ? 0 : (zmCh().atmos === 'dawn' ? 0.44 : 1.12) + ENV.indoor * 0.52;
+  if (w.rain) {
+    w.rain.material.uniforms.clock.value = game.time;
+    w.rain.material.uniforms.amount.value = ENV.roof ? 0 : 0.19;
+    w.rain.visible = !ENV.roof;
+  }
+}
+function zmWeatherClear() {
+  const w = ZM.weather;
+  if (!w) return;
+  vmSun.position.copy(w.sunPosition); vmSun.color.copy(w.sunColor); vmSun.intensity = w.sunPower;
+  vmFill.color.copy(w.fillColor); vmFill.intensity = w.fillPower;
+  for (const m of w.batches) {
+    m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); m.dispose();
+  }
+  if (w.rain) {
+    w.rain.geometry.dispose(); w.rain.material.dispose();
+    delete MATS.ground.onBeforeCompile;
+    MATS.ground.needsUpdate = true;
+  }
+  ZM.weather = null;
+}
 function zmClear() {
+  zmWeatherClear();
   zmCageClear(); zmRemoveRoom();
   if (ZM.gate) { const i = boxes.indexOf(ZM.gate.b); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); } ZM.gate = null; } zmGlintClear(); for (const g of ZM.canMeshes || []) scene.remove(g); ZM.fuel = null; ZM.cans = []; ZM.canMeshes = []; ZM.canKind = null; ZM.heli = null; ZM.outro = null; if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
   for (const m of ZM.meshes) scene.remove(m); ZM.meshes = [];
@@ -576,24 +773,25 @@ function zmClear() {
 }
 // 黃昏、起霧:整張地圖暗下來
 function zmAtmos() {
+  zmWeatherStart();
   const def = MAPDEFS[CUR_MAP] || MAPDEFS.dust, th = def.theme, sd = th.sunDir;
   if (zmCh().atmos === 'storm') {   // 第三章:暴風雨前的港口,鉛灰色天空、濃霧
     applyTheme(Object.assign({}, th, {
-      sun: 0x9fb0c8, sunI: 0.55, hemi: [0x56647a, 0x262a2e, 0.55], fog: 0x3c444c, fogD: 0.016, sunDir: [sd[0], 0.35, sd[2]],
+      sun: 0x9fb0c8, sunI: 0.55, hemi: [0x8296aa, 0x40474f, 0.74], fog: 0x232e38, fogD: 0.014, sunDir: [sd[0], 0.35, sd[2]],
       sky: { zen: [0.12, 0.14, 0.17], hor: [0.34, 0.36, 0.38], gnd: [0.16, 0.17, 0.18], glow: [0.7, 0.75, 0.85], glowI: 0.3, cld: [0.24, 0.26, 0.29], cldLit: [0.5, 0.52, 0.56], cldK: 0.95 },
     }));
     return;
   }
   if (zmCh().atmos === 'dawn') {   // 第二章:陰天的清晨,灰藍色的霧
     applyTheme(Object.assign({}, th, {
-      sun: 0xffc49a, sunI: 1.05, hemi: [0x7d8aa0, 0x3a3632, 0.62], fog: 0x6c737c, fogD: 0.0105, sunDir: [-sd[0], 0.28, -sd[2]],
+      sun: 0xffc49a, sunI: 1.05, hemi: [0x9aadc5, 0x6c6158, 0.72], fog: 0x48515c, fogD: 0.0095, sunDir: [-sd[0], 0.28, -sd[2]],
       sky: { zen: [0.24, 0.29, 0.37], hor: [0.66, 0.6, 0.56], gnd: [0.3, 0.29, 0.28], glow: [1, 0.66, 0.42], glowI: 0.6, cld: [0.52, 0.54, 0.58], cldLit: [0.95, 0.72, 0.55], cldK: 0.85 },
     }));
     return;
   }
   applyTheme(Object.assign({}, th, {
-    sun: 0xff8a5a, sunI: 0.85, hemi: [0x56607a, 0x2c2826, 0.5], fog: 0x3e4246, fogD: 0.0145, sunDir: [sd[0], 0.2, sd[2]],
-    sky: { zen: [0.1, 0.11, 0.16], hor: [0.4, 0.33, 0.31], gnd: [0.2, 0.18, 0.16], glow: [1, 0.42, 0.22], glowI: 0.75, cld: [0.28, 0.28, 0.32], cldLit: [0.85, 0.45, 0.32], cldK: 0.7 },
+    sun: 0xff995e, sunI: 1.32, hemi: [0x8599b8, 0x59463c, 0.68], fog: 0x272a33, fogD: 0.012, sunDir: [sd[0], 0.2, sd[2]],
+    sky: { zen: [0.12, 0.18, 0.28], hor: [0.57, 0.38, 0.32], gnd: [0.2, 0.18, 0.16], glow: [1, 0.42, 0.22], glowI: 0.75, cld: [0.28, 0.28, 0.32], cldLit: [0.85, 0.45, 0.32], cldK: 0.7 },
   }));
 }
 // 第二章撤離點:遠離起點、平坦、頭上沒有遮蔽的空地 (直升機才降得下來)
@@ -701,6 +899,7 @@ function zmStart() {
   ZM.hordeT += ZM_CINE_T; ZM.spT = { leaper: t + rand(30, 40), bloater: t + rand(40, 55), spitter: t + rand(55, 75), screamer: t + rand(70, 95) };
   const S = ZM.pts[0], sv = zmSv(), C = zmCh();
   let sp = spawnPoints('T');
+  if (C.cineT === 'truck') sp = zmTruckSpawns(sp, S, ZM.pts[1]);
   if (C.fromRoom && ZM.room) { const R = ZM.room; sp = [[R.cx - 1.5, R.cz - 1.2], [R.cx + 1.5, R.cz - 1.2], [R.cx - 1.5, R.cz + 1.2], [R.cx + 1.5, R.cz + 1.2], [R.cx, R.cz]]; }
   else if (C.wreck || C.dock || ZM.ch === '2b') sp = [[S.x - 1.5, S.z - 1.5], [S.x + 1.5, S.z - 1.5], [S.x - 1.5, S.z + 1.5], [S.x + 1.5, S.z + 1.5], [S.x, S.z]];
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
@@ -750,6 +949,8 @@ function zmSpawnAt(z, P, rush) {
   let x = P.x + rand(-1.5, 1.5), zz = P.z + rand(-1.5, 1.5), y = groundAt(x, zz, P.y + 1.5);
   if (Math.abs(y - P.y) > 0.6 || !boxFree(x, zz, PR, y + 0.05, y + STAND_H)) { x = P.x; zz = P.z; y = P.y; }
   z.pos.set(x, y, zz); z.vel.set(0, 0, 0); z.tp = (z.tp | 0) + 1; z.inp = null; z.yaw = rand(0, TAU); z.pitch = 0;
+  z.model.userData.pace = 0; z.model.userData.stepPhase = z.zSeed % 1;
+  z.zAtkAt = -10; z.zBite = false; z.zHand = z.nid % 2 ? 1 : -1;
   z.zCrawl = z.zBornVar === 'crawler';
   const V = ZV[z.zBornVar || z.zVar];
   z.hp = V ? V.hp : Math.round(K.hp * (z.zkind === 'brute' ? zmD().bruteHp : 1)); z.alive = true; z.downed = false; z.crouch = false; z.height = STAND_H; z.eyeH = STAND_EYE; z.onGround = true;
@@ -862,7 +1063,14 @@ function zmZombie(z, dt) {
     }
     if (d < K.reach && Math.abs(dy) < 1.6 && !keep) {
       face = yawTo(dx, dz);
-      if (t >= z.atkT) { z.atkT = t + K.rate * rand(0.85, 1.15); z.zAtkAt = t; z.zHitAt = t + 0.22; z.zHitV = tg; NET.ev({ t: 'za', i: z.nid }); if (Math.random() < 0.5) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8); }
+      if (t >= z.atkT) {
+        z.atkT = t + K.rate * rand(0.85, 1.15);
+        z.zAtkAt = t; z.zHitAt = t + 0.22; z.zHitV = tg;
+        z.zHand = -(z.zHand || 1);
+        z.zBite = !z.zCrawl && z.zkind === 'common' && d < 1.13 && z.zHand > 0;
+        NET.ev({ t: 'za', i: z.nid, hand: z.zHand, bite: z.zBite });
+        if (Math.random() < 0.5) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8);
+      }
       if (d > 0.9) { wx = dx / d; wz = dz / d; spd = 1.5; }
     } else if (keep < 0) { wx = -dx / d; wz = -dz / d; spd = K.run * 0.7; face = yawTo(dx, dz); }
     else if (keep > 0) { face = yawTo(dx, dz); wx = Math.cos(face) * Math.sin(t * 0.7 + z.zSeed); wz = -Math.sin(face) * Math.sin(t * 0.7 + z.zSeed); spd = 1.4; }
@@ -957,6 +1165,7 @@ function zmPin(z, s) {
   zmPinFx(z, s);
 }
 function zmPinFx(z, s) {
+  z.zPinAt = game.time;
   if (s === player) HUD.center('被撲咬者壓住了!', '動不了也不能開槍 — 等隊友把它打掉', 2.5, '#ff7a5a');
   else if (s.team === player.team) HUD.hint(s.name + ' 被撲咬者壓住了!快把它打掉', 2.5);
   Snd.play('bodyFall', { pos: s.pos.clone(), vol: 0.8, range: 6, curve: 1.8 });
@@ -1629,7 +1838,7 @@ function zmGlints() {
       ms.ph = ph; G.set(it, ms);
     }
     // 每 2.6 秒閃一次 (0.35 秒亮起又退掉),平時留一點點底光
-    const q = ((t + ms.ph) % 2.6) / 0.35, k = q < 1 ? Math.sin(q * Math.PI) : 0, v = 0.05 + 0.4 * k;
+    const q = ((t + ms.ph) % 2.6) / 0.35, k = q < 1 ? Math.sin(q * Math.PI) : 0, v = 0.012 + 0.16 * k;
     for (const m of ms) m.emissiveIntensity = v;
   }
 }
@@ -1638,7 +1847,14 @@ function zmGlintClear() { if (ZM.glintMap) { for (const ms of ZM.glintMap.values
 // ---------------------------------------------------------------------
 //  開場過場:營地失守,軍用卡車衝進大門 (約 5 秒,按 E / 空白鍵 / 點畫面可跳過)
 // ---------------------------------------------------------------------
-const ZM_CINE_T = 5.5;
+const ZM_CINE_T = 5.5, ZM_TRUCK_BACK = 6;
+// 卡車沒有碰撞盒。保留出生點的隨機順序，排除車身及下車空間。
+function zmTruckSpawns(points, start, next) {
+  const dx = next.x - start.x, dz = next.z - start.z;
+  const scale = ZM_TRUCK_BACK / (Math.hypot(dx, dz) || 1);
+  const x = start.x - dx * scale, z = start.z - dz * scale;
+  return points.filter(p => Math.hypot(p[0] - x, p[1] - z) > 3.5);
+}
 function zmCine() { return (!!ZM.cine && game.time < ZM.cine.end) || !!ZM.outro; }
 function zmCineStart(left = ZM_CINE_T) {
   const S = ZM.pts[0], N = ZM.pts[1], T = zmCh().cineT; if (!S || !N) return;
@@ -1646,8 +1862,8 @@ function zmCineStart(left = ZM_CINE_T) {
   if (!T || T === 'fade') { zmCineUI(false); zmIntro(); return; }
   // 卡車從起點後方開進來,停在起點後面一點
   let fx = N.x - S.x, fz = N.z - S.z; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L;
-  let back = 26; while (back > 8 && !sweepFree(S.x - fx * 6, S.z - fz * 6, S.x - fx * back, S.z - fz * back, 1.2, S.y)) back -= 2;
-  const A = new V3(S.x - fx * back, 0, S.z - fz * back), B = new V3(S.x - fx * 6, 0, S.z - fz * 6);
+  let back = 26; while (back > 8 && !sweepFree(S.x - fx * ZM_TRUCK_BACK, S.z - fz * ZM_TRUCK_BACK, S.x - fx * back, S.z - fz * back, 1.2, S.y)) back -= 2;
+  const A = new V3(S.x - fx * back, 0, S.z - fz * back), B = new V3(S.x - fx * ZM_TRUCK_BACK, 0, S.z - fz * ZM_TRUCK_BACK);
   const t = game.time;
   ZM.cine = { t0: t - (ZM_CINE_T - left), end: t + left, A, B, fx, fz, yaw: yawTo(fx, fz), shown: {}, hidden: [] };
   if (T === 'pilot') {
@@ -1810,25 +2026,117 @@ function zmAmbience(dt) {
 // ---------------------------------------------------------------------
 //  動畫:駝背、手往前伸、出手時揮爪
 // ---------------------------------------------------------------------
-function zmAnim(a, u) {
-  const sd = a.zSeed || 0, k3 = (sd * 3.17) % 1;
-  const t = game.time, spd = Math.hypot(a.vel.x, a.vel.z), run = clamp((spd - 2) / 3, 0, 1);
-  if (a.zCrawl && a.alive) {      // 爬行:手往前扒,頭抬起來看人
-    const c = Math.sin(a.walkPhase * 2 + sd);
-    u.arms.rotation.set(-1.3 + c * 0.45, c * 0.25, 0); u.head.rotation.x -= 0.9; u.head.rotation.z += Math.sin(t * 2 + sd) * 0.2;
-    return;
+// 腳踝在支撐期相對身體向後走，擺動期抬起並收回。由腳踝解出大腿和膝蓋角度。
+function zmStep(leg, phase, stride, rise, drop, blend, drag) {
+  const p = phase - Math.floor(phase), support = 0.56;
+  const swing = clamp((p - support) / (1 - support), 0, 1);
+  const lift = Math.sin(swing * Math.PI) ** 2;
+  const z = stride * (p < support ? 1 - 2 * p / support : 2 * sst(0, 1, swing) - 1);
+  const y = 0.79 - drop - rise * lift * (1 - drag);
+  const bend = Math.acos(clamp((z * z + y * y - 0.44 ** 2 - 0.35 ** 2) / (2 * 0.44 * 0.35), -1, 1));
+  const hip = Math.atan2(z, y) + Math.atan2(0.35 * Math.sin(bend), 0.44 + 0.35 * Math.cos(bend));
+  leg.thigh.rotation.x += (hip - leg.thigh.rotation.x) * blend;
+  leg.knee.rotation.x += (-bend - leg.knee.rotation.x) * blend;
+  leg.ankle.rotation.x = (bend - hip - lift * (0.32 + drag) * (1 - swing)) * blend;
+}
+function zmGait(a, u, dt, speed, crouch) {
+  const sd = a.zSeed || 0, limp = a.zkind === 'common' ? 0.18 + 0.28 * (sd % 1) : 0;
+  const moving = a.onGround && !a.downed && !a.zCrawl;
+  const ease = 1 - Math.exp(-dt * 13);
+  u.pace = (u.pace || 0) + ((moving ? speed : 0) - (u.pace || 0)) * ease;
+  const v = u.pace, run = sst(2, 5.4, v), weight = sst(0, 0.85, v);
+  const cycle = 1.05 + 1.85 * run + 0.36 * sst(0, 2.3, v);
+  const phase = u.stepPhase = ((u.stepPhase ?? (sd % 1)) + dt * v / cycle * (a._backStep ? -1 : 1)) % 1;
+  const blend = (1 - crouch) * (moving ? 1 : 0);
+  const sway = Math.sin(phase * TAU), load = 0.5 + 0.5 * Math.cos(phase * TAU * 2);
+  const stride = (0.245 + 0.157 * run) * weight;
+  const drop = 0.012 + weight * (0.016 + load * (0.043 + run * 0.053) + limp * 0.035 * (1 + sway));
+  const rise = (0.105 + run * 0.16) * weight;
+  zmStep(u.legs.L, phase, stride, rise, drop, blend, limp);
+  zmStep(u.legs.R, phase + 0.5, stride, rise, drop, blend, 0);
+  u.hips.position.y += (0.92 - drop - u.hips.position.y) * blend;
+  u.spine.position.y = u.hips.position.y;
+  u.hips.position.x = u.spine.position.x = -sway * (0.024 + limp * 0.048) * weight * blend;
+  u.hips.rotation.y += sway * 0.105 * weight * blend;
+  u.spine.rotation.y -= sway * 0.10 * weight * blend;
+  u.spine.rotation.z += sway * limp * 0.18 * weight * blend;
+  if (!a.zkind) {
+    const breath = Math.sin(game.time * 1.72 + (a.nid || 0) * 2.1);
+    u.head.rotation.x += (0.11 * run - 0.015 * breath) * blend;
+    u.head.rotation.y += sway * 0.065 * weight;
+    u.arms.rotation.z += weight * Math.sin(phase * TAU + 0.45) * 0.036;
+    u.arms.rotation.x += run * 0.10 + 0.008 * breath;
   }
-  u.spine.rotation.x += 0.22 + 0.25 * run + (a.zkind === 'screamer' ? -0.1 : 0); u.spine.rotation.z += Math.sin(t * 0.8 + sd) * 0.06 + (k3 - 0.5) * 0.25;
-  // 頭不時抽搐、猛然一甩
-  const tw = Math.sin(t * 0.7 + sd * 2.3), snap = tw > 0.93 ? Math.sin(t * 47 + sd) * 0.35 : 0;
-  u.head.rotation.x += 0.1 + Math.sin(t * 1.3 + sd) * 0.12 + snap * 0.5; u.head.rotation.z += Math.sin(t * 0.9 + sd * 1.7) * 0.18 + (k3 - 0.5) * 0.5 + snap;
-  u.head.rotation.y += Math.sin(t * 0.6 + sd) * 0.15 + snap * 0.6;
-  let ax = -0.1 - 0.12 * run + Math.sin(a.walkPhase * 2 + sd) * 0.1, ay = Math.sin(t * 1.1 + sd) * 0.12;
-  const at = t - (a.zAtkAt || -9);
-  if (a.zkind === 'screamer' && at < 2.3) { u.head.rotation.x -= 0.7; u.spine.rotation.x -= 0.35; ax -= 0.6; ay += Math.sin(t * 40) * 0.08; }
-  else if (at < 0.5) { const k = at < 0.16 ? -sst(0, 0.16, at) : at < 0.3 ? -1 + 2.2 * sst(0.16, 0.3, at) : 1.2 * (1 - sst(0.3, 0.5, at)); ax -= k * 0.75; ay += k * 0.3 * ((sd | 0) % 2 ? 1 : -1); u.spine.rotation.x += Math.max(0, k) * 0.2; }
-  if (a.zkind === 'leaper' && a.crouch) { ax -= 0.3; u.spine.rotation.x += 0.3; }
-  u.arms.rotation.set(ax, ay, 0);
+}
+const ZM_SHOULDERS = [new V3(-0.205, 0, 0), new V3(0.205, 0, 0)], ZM_HAND = new V3();
+// 左右臂各自解算，手腕的軌跡依步相、抓擊方向與接觸時間而變。
+function zmHands(a, u, phase, run, wind, reach, follow, bite, pin, scream) {
+  const pose = a.zPose | 0, sd = a.zSeed || 0, t = game.time;
+  for (let i = 0; i < 2; i++) {
+    const side = i * 2 - 1, wave = side * Math.sin(phase + 0.5);
+    const low = pose === 2 || (pose === 1 && i === 0);
+    let x = side * (0.235 + 0.045 * Math.sin(t * 1.7 + sd + i));
+    let y = (low ? -0.49 : pose === 3 ? 0.11 : -0.13) + wave * (0.035 + run * 0.115) + 0.033 * Math.sin(t * 2.6 + i + sd);
+    let z = (low ? -0.13 : -0.44) + wave * (0.045 + run * 0.15);
+    if (a.zCrawl) {
+      y = 0.23 + 0.18 * wave; z = 0.32 - 0.095 * Math.cos(phase) * side;
+    }
+    const active = bite || side === a.zHand || a.zkind === 'brute';
+    const prep = active ? wind : wind * 0.3, k = active ? reach : reach * 0.40;
+    x += side * prep * 0.19;
+    y += prep * (0.26 - y); z += prep * (-0.19 - z);
+    x += (side * (bite ? 0.17 : 0.065) - x) * k - side * follow * (bite ? 0 : 0.21);
+    y += ((a.zCrawl ? 0.49 : 0.12) - y) * k - follow * 0.24;
+    z += ((a.zCrawl ? 0.08 : -0.56) - z) * k;
+    if (pin) { x = side * 0.205; y = -0.11 + wave * 0.04; z = -0.40; }
+    y += scream * (0.38 - y); x += side * scream * 0.13;
+    solveArm(i ? u.armM.u1 : u.armM['u-1'], i ? u.armM.f1 : u.armM['f-1'], ZM_SHOULDERS[i], ZM_HAND.set(x, y, z), side);
+  }
+}
+function zmAnim(a, u) {
+  const t = game.time, sd = a.zSeed || 0, phase = (u.stepPhase || 0) * TAU;
+  const run = sst(1.7, 5.5, u.pace), stride = sst(0, 1, u.pace);
+  const at = t - (a.zAtkAt ?? -10), pin = !!a.zPin;
+  const bite = pin || (a.zBite && at < 0.6);
+  const scream = a.zkind === 'screamer' ? sst(0, 0.23, at) * (1 - sst(1.95, 2.3, at)) : 0;
+  // 撲咬者每 0.45 秒咬合；一般抓咬在出手後 0.22 秒接觸。
+  const pinAt = a.zPinAt ?? t;
+  const lastBite = a.zAtkAt >= pinAt ? a.zAtkAt : pinAt - 0.15;
+  const beat = pin ? (t - lastBite + 0.45) % 0.45 : 0;
+  const wind = pin ? 0 : sst(0, 0.105, at) * (1 - sst(0.105, 0.22, at));
+  const reach = pin ? 0.5 + 0.5 * Math.cos(beat * TAU / 0.45) : sst(0.09, 0.22, at) * (1 - sst(0.24, 0.56, at));
+  const follow = pin ? 0 : sst(0.22, 0.34, at) * (1 - sst(0.34, 0.59, at));
+  const open = pin ? Math.sin(beat * Math.PI / 0.45) ** 2 : sst(0, 0.135, at) * (1 - sst(0.15, 0.235, at));
+  const twitch = sst(0.89, 0.99, Math.sin(t * 0.83 + sd)) * Math.sin(t * 21 + sd);
+  const sway = Math.sin(phase) * stride, tilt = (sd % 1 - 0.5) * 0.24;
+  if (u.face) u.face.morphTargetInfluences[0] = clamp(0.09 + 0.055 * Math.sin(t * 3 + sd) + open * (bite ? 0.91 : 0.36) + scream * 0.83, 0, 1);
+  if (a.zCrawl) {
+    u.arms.rotation.set(0, 0, 0);
+    u.head.rotation.x += 1.12 + 0.14 * reach;
+    u.spine.rotation.y += Math.sin(a.walkPhase) * 0.12;
+    u.spine.position.y += reach * 0.11;
+    u.legs.L.thigh.rotation.x *= 0.16; u.legs.R.thigh.rotation.x *= 0.16;
+  } else {
+    const hunch = 0.16 + 0.08 * run + 0.09 * (sd % 1) + 0.032 * sway;
+    const lunge = reach * (bite ? 0.43 : 0.19);
+    u.spine.rotation.x += -hunch + wind * 0.13 - lunge + scream * 0.26;
+    u.spine.rotation.y += (a.zHand || 1) * (wind * 0.30 - reach * 0.22 - follow * 0.17);
+    u.spine.rotation.z += 0.54 * tilt + 0.035 * Math.sin(t * 1.6 + sd);
+    // 讓骨盆一同前移，避免彎腰時把上衣從腰帶拉開。
+    u.hips.position.z = -reach * (bite ? 0.132 : 0.057) + wind * 0.025;
+    u.spine.position.z = u.hips.position.z - reach * 0.025;
+    u.head.rotation.x += hunch * 0.65 + run * 0.12 + lunge * 0.74 + 0.12 * open + 0.49 * scream;
+    u.head.rotation.z += tilt + 0.09 * Math.sin(t * 1.3 + sd) + 0.21 * twitch + (bite ? follow * 0.29 : 0);
+    u.head.rotation.y += 0.09 * Math.sin(t * 0.86 + sd) + 0.12 * twitch;
+    u.arms.rotation.set(hunch + lunge + run * 0.13, 0, 0.055 * sway);
+    if (pin) {
+      u.spine.rotation.x = -0.17 - reach * 0.24;
+      u.hips.position.z = u.spine.position.z = 0.105 - reach * 0.028;
+      u.head.rotation.x = 0.255 + 0.17 * reach;
+      u.arms.rotation.x = -u.spine.rotation.x;
+    }
+  }
+  zmHands(a, u, a.zCrawl ? a.walkPhase : phase, run, wind, reach, follow, bite, pin, scream);
 }
 
 // ---------------------------------------------------------------------
@@ -2147,6 +2455,7 @@ function zmFromNet(Z) {
   if (Z[0] !== ZM.stage) zmStageFx(Z[0], Z[1]);
   if (ZM.finEnd && !Z[1] && game.state === 'live') zmAlarmOff();
   ZM.finEnd = Z[1] || 0;
+  for (const z of actors) if (z.zkind === 'leaper') z.zPin = null;
   const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) a.zCrawl = cr.has(a.nid);
   if (ZM.room && ZM.room.door && !!Z[5] !== ZM.room.door.closed) zmDoorSet(!!Z[5]);
   const F = Z[6];
@@ -2160,6 +2469,7 @@ function zmFromNet(Z) {
   for (const r of Z[3] || []) {
     const a = actors[r[0]]; if (!a) continue;
     a.zKits = r[1] | 0; a.zHealOn = r[8] >= 0 ? actors[r[8]] || null : null; a.zAct = r[9] || 0; a.zHelp = r[10] | 0; a.zHeal = r[2] || 0; a.zDowns = r[3]; a.zBile = r[4] || 0; a.zmPin = r[5] >= 0 ? actors[r[5]] || null : null; a.zSpec = r[6]; a.revives = r[7];
+    if (a.zmPin) { a.zmPin.zPin = a; a.zmPin.zPinAt ??= game.time; }
   }
 }
 // 主機收到客人的請求
@@ -2176,7 +2486,7 @@ function zmNetIn(a, d) {
 // 客人收到主機的事件
 function zmNetEv(d) {
   const A = i => actors[i] || null;
-  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; if (Math.random() < 0.5 && z.alive) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8); } return true; }
+  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; z.zBite = !!d.bite; z.zHand = d.hand || 1; if (Math.random() < 0.5 && z.alive) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8); } return true; }
   if (d.t === 'zal') { const z = A(d.i); if (z && z.alive) zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); return true; }
   if (d.t === 'zsc') { const z = A(d.i); if (z) { if (!d.d) z.zAtkAt = game.time; zmScreamFx(z, !!d.d); } return true; }
   if (d.t === 'zcg') { const C = { i: d.i, x: d.x, y: d.y, z: d.z, rot: d.r, who: A(d.a), open: false }; zmBuildCage(C); (ZM.cages || (ZM.cages = [])).push(C); if (C.who) { C.who.zCaged = C; zmCageNews(C); } return true; }
@@ -2185,7 +2495,7 @@ function zmNetEv(d) {
   if (d.t === 'zhe') { if (!ZM.heli) { ZM.heli = { t0: d.t0, leave: d.t0 + 38 }; zmHeliFx(); } return true; }
   if (d.t === 'zsx') { const a = A(d.i); if (a) { if (a !== player) zmShoveFx(a); if (d.h) zmPunchSnd(a); } return true; }
   if (d.t === 'zlp') { const z = A(d.i); if (z) zmSnd(z, 'zLeap', 1, 12); return true; }
-  if (d.t === 'zpn') { const z = A(d.z), s = d.s >= 0 ? A(d.s) : null; if (s) { s.zmPin = z; zmPinFx(z, s); } return true; }
+  if (d.t === 'zpn') { const z = A(d.z), s = d.s >= 0 ? A(d.s) : null; if (z) { z.zPin = s; if (s) { s.zmPin = z; zmPinFx(z, s); } } return true; }
   if (d.t === 'zsp') { zmSpitAdd(new V3(d.o[0], d.o[1], d.o[2]), new V3(d.v[0], d.v[1], d.v[2]), false); Snd.play('zSpit', { pos: new V3(d.o[0], d.o[1], d.o[2]), vol: 0.9, range: 10, curve: 1.5 }); return true; }
   if (d.t === 'zac') { zmPoolAdd(d.x, d.y, d.z, d.r, d.d, true); return true; }
   if (d.t === 'zbl') { zmBile(new V3(d.x, d.y, d.z), (d.h || []).map(A).filter(Boolean)); return true; }

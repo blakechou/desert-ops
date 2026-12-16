@@ -2,7 +2,7 @@
 //  平滑蒙皮人體:放樣 (loft) 出連續的軀幹、四肢,綁到骨架上一起變形
 //  模型座標:腳底 y=0、正面朝 -Z、右手在 +X
 // ======================================================================
-const BONE = { hips: 0, thighL: 1, kneeL: 2, thighR: 3, kneeR: 4, spine: 5, head: 6, arms: 7, upperL: 8, foreL: 9, upperR: 10, foreR: 11 };
+const BONE = { hips: 0, thighL: 1, kneeL: 2, thighR: 3, kneeR: 4, spine: 5, head: 6, arms: 7, upperL: 8, foreL: 9, upperR: 10, foreR: 11, ankleL: 12, ankleR: 13 };
 const ARM_L1 = 0.28, ARM_L2 = 0.29, SHOULDER = new V3(0.205, 1.42, 0);
 const _bx = new V3(), _by = new V3(), _bz = new V3(), _bm = new THREE.Matrix4();
 // 骨頭方向:+Y 沿骨頭,-Z 朝關節彎曲的內側 (ant)
@@ -117,7 +117,20 @@ function bodyGeometry(team, si) {
   const chestW = y => y < 1.5 ? blendW(B.hips, B.spine, (y - 0.94) / 0.1) : blendW(B.spine, B.head, (y - 1.5) / 0.1);
   const chest = [[1.0, 0.161, 0.1, 0.099], [1.08, 0.152, 0.101, 0.093], [1.18, 0.162, 0.112, 0.099], [1.27, 0.177, 0.122, 0.106], [1.35, 0.19, 0.12, 0.108], [1.41, 0.198, 0.104, 0.102, 0.004],
     [1.455, 0.182, 0.084, 0.09, 0.008], [1.49, 0.135, 0.068, 0.08, 0.01], [1.515, 0.085, 0.058, 0.066, 0.01], [1.535, 0.066, 0.054, 0.06, 0.01]];
+  if (sk.zkind) {
+    for (const row of chest) {
+      const belly = Math.exp(-(((row[0] - 1.17) / 0.18) ** 2));
+      if (sk.zkind === 'bloater') { row[1] += 0.045 * belly; row[2] += 0.124 * belly; }
+      else if (sk.zkind === 'brute') { row[1] *= 1.19; row[2] *= 1.27; row[3] *= 1.24; }
+      else { row[1] *= 1 - 0.084 * belly; row[2] *= 1 - 0.12 * belly; }
+    }
+  }
   add(vLoft(chest, 0, chestW, 2.4, 32), 'shirt');
+  if (sk.zkind && sk.noVest) {
+    // 腰際堆褶與軀幹共用蒙皮。
+    const waist = chest[0];
+    add(vLoft([[1.0, waist[1] + 0.014, waist[2] + 0.01, 0.113], [1.024, waist[1] + 0.019, waist[2] + 0.018, 0.12], [1.058, waist[1], waist[2], 0.10]], 0, chestW, 2.4, 22), 'shirt');
+  }
   // 脖子
   add(vLoft([[1.53, 0.064, 0.054, 0.06, 0.01], [1.57, 0.056, 0.05, 0.056, 0.012], [1.61, 0.054, 0.048, 0.054, 0.012], [1.645, 0.05, 0.04, 0.05, 0.014]], 0, chestW, 2, 18), faceOpen ? 'skin' : 'hat');
   add(vLoft([[1.505, 0.09, 0.064, 0.072, 0.01], [1.52, 0.082, 0.064, 0.072, 0.01], [1.55, 0.072, 0.058, 0.066, 0.01], [1.56, 0.064, 0.054, 0.06, 0.01]], 0, chestW, 2.2, 20), 'shirt'); // 領口
@@ -149,6 +162,14 @@ function bodyGeometry(team, si) {
     if (team === 'T') { add(rigid(superEll(0.07, 0.06, 0.035, 4), B.hips, -0.12, 0.9, 0.11), 'gear'); add(rigid(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 14), B.spine, 0.03, 1.02, 0.15), 'dark'); }
     else add(rigid(superEll(0.06, 0.07, 0.03, 5), B.spine, 0, 1.16, 0.135), 'gear');
   }
+  if (sk.pack && !sk.ww2) {
+    for (const side of [-1, 1]) {
+      add(rigid(superEll(0.017, 0.155, 0.012, 4, 8, 6), B.spine, side * 0.088, 1.254, 0.245), 'vest');
+      add(rigid(superEll(0.024, 0.018, 0.009, 4, 8, 6), B.spine, side * 0.088, 1.28, 0.259), 'dark');
+    }
+    add(rigid(superEll(0.111, 0.059, 0.023, 4, 12, 8), B.spine, 0, 1.34, 0.238, -0.14), 'vest');
+    for (let j = 0; j < 3; j++) add(rigid(superEll(0.11, 0.009, 0.006, 4, 8, 6), B.spine, 0, 1.146 + j * 0.042, 0.252), 'vest');
+  }
   if (sk.pack) add(rigid(superEll(0.13, 0.16, 0.06, 6), B.spine, 0, 1.25, 0.19), 'gear'), add(rigid(superEll(0.11, 0.04, 0.05, 6), B.spine, 0, 1.11, 0.19), 'gear');
   if (sk.fur) add(vLoft([[1.47, 0.16, 0.09, 0.1, 0.01], [1.5, 0.14, 0.085, 0.1, 0.012], [1.53, 0.1, 0.075, 0.085, 0.012], [1.545, 0.07, 0.06, 0.07, 0.012]], 0, chestW, 2.2, 24, {}, 0.012), 'hat');
   // ---- 腿 ----
@@ -161,10 +182,11 @@ function bodyGeometry(team, si) {
     if (s > 0) add(rigid(superEll(0.024, 0.075, 0.06, 5), th, x + 0.098, 0.68, 0.0), 'pants');
     else if (!sk.noVest) add(rigid(superEll(0.03, 0.08, 0.05, 5), th, x - 0.1, 0.7, 0.0), 'dark');
     if (sk.pads) add(rigid(superEll(0.062, 0.065, 0.03, 4), kn, x, 0.46, -0.07), 'gear');
+    const ankle = s < 0 ? B.ankleL : B.ankleR;
     // 靴子:靴筒 + 腳掌 + 鞋底
-    add(vLoft([[0.215, 0.058, 0.057, 0.06], [0.2, 0.064, 0.063, 0.066], [0.13, 0.062, 0.062, 0.066], [0.075, 0.06, 0.07, 0.064, -0.01], [0.04, 0.058, 0.075, 0.066, -0.012]], x, () => [[kn, 1]], 2.2, 18), 'boots');
-    add(rigid(superEll(0.054, 0.045, 0.14, 3.2, 16, 10), kn, x, 0.06, -0.065), 'boots');
-    add(rigid(superEll(0.058, 0.016, 0.148, 4, 16, 8), kn, x, 0.016, -0.065), 'dark');
+    add(vLoft([[0.215, 0.058, 0.057, 0.06], [0.2, 0.064, 0.063, 0.066], [0.13, 0.062, 0.062, 0.066], [0.075, 0.06, 0.07, 0.064, -0.01], [0.04, 0.058, 0.075, 0.066, -0.012]], x, y => blendW(ankle, kn, (y - 0.075) / 0.1), 2.2, 18), 'boots');
+    add(rigid(superEll(0.054, 0.045, 0.14, 3.2, 16, 10), ankle, x, 0.06, -0.065), 'boots');
+    add(rigid(superEll(0.058, 0.016, 0.148, 4, 16, 8), ankle, x, 0.016, -0.065), 'dark');
   }
   // ---- 手臂 (上臂 + 前臂一整條,手肘平滑彎曲) ----
   for (const s of [-1, 1]) {
@@ -175,13 +197,24 @@ function bodyGeometry(team, si) {
     const ring = (t, hw, fd, bd, e = 2) => ({ c: S.clone().addScaledVector(d, t), X, Z, hw, fd, bd, e, w: aw(t) });
     add(loft([ring(-0.06, 0.03, 0.03, 0.03), ring(-0.035, 0.06, 0.06, 0.062), ring(0.0, 0.074, 0.07, 0.072), ring(0.05, 0.076, 0.07, 0.07), ring(0.12, 0.064, 0.064, 0.066),
       ring(0.2, 0.058, 0.058, 0.06), ring(0.26, 0.051, 0.05, 0.056), ring(0.3, 0.053, 0.054, 0.052), ring(0.37, 0.051, 0.05, 0.048), ring(0.44, 0.043, 0.04, 0.04), ring(0.475, 0.04, 0.037, 0.037)], 20, { capStart: 0.01 }), 'shirt');
+    // 袖口摺痕
+    add(loft([ring(0.395, 0.05, 0.048, 0.047), ring(0.414, 0.054, 0.052, 0.054), ring(0.428, 0.046, 0.044, 0.045), ring(0.443, 0.049, 0.046, 0.047), ring(0.46, 0.042, 0.04, 0.04)], 16), 'shirt');
     // 手套袖口 + 手
-    add(loft([ring(0.455, 0.041, 0.038, 0.038), ring(0.47, 0.044, 0.041, 0.041), ring(0.51, 0.04, 0.034, 0.034), ring(0.53, 0.037, 0.026, 0.028)], 16), 'glove');
+    add(loft([ring(0.455, 0.037, 0.034, 0.034), ring(0.47, 0.037, 0.034, 0.034), ring(0.51, 0.026, 0.032, 0.032), ring(0.549, 0.017, 0.036, 0.036)], 16), 'glove');
+    if (sk.zkind) add(loft([ring(0.439, 0.046, 0.041, 0.041), ring(0.461, 0.047, 0.043, 0.043), ring(0.473, 0.042, 0.04, 0.04)], 16, { capEnd: 0.003 }), 'shirt');
     // 手 (在前臂骨座標建好再轉到模型座標):掌心朝身體內側
     const E = S.clone().addScaledVector(d, ARM_L1), M = new THREE.Matrix4().makeBasis(X, d, Z).setPosition(E);
     const hand = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { const h = rigid(g, fo, x, y, z, rx, ry, rz); h.applyMatrix4(M); add(h, 'glove'); };
     hand(superEll(0.018, 0.05, 0.042, 3.5), 0, 0.29, 0);                                  // 手掌
-    hand(superEll(0.024, 0.026, 0.04, 3.5), s * 0.014, 0.345, 0.002);                    // 彎曲的四指
+    if (sk.zkind) {
+      // 手指沿掌緣展開，末節向內彎；與手掌共用前臂骨及材質。
+      for (let i = 0; i < 4; i++) {
+        const z = (i - 1.5) * 0.019, len = [0.041, 0.046, 0.042, 0.033][i];
+        const bend = 0.24 + i * 0.13, spread = (i - 1.5) * 0.13;
+        hand(superEll(0.009, len * 0.58, 0.009, 2.4, 7, 5), s * len * Math.sin(bend) * 0.5, 0.33 + len * 0.44, z + spread * 0.02, spread, 0, -s * bend);
+        hand(superEll(0.0075, 0.016, 0.008, 2.2, 7, 5), s * (len * Math.sin(bend) + 0.009), 0.337 + len * Math.cos(bend), z + spread * 0.043, spread, 0, -s * (bend + 0.62));
+      }
+    } else hand(superEll(0.024, 0.026, 0.04, 3.5), s * 0.014, 0.345, 0.002);
     hand(superEll(0.012, 0.03, 0.013, 2.5), s * 0.018, 0.29, -0.042, 0.45, 0, 0);        // 拇指
   }
   // 護肘 (上臂骨)
@@ -201,14 +234,15 @@ function buildSkeleton(root) {
   const spine = mk(root, 0, 0.92, 0), head = mk(spine, 0, 0.62, 0), arms = mk(spine, 0, 0.5, 0);
   const armM = {};
   for (const s of [-1, 1]) { armM['u' + s] = mk(arms, 0, 0, 0); armM['f' + s] = mk(arms, 0, 0, 0); }
+  const ankleL = mk(kneeL, 0, -0.35, 0), ankleR = mk(kneeR, 0, -0.35, 0);
   // 骨頭順序需與 BONE 一致
-  const order = [hips, thighL, kneeL, thighR, kneeR, spine, head, arms, armM['u-1'], armM['f-1'], armM.u1, armM.f1];
+  const order = [hips, thighL, kneeL, thighR, kneeR, spine, head, arms, armM['u-1'], armM['f-1'], armM.u1, armM.f1, ankleL, ankleR];
   for (const s of [-1, 1]) {
     const d = armRestDir(s), S = new V3(s * SHOULDER.x, 0, 0), ant = new V3(0, 0, -1);
     armM['u' + s].position.copy(S); orientBone(armM['u' + s], d, ant);
     armM['f' + s].position.copy(S).addScaledVector(d, ARM_L1); orientBone(armM['f' + s], d, ant);
   }
-  return { order, hips, spine, head, arms, armM, legs: { L: { thigh: thighL, knee: kneeL }, R: { thigh: thighR, knee: kneeR } } };
+  return { order, hips, spine, head, arms, armM, legs: { L: { thigh: thighL, knee: kneeL, ankle: ankleL }, R: { thigh: thighR, knee: kneeR, ankle: ankleR } } };
 }
 const CHAR_SK = { CT: [], T: [], H: [] };
 function skinMat(team, si) {

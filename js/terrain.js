@@ -8,13 +8,12 @@
 // ======================================================================
 const PH = { img: {}, tex: {}, ok: false };
 const PH_IDS = ['leafy_grass', 'brown_mud_leaves_01', 'cliff_side', 'coast_sand_01', 'dry_ground_rocks', 'bark_brown_02', 'brown_mud_02', 'excavated_soil_wall', 'muddy_tracks'];
-PH.load = () => {
-  if (location.protocol === 'file:') return Promise.resolve();
-  const jobs = [];
-  for (const id of PH_IDS) for (const k of ['diff', 'nor']) jobs.push(new Promise(res => {
-    const im = new Image(); im.onload = () => { PH.img[id + '_' + k] = im; res(); }; im.onerror = () => res(); im.src = 'assets/ph/' + id + '_' + k + '.jpg';
-  }));
-  return Promise.all(jobs).then(() => { PH.ok = PH_IDS.every(id => PH.img[id + '_diff'] && PH.img[id + '_nor']); });
+PH.load = async () => {
+  if (location.protocol === 'file:') return;
+  const keys = PH_IDS.flatMap(id => [id + '_diff', id + '_nor']);
+  // 限制同時傳輸的圖片數，避免區網或開發伺服器丟棄連線。
+  for (let i = 0; i < keys.length; i += 4) await Promise.all(keys.slice(i, i + 4).map(PH.img1));
+  PH.ok = keys.every(key => PH.img[key]);
 };
 PH.t = (id, k) => {
   const key = id + '_' + k; if (PH.tex[key]) return PH.tex[key];
@@ -198,7 +197,16 @@ const PH_MAP = {
 const PH_REP = { plastered_wall: 1.4, sandstone_blocks_05: 1.5, rustic_stone_wall_02: 1.4, red_brick_03: 1.8, rough_block_wall: 1.6, corrugated_iron: 2, asphalt_02: 1, concrete_wall_003: 1.3, cobblestone_floor_04: 1.8, coast_sand_01: 1 };
 const PH_HAS_ROUGH = new Set(Object.keys(PH_REP).concat(['metal_plate', 'fine_grained_wood']).filter(k => k !== 'coast_sand_01'));
 PH.sets = {}; PH.wait = {};
-PH.img1 = (key) => new Promise(res => { if (PH.img[key]) return res(PH.img[key]); const im = new Image(); im.onload = () => { PH.img[key] = im; res(im); }; im.onerror = () => res(null); im.src = 'assets/ph/' + key + '.jpg'; });
+PH.img1 = key => new Promise(resolve => {
+  if (PH.img[key]) return resolve(PH.img[key]);
+  const load = retry => {
+    const im = new Image();
+    im.onload = () => { PH.img[key] = im; resolve(im); };
+    im.onerror = () => retry ? setTimeout(() => load(false), 180) : resolve(null);
+    im.src = 'assets/ph/' + key + '.jpg';
+  };
+  load(true);
+});
 PH.loadSet = id => {
   if (PH.wait[id]) return PH.wait[id];
   const ks = ['diff', 'nor'].concat(PH_HAS_ROUGH.has(id) ? ['rough'] : []);
@@ -245,7 +253,12 @@ function gunTriMat(m, kind) {
         float trou = texture2D(tTR, tu0).r * tbw.x + texture2D(tTR, tu1).r * tbw.y + texture2D(tTR, tu2).r * tbw.z;
         ${kind === 'wood' ? 'diffuseColor.rgb = tcol * vec3(0.95, 0.62, 0.42) * 1.25;' : 'diffuseColor.rgb *= mix(vec3(1.0), clamp(tcol / max(0.05, dot(tcol, vec3(0.333))), 0.6, 1.5) * (0.75 + 0.5 * dot(tcol, vec3(0.333)) / 0.35), tK);'}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.55 + trou * 0.9, tK), 0.08, 1.0);`);
+        roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.55 + trou * 0.9, tK), 0.16, 1.0);
+        ${kind === 'metal' ? `vec3 axisWeight = abs(normalize(vON));
+        float polished = smoothstep(0.04, 0.35, 1.0 - max(axisWeight.x, max(axisWeight.y, axisWeight.z)));
+        float scratches = smoothstep(0.53, 0.84, trou) * polished;
+        diffuseColor.rgb += vec3(0.037, 0.039, 0.041) * scratches;
+        roughnessFactor = mix(roughnessFactor, 0.27, polished * 0.6);` : ''}`);
   };
   m.customProgramCacheKey = () => 'gunTri' + kind + (m.userData.tri ? 1 : 0);
 }

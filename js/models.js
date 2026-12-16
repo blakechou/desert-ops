@@ -9,7 +9,7 @@ const Y_AXIS = new V3(0, 1, 0);
 // 槍械表面的細微磨損:粗糙度雜訊 + 細刮痕 (讓金屬高光有層次,不像一塊平滑塑膠)
 function gunMicroTex() {
   const S = 256, c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
-  for (let i = 0; i < S * S; i++) { const v = 150 + (Math.random() - 0.5) * 50; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+  for (let i = 0; i < S * S; i++) { const v = 174 + (Math.random() - 0.5) * 32 + 12 * Math.sin((i >> 8) * 2.7); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
   g.putImageData(img, 0, 0);
   for (let i = 0; i < 140; i++) { const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU, l = 4 + Math.random() * 26; g.strokeStyle = `rgba(${Math.random() < 0.5 ? '90,90,90' : '220,220,220'},${0.25 + Math.random() * 0.35})`; g.lineWidth = 0.6 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = MAX_ANISO; return t;
@@ -17,8 +17,8 @@ function gunMicroTex() {
 function buildModelMaterials() {
   const micro = gunMicroTex();
   Object.assign(GM, {
-    steel: std({ color: 0x313337, metalness: 0.8, roughness: 0.5, roughnessMap: micro, envMapIntensity: 1.1 }),
-    steel2: std({ color: 0x4a4d52, metalness: 0.75, roughness: 0.55, roughnessMap: micro, envMapIntensity: 1.1 }),
+    steel: std({ color: 0x363b42, metalness: 0.82, roughness: 0.54, roughnessMap: micro, envMapIntensity: 1.1 }),
+    steel2: std({ color: 0x555a62, metalness: 0.82, roughness: 0.46, roughnessMap: micro, envMapIntensity: 1.1 }),
     anod: std({ color: 0x26272a, metalness: 0.4, roughness: 0.6, roughnessMap: micro }),
     black: std({ color: 0x1b1b1d, metalness: 0.15, roughness: 0.75, roughnessMap: micro }),
     polymer: std({ color: 0x202022, metalness: 0.05, roughness: 0.85, roughnessMap: micro }),
@@ -158,6 +158,18 @@ function gunAUG() {
 }
 function gunMP5() {
   const { g, B, Cz, Cx, P, add } = gunKit(), S = GM.steel, S2 = GM.steel2, K = GM.black;
+  // 深淺相間的護板、壓紋與窄飾邊，保留原本的動畫座標。
+  B(0.048, 0.019, 0.153, GM.anod, 0, 0.011, -0.086);
+  B(0.042, 0.006, 0.123, GM.steel2, 0, 0.044, -0.073);
+  B(0.036, 0.005, 0.116, K, 0, 0.047, -0.073);
+  for (let i = 0; i < 6; i++) B(0.034, 0.004, 0.009, GM.anod, 0, 0.051, -0.03 - i * 0.017);
+  for (const side of [-1, 1]) {
+    B(0.004, 0.013, 0.101, GM.anod, side * 0.025, 0.022, -0.101);
+    B(0.002, 0.002, 0.09, S2, side * 0.027, 0.028, -0.101);
+    for (const z of [-0.173, -0.026]) Cx(0.005, 0.005, 0.004, S2, side * 0.025, 0.018, z, 12);
+  }
+  Cz(0.027, 0.027, 0.013, K, 0, 0.022, -0.192, 24);
+  Cz(0.027, 0.027, 0.009, S2, 0, 0.022, 0.068, 24);
   Cz(0.026, 0.026, 0.3, S, 0, 0.022, -0.08, 18); B(0.044, 0.03, 0.3, S, 0, 0.004, -0.08);
   Cz(0.011, 0.011, 0.22, S2, 0, 0.05, -0.26); B(0.008, 0.006, 0.05, S2, -0.02, 0.05, -0.29);
   P([[0.23, 0.02], [0.355, 0.02], ['q', 0.365, 0.0, 0.355, -0.03], [0.23, -0.03]], 0.05, K);
@@ -564,6 +576,18 @@ function sculptHead(geo, r) {
   geo.computeVertexNormals();
   return geo;
 }
+// 每種外觀共用一組下顎頂點。權重只作用在下唇、下巴和臉頰，不拉動頭盔或眼睛。
+function jawShape(geo, count, lip) {
+  const pos = geo.attributes.position, uv = geo.attributes.uv, open = pos.clone();
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const v = ((1 - uv.getY(i)) * ATL_S - ATL.head[1] - 6) / (ATL.head[3] - 12);
+    const front = sst(0.006, 0.064, -z) * (1 - sst(0.035, 0.082, Math.abs(x)));
+    const k = sst(lip - 0.012, lip + 0.016, v) * front;
+    open.setXYZ(i, x * (1 - 0.045 * k), y - 0.036 * k, z + 0.016 * k);
+  }
+  geo.morphAttributes.position = [open];
+}
 function charGeometry(team, si) {
   const key = team + si; if (CHAR_GEO[key]) return CHAR_GEO[key];
   const sk = SKINS[team][si], G = {};
@@ -592,14 +616,24 @@ function charGeometry(team, si) {
   }
   if (sk.pack) sp.push(PART(boxG(0.26, 0.32, 0.11), 'gear', 0, 0.34, 0.2));
   G.spine = mergeParts(sp);
-  const head = photoFace ? sculptHead(sphG(0.102, 40, 30), 0.102) : sphG(0.102, 18, 14);
+  const head = sk.zkind ? sculptHead(sphG(0.102, 40, 42), 0.102) : photoFace ? sculptHead(sphG(0.102, 40, 30), 0.102) : sphG(0.102, 18, 14);
+  if (sk.zkind) {
+    const p = head.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const cheek = Math.exp(-(((Math.abs(x) - 0.055) / 0.021) ** 2 + ((y + 0.029) / 0.023) ** 2));
+      const narrow = sk.zkind === 'bloater' ? 1.07 : sk.zkind === 'brute' ? 1.05 : 0.96;
+      p.setXYZ(i, x * narrow, y, z + 0.012 * cheek * sst(0, 0.05, -z));
+    }
+    head.computeVertexNormals();
+  }
   const hd = [PART(head, 'head', 0, 0.12, 0, 0, 0, 0, 0.92, 1.12, 1.0)], glass = [];
   if (faceOpen) {
     if (!photoFace) hd.push(PART(boxG(0.022, 0.034, 0.03), 'skin', 0, 0.112, -0.098));
     for (const s of [-1, 1]) hd.push(PART(sphG(0.024, 10, 8), 'skin', s * 0.094, 0.12, 0.005, 0, 0, 0, 0.45, 1.05, 0.75));
   }
   const helmet = () => {
-    hd.push(PART(sphG(0.128, 24, 12, 0, TAU, 0, Math.PI * 0.55), 'hat', 0, 0.15, 0.005, 0, 0, 0, 1, 0.92, 1.1)); hd.push(PART(cylG(0.131, 0.131, 0.02, 24), 'hat', 0, 0.13, 0.005, 0, 0, 0, 1, 1, 1.1));
+    hd.push(PART(sphG(0.128, 24, 12, 0, TAU, 0, Math.PI * 0.53), 'hat', 0, 0.178, 0.005, 0, 0, 0, 1, 0.76, 1.08)); hd.push(PART(cylG(0.13, 0.13, 0.015, 24), 'hat', 0, 0.163, 0.005, 0, 0, 0, 1, 1, 1.1));
     for (const s of [-1, 1]) hd.push(PART(boxG(0.012, 0.09, 0.012), 'dark', s * 0.09, 0.07, -0.02));
     // 戰術耳機 (耳罩 + 麥克風) 與頭盔側軌、後方配重袋
     for (const s of [-1, 1]) { hd.push(PART(cylG(0.042, 0.046, 0.04, 18), 'dark', s * 0.108, 0.1, 0.004, 0, 0, Math.PI / 2)); hd.push(PART(boxG(0.012, 0.03, 0.09), 'dark', s * 0.126, 0.15, 0.0)); }
@@ -618,13 +652,29 @@ function charGeometry(team, si) {
     case 'bandana':
       hd.push(PART(sphG(0.108, 18, 8, 0, TAU, 0, Math.PI * 0.42), 'hat', 0, 0.14, 0.004, 0, 0, 0, 0.98, 0.9, 1.04)); hd.push(PART(boxG(0.04, 0.04, 0.05), 'hat', 0, 0.16, 0.11));
       break;
-    case 'hood': hd.push(PART(sphG(0.138, 16, 10, Math.PI * 1.5 + 0.95, TAU - 1.9, 0, Math.PI * 0.68), 'hat', 0, 0.13, 0.012, 0, 0, 0, 1, 1.06, 1.06)); break;
+    case 'hood': {
+      // 開口邊緣向內捲，並在後頸收緊，避免從正面透視兜帽。
+      const hood = sphG(0.125, 28, 18, Math.PI * 1.5 + 0.83, TAU - 1.66, 0, Math.PI * 0.79);
+      const pos = hood.attributes.position, tex = hood.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const edge = Math.min(tex.getX(i), 1 - tex.getX(i));
+        const k = (0.78 + 0.22 * sst(0, 0.075, edge)) * (0.85 + 0.15 * sst(0.01, 0.32, tex.getY(i)));
+        pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k);
+      }
+      hood.computeVertexNormals();
+      hd.push(PART(hood, 'hat', 0, 0.121, 0.01, 0, 0, 0, 1, 1.12, 1.03));
+      hd.push(PART(sphG(0.126, 28, 9, 0, TAU, 0, 1.14), 'hat', 0, 0.121, 0, 0, 0, 0, 1, 1.14, 1.05));
+      for (const side of [-1, 1]) hd.push(PART(sphG(0.041, 12, 10), 'hat', side * 0.084, 0.11, -0.029, 0.13, 0, 0.1 * side, 0.51, 2.2, 1.35));
+      break;
+    }
     // 二戰鋼盔:美軍 M1 (圓頂、窄帽緣、下巴帶) / 德軍 M35 (帽緣向外張、護耳)
     case 'm1': hd.push(PART(sphG(0.134, 24, 12, 0, TAU, 0, Math.PI * 0.5), 'hat', 0, 0.13, 0.0, 0, 0, 0, 1, 0.95, 1.08)); hd.push(PART(cylG(0.15, 0.15, 0.012, 24), 'hat', 0, 0.128, 0.0, 0, 0, 0, 1, 1, 1.08)); for (const s2 of [-1, 1]) hd.push(PART(boxG(0.01, 0.1, 0.014), 'dark', s2 * 0.1, 0.06, -0.01)); break;
     case 'stahl': hd.push(PART(sphG(0.13, 24, 12, 0, TAU, 0, Math.PI * 0.52), 'hat', 0, 0.135, 0.008, 0, 0, 0, 1, 0.98, 1.1)); hd.push(PART(new THREE.CylinderGeometry(0.132, 0.16, 0.06, 24, 1, true), 'hat', 0, 0.105, 0.012, 0, 0, 0, 1, 1, 1.08)); break;
     case 'beret': hd.push(PART(cylG(0.1, 0.112, 0.045, 16), 'hat', 0.015, 0.21, 0, 0, 0, 0.2)); hd.push(PART(sphG(0.012, 6, 6), 'hat', 0.02, 0.238, 0)); break;
   }
-  G.head = mergeParts(hd); G.glass = glass.length ? mergeParts(glass) : null;
+  G.head = mergeParts(hd);
+  if (sk.zkind) jawShape(G.head, head.index.count, photoFace ? sk.lip : 0.625);
+  G.glass = glass.length ? mergeParts(glass) : null;
   G.upper = mergeParts([PART(cylG(0.062, 0.07, 0.28, 14), 'shirt', 0, 0.14, 0), PART(sphG(0.064, 12, 8), 'shirt', 0, 0.28, 0), PART(sphG(0.05, 10, 8), 'shirt', 0, 0.13, -0.022, 0, 0, 0, 1, 1.8, 0.9)].concat(sk.pads ? [PART(boxG(0.07, 0.08, 0.11), 'gear', 0, 0.05, 0)] : []));
   G.fore = mergeParts([PART(cylG(0.05, 0.06, 0.25, 14), 'shirt', 0, 0.125, 0), PART(cylG(0.052, 0.052, 0.04, 14), 'glove', 0, 0.245, 0), PART(boxG(0.075, 0.1, 0.06), 'glove', 0, 0.3, 0), PART(boxG(0.024, 0.055, 0.032), 'glove', 0.038, 0.28, -0.026)]);
   CHAR_GEO[key] = G; return G;
@@ -640,29 +690,39 @@ function buildActorModel(team, si) {
   body.castShadow = true; body.receiveShadow = true; root.add(body);
   body.bind(new THREE.Skeleton(sk.order));
   const mesh = (geo, parent, m = mat) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-  const hm = mesh(G.head, sk.head); hm.scale.setScalar(1.07); hm.position.y = -0.006;
+  if (zsk.zkind && !G.faceMat) {
+    G.faceMat = mat.clone(); G.faceMat.morphTargets = true;
+    G.faceMat.roughness = 0.69; G.faceMat.envMapIntensity = 0.65;
+  }
+  const hm = mesh(G.head, sk.head, G.faceMat || mat); hm.scale.setScalar(1.07); hm.position.y = -0.006;
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
-  root.userData = { hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
-  // 殭屍:在霧裡也看得到的發光眼睛
+  root.userData = { face: zsk.zkind ? hm : null, hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
+  // 眼睛位置對齊照片眼窩，遠處隨霧色淡出。
   if (zsk && zsk.zkind) {
-    const c = zsk.eye || 0xffe8a0, em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: false }));
+    const c = zsk.eye || 0x918771, em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: true }));
     if (!ZEYE_GEO) ZEYE_GEO = new THREE.SphereGeometry(0.012, 8, 6);
-    for (const sx of [-1, 1]) { const e = new THREE.Mesh(ZEYE_GEO, em); e.position.set(sx * 0.03, 0.15, -0.104); e.scale.set(1, 0.7, 0.5); sk.head.add(e); }
+    const portrait = photoFaceKey(zsk, team), size = zsk.eye ? 0.77 : 0.51;
+    for (const sx of [-1, 1]) {
+      const e = new THREE.Mesh(ZEYE_GEO, em);
+      if (portrait) e.position.set(sx * 0.046, portrait === 'face_a' ? 0.134 : 0.135, -0.084);
+      else e.position.set(sx * 0.03, 0.15, -0.104);
+      e.scale.set(size, size * 0.62, 0.44); sk.head.add(e);
+    }
   }
   if (zsk && zsk.scale) { if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
   scene.add(root);
   return root;
 }
 // 兩節手臂 IK:肩膀 S → 手 H (骨頭 +Y 沿手臂、-Z 朝手肘內側)
-const _e = new V3(), _d = new V3(), _p = new V3(), _ua = new V3(), _fa = new V3(), _an = new V3();
+const _wristTarget = new V3(), _e = new V3(), _d = new V3(), _p = new V3(), _ua = new V3(), _fa = new V3(), _an = new V3();
 function solveArm(upper, fore, S, H, side) {
   const L1 = ARM_L1, L2 = ARM_L2;
   _d.subVectors(H, S); const d = Math.min(_d.length(), L1 + L2 - 0.005); _d.normalize();
   const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, L1 * L1 - a * a));
   _p.set(side * 0.6, -1, 0.35); _p.addScaledVector(_d, -_p.dot(_d)).normalize();
   _e.copy(S).addScaledVector(_d, a).addScaledVector(_p, hh);
-  const hn = S.clone().addScaledVector(_d, d);
+  const hn = _wristTarget.copy(S).addScaledVector(_d, d);
   _ua.subVectors(_e, S).normalize(); _fa.subVectors(hn, _e).normalize();
   upper.position.copy(S); fore.position.copy(_e);
   _an.copy(_fa).addScaledVector(_ua, -_fa.dot(_ua)); if (_an.lengthSq() < 0.01) _an.copy(_p).negate();
@@ -675,12 +735,7 @@ function setActorGun(model, id, sil) {
   if (u.gunKey === key) return;
   for (const g of u.guns) u.arms.remove(g);
   u.guns = [];
-  if (id.startsWith('claw')) {   // 殭屍:幾種不同的手勢 (兩手前伸 / 一手垂下 / 兩手垂著 / 高舉亂抓)
-    const P = { claw0: [[0.2, -0.12, -0.56], [-0.18, -0.08, -0.55]], claw1: [[0.2, -0.1, -0.56], [-0.24, -0.58, 0.02]], claw2: [[0.24, -0.5, -0.2], [-0.24, -0.52, -0.16]], claw3: [[0.2, 0.08, -0.5], [-0.2, 0.12, -0.48]] }[id] || [[0.2, -0.12, -0.56], [-0.18, -0.08, -0.55]];
-    solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(...P[0]), 1);
-    solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(...P[1]), -1);
-    u.gunKey = key; return;
-  }
+  if (id.startsWith('claw')) { u.gunKey = key; return; } // 手臂由 zmHands 逐格解算
   if (id === 'none') {
     solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(0.26, -0.55, 0.04), 1);
     solveArm(u.armM['u-1'], u.armM['f-1'], new V3(-0.205, 0, 0), new V3(-0.26, -0.55, 0.04), -1);
@@ -707,7 +762,7 @@ function setActorGun(model, id, sil) {
 //  第一人稱武器 (手臂使用玩家角色的貼圖集)
 // ======================================================================
 const VMPOS = { rifle: [0.19, -0.17, -0.43], smg: [0.18, -0.165, -0.41], sniper: [0.19, -0.175, -0.44], shotgun: [0.19, -0.172, -0.45], mg: [0.2, -0.185, -0.43], pistol: [0.16, -0.16, -0.52], knife: [0.2, -0.17, -0.37], grenade: [0.17, -0.155, -0.36], c4: [0.05, -0.2, -0.4], rpg: [0.16, -0.16, -0.32] };
-const VMPOS_ID = { katana: [0.22, -0.2, -0.3], axe: [0.22, -0.26, -0.34], p90: [0.18, -0.165, -0.48], aug: [0.19, -0.17, -0.5], elites: [0.0, -0.16, -0.5], mac10: [0.17, -0.155, -0.42], tmp: [0.17, -0.155, -0.42] };
+const VMPOS_ID = { mp5: [0.164, -0.153, -0.379], katana: [0.22, -0.2, -0.3], axe: [0.22, -0.26, -0.34], p90: [0.18, -0.165, -0.48], aug: [0.19, -0.17, -0.5], elites: [0.0, -0.16, -0.5], mac10: [0.17, -0.155, -0.42], tmp: [0.17, -0.155, -0.42] };
 function vmHands(id, team, si) {
   const d = WEAPONS[id], T = GUN_T[id].userData, type = d.type, P = [];
   const box = (w, h, dd, x, y, z, rx = 0, ry = 0, rz = 0) => P.push(PART(superEll(w / 2 + 0.002, h / 2 + 0.002, dd / 2 + 0.002, 3.2, 12, 8), 'glove', x, y, z, rx, ry, rz));
@@ -718,7 +773,8 @@ function vmHands(id, team, si) {
     const X = new V3().crossVectors(dir, new V3(0, 1, 0)).normalize(), Z = new V3().crossVectors(X, dir).normalize();
     const ring = (t, r, k = 1) => ({ c: a.clone().addScaledVector(dir, t * len), X, Z, hw: r * 1.08, fd: r * k, bd: r * k, e: 2, w: [[0, 1]] });
     P.push({ geo: loft([ring(-0.02, r1 * 0.85), ring(0.0, r1 + 0.003), ring(0.06, r1 + 0.006), ring(0.1, r1 + 0.004)], 16), r: 'glove', m: I4 });
-    P.push({ geo: loft([ring(0.085, r1 + 0.002), ring(0.11, r1 + 0.009), ring(0.16, r1 + 0.008), ring(0.45, r2 * 1.04, 0.92), ring(0.75, r2 * 1.06, 0.95), ring(1.02, r2 * 1.02)], 18), r: 'shirt', m: I4 });
+    P.push({ geo: loft([ring(0.05, r1 + 0.007), ring(0.067, r1 + 0.008), ring(0.087, r1 + 0.007)], 18), r: 'gear', m: I4 });
+    P.push({ geo: loft([ring(0.085, r1 + 0.002), ring(0.11, r1 + 0.009), ring(0.16, r1 + 0.008), ring(0.19, r1 + 0.012), ring(0.225, r1 + 0.008), ring(0.29, r2 * 1.03), ring(0.35, r2 * 0.96), ring(0.45, r2 * 1.04, 0.92), ring(0.75, r2 * 1.06, 0.95), ring(1.02, r2 * 1.02)], 18), r: 'shirt', m: I4 });
   };
   const rightGrip = (ox = 0) => {
     box(0.03, 0.085, 0.075, ox + 0.024, -0.05, 0.012, -0.35); box(0.05, 0.03, 0.08, ox + 0.012, -0.012, 0.028, -0.35);

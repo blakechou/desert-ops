@@ -813,6 +813,7 @@ function spawnPoints(team) {
   return shuffle(pts);
 }
 function startMatch() {
+  if (ZM.weather) zmClear();
   if (game.mode === 'zm') game.map = zmChOf(game.zmCh).map;   // 屍潮求生:地圖依章節固定
   setWorld(game.map === 'bsp' && game.mode !== 'cs' ? 'bsp' : 'builtin');
   if (!BSPW) loadBuiltinMap(game.map === 'bsp' ? (CUR_MAP || 'dust') : game.map);

@@ -416,6 +416,7 @@ const NET = {
     });
   },
   onStart(d) {
+    if (ZM.weather) zmClear();
     this.started = true;
     $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide'); this.showLobby(false);
     game.mode = d.mode; game.map = d.map; game.wins = d.wins;
