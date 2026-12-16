@@ -359,7 +359,8 @@ const NET = {
     if (t === 'k') { this.onKill(d); return; }
     if (t === 'hu') {
       const att = A(d.a); HUD.damage(att, d.d); if (game.mode === 'war') ww2Hurt(d.d);
-      Snd.play(d.w === 'fall' ? 'land' : d.ar ? 'kevlar' : 'impFlesh', { vol: 0.85, rev: 0.02 });
+      if (att && att.zkind) zmContactSound(att, player, att.zPin === player || att.zBite);
+      else Snd.play(d.w === 'fall' ? 'land' : d.ar ? 'kevlar' : 'impFlesh', { vol: 0.85, rev: 0.02 });
       player.punchP += rand(0.01, 0.03) * Math.min(1, d.d / 30); player.punchY += rand(-0.02, 0.02);
       if (player.onGround) { player.vel.x *= 0.5; player.vel.z *= 0.5; }
       return;

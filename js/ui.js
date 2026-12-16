@@ -501,9 +501,9 @@ function updateWeaponState(a, dt) {
   a.punchP -= a.punchP * Math.min(1, dt * rec); a.punchY -= a.punchY * Math.min(1, dt * rec);
   a.eyeH += ((a.crouch ? CROUCH_EYE : STAND_EYE) - a.eyeH) * Math.min(1, dt * 12);
   if (a.flashT > 0) a.flashT -= dt;
-  if (a !== player && !a.isHostage && a.alive && a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) {
+  if (a !== player && !a.isHostage && !a.zkind && a.alive && a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) {
     a.stepT -= dt;
-    if (a.stepT <= 0) { a.stepT = 0.37; const s = surfaceUnder(a); Snd.step(s, a.pos.clone(), a.zkind ? 0.5 : 0.9); if (!a.isHostage && !a.zkind) Snd.play('gear', { pos: a.pos.clone().setY(a.pos.y + 1), vol: 0.5, range: 3.5, curve: 2, sos: false, rev: 0.03, jitter: 0.12 }); if (s === 'sand' && nearCam(a.pos, 35)) fxStepDust(a.pos); }
+    if (a.stepT <= 0) { a.stepT = 0.37; const s = surfaceUnder(a); Snd.step(s, a.pos.clone(), 0.9); Snd.play('gear', { pos: a.pos.clone().setY(a.pos.y + 1), vol: 0.5, range: 3.5, curve: 2, sos: false, rev: 0.03, jitter: 0.12 }); if (s === 'sand' && nearCam(a.pos, 35)) fxStepDust(a.pos); }
   }
 }
 function actorShadow(a, on) {

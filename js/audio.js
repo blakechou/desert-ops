@@ -95,6 +95,12 @@ function clack(sr, k = 1, dur = 0.3) {
   return DSP.norm(o, 0.85);
 }
 const SFX = {
+  stepConcrete: [5, sr => {
+    const a = sN(sr, 0.23, { type: 'lp', f0: 410, f1: 95, attack: 0.002, decay: 0.028 });
+    DSP.mix(a, sM(sr, 0.16, [[rand(90, 115), 0.035, 1], [235, 0.014, 0.36]]), sr * 0.003, 0.55);
+    DSP.mix(a, sN(sr, 0.13, { type: 'bp', f0: 1600, f1: 530, attack: 0.004, decay: 0.023 }), rand(0.032, 0.055) * sr, 0.45);
+    return DSP.norm(a, 0.8);
+  }],
   stepSand: [6, sr => { const o = DSP.arr(sr, 0.2); DSP.mix(o, sN(sr, 0.08, { type: 'lp', f0: 220, decay: 0.02, attack: 0.002 }), 0, 0.55); DSP.mix(o, sGR(sr, 0.15, { count: 16, spread: 0.07, glen: 0.006, f0: 1800, f1: 5200, q: 1.2, pow: 1.6 }), 0.004 * sr, 0.7); return DSP.norm(o, 0.8); }],
   stepWood: [4, sr => { const o = DSP.arr(sr, 0.2); DSP.mix(o, sM(sr, 0.15, [[rand(170, 200), 0.04, 1], [rand(390, 450), 0.025, 0.6], [rand(900, 1100), 0.012, 0.35]]), 0, 0.8); DSP.mix(o, sN(sr, 0.02, { type: 'hp', f0: 2000, decay: 0.003 }), 0, 0.3); return DSP.norm(o, 0.8); }],
   stepMetal: [3, sr => { const o = DSP.arr(sr, 0.3); DSP.mix(o, sM(sr, 0.3, [[rand(380, 420), 0.08, 1], [rand(1050, 1150), 0.05, 0.5], [2300, 0.03, 0.3]]), 0, 0.8); DSP.mix(o, sN(sr, 0.03, { type: 'lp', f0: 400, decay: 0.01 }), 0, 0.5); return DSP.norm(o, 0.7); }],
@@ -276,13 +282,41 @@ const Snd = {
     }
     return b;
   },
+  // 雙聲道雨幕，零散水滴疊在低沉雨聲上，循環接縫保留底噪。
+  makeRain() {
+    const c = this.ctx, sr = c.sampleRate, b = c.createBuffer(2, sr * 6, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const a = b.getChannelData(ch);
+      let low = 0, mid = 0;
+      for (let i = 0; i < a.length; i++) {
+        const x = DSP.wn();
+        low += 0.043 * (x - low); mid += 0.37 * (x - mid);
+        a[i] = low * 0.8 + mid * 0.22 + x * 0.035;
+      }
+      DSP.mix(a, sGR(sr, 6, { count: 240, spread: 5.95, glen: 0.026, f0: 650, f1: 4800, q: 3 }), 0, 0.46);
+    }
+    return b;
+  },
+  setRain(on) {
+    if (!this.wind || !!this.rain === on) return;
+    const c = this.ctx, t = c.currentTime;
+    if (on) {
+      const src = this.rain = c.createBufferSource(), g = this.rainGain = c.createGain();
+      src.buffer = this.rainBuf ||= this.makeRain(); src.loop = true;
+      g.gain.value = 0; g.gain.setTargetAtTime(0.69, t, 0.42);
+      src.connect(g); g.connect(this.windF); src.start();
+    } else {
+      this.rainGain.gain.setTargetAtTime(0, t, 0.08);
+      this.rain.stop(t + 0.45); this.rain = this.rainGain = null;
+    }
+  },
   startWind() {
     if (!this.ready || this.wind) return;
     const s = this.ctx.createBufferSource(); s.buffer = this.windBuf; s.loop = true;
     const g = this.windG = this.ctx.createGain(); g.gain.value = 0.16; const f = this.windF = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; s.connect(f); f.connect(g); g.connect(this.master); s.start();
     this.wind = s;
   },
-  stopWind() { if (this.wind) { try { this.wind.stop(); } catch (e) { /* 忽略 */ } this.wind = null; } },
+  stopWind() { this.setRain(false); if (this.wind) { try { this.wind.stop(); } catch (e) { /* 忽略 */ } this.wind = null; } },
   listen(cam) {
     if (!this.ready) return;
     const L = this.ctx.listener, p = cam.position; this.lp.copy(p);
@@ -293,11 +327,18 @@ const Snd = {
     } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
   },
   // o: {pos, vol, range, curve, rev, air, sos(音速延遲), delay, rate}
+  lastSample: Object.create(null),
+  groups: Object.create(null),
   play(name, o = {}) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const gb = GOLD.ready ? GOLD.sfx(name) : null, list = this.buf[name];
     if (!gb && !list) return;
-    this.playBuf(gb || list[Math.floor(Math.random() * list.length)], o);
+    if (gb) return this.playBuf(gb, o);
+    const prev = this.lastSample[name], skip = prev != null && list.length > 1;
+    let i = Math.floor(Math.random() * (list.length - (skip ? 1 : 0)));
+    if (skip && i >= prev) i++;
+    this.lastSample[name] = i;
+    this.playBuf(list[i], o);
   },
   playBuf(b, o = {}) {
     if (!this.ready || this.ctx.state !== 'running' || !b) return;
@@ -312,6 +353,8 @@ const Snd = {
       if (o.sos !== false) delay += d / 343;
     }
     if (this.voices > 80 && gain < 0.35) return;
+    const group = o.group;
+    if (group && (this.groups[group] || 0) >= o.limit) return;
     const src = c.createBufferSource(); src.buffer = b;
     src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * (o.jitter == null ? 0.03 : o.jitter));
     let node = src, fc = o.pos && d > 6 ? Math.max(650, 20000 * Math.exp(-(d - 6) / (o.air || 35))) : 20000;
@@ -328,16 +371,18 @@ const Snd = {
       g.connect(pn); pn.connect(this.master);
     } else g.connect(this.master);
     const rv = o.rev == null ? 0.12 : o.rev;
-    if (rv > 0) { const s = c.createGain(); s.gain.value = gain * rv * (o.pos ? 1 + Math.min(2, d / 35) : 1); g.connect(s); s.connect(this.rev); }
-    src.start(c.currentTime + delay); this.voices++; src.onended = () => { this.voices--; };
+    if (rv > 0) { const s = c.createGain(); s.gain.value = rv * (o.pos ? 1 + Math.min(2, d / 35) : 1); g.connect(s); s.connect(this.rev); }
+    src.start(c.currentTime + delay); this.voices++;
+    if (group) this.groups[group] = (this.groups[group] || 0) + 1;
+    src.onended = () => { this.voices--; if (group) this.groups[group]--; };
   },
   gun(kind, pos, quiet) {
     if (quiet) this.play('gun_' + kind, pos ? { pos, vol: 0.9, range: 5, curve: 1.8, rev: 0.08 } : { vol: 0.75, rev: 0.06, jitter: 0.02 });
     else this.play('gun_' + kind, pos ? { pos, vol: 1, range: 14, curve: 1.35, rev: 0.32, air: 45 } : { vol: 0.85, rev: 0.28, jitter: 0.02 });
   },
-  step(surface, pos, vol) {
-    const k = surface === 'wood' ? 'stepWood' : surface === 'metal' ? 'stepMetal' : surface === 'concrete' && GOLD.ready && GOLD.sfx('stepConcrete') ? 'stepConcrete' : 'stepSand';
-    this.play(k, pos ? { pos, vol: vol || 1, range: 6, curve: 2, rev: 0.04, sos: false } : { vol: vol || 0.3, rev: 0.02, jitter: 0.08 });
+  step(surface, pos, vol, rate = 1) {
+    const k = surface === 'wood' ? 'stepWood' : surface === 'metal' ? 'stepMetal' : surface === 'concrete' ? 'stepConcrete' : 'stepSand';
+    this.play(k, pos ? { pos, rate, vol: vol || 1, range: 6, curve: 2, rev: 0.04, sos: false } : { vol: vol || 0.3, rev: 0.02, jitter: 0.08 });
   },
 };
 

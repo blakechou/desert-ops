@@ -77,33 +77,87 @@ function zBP(a, sr, f, q) {
   for (let i = 0; i < a.length; i++) { const x = a[i], y = (al * x - al * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; o[i] = y; }
   return o;
 }
+// 每次聲帶開合略有不同。交替強弱的氣流脈衝、漏氣聲與口腔共鳴分開處理。
 function zVoice(sr, dur, f0, f1, o = {}) {
-  const n = Math.max(1, Math.floor(sr * dur)), src = new Float32Array(n), rough = o.rough == null ? 0.5 : o.rough, vib = o.vib || 6;
-  let ph = 0;
+  const src = DSP.arr(sr, dur), n = src.length, mouth = new Float32Array(n);
+  const rough = o.rough ?? 0.65, lead = o.att || 0.07, crest = rand(0.23, 0.48);
+  const seed = rand(0, TAU), breakAt = rand(0.48, 0.78), vib = o.vib || rand(4, 7);
+  let phase = 0, jitter = 1, strength = 1, odd = false, air = 0;
   for (let i = 0; i < n; i++) {
-    const t = i / sr, k = t / dur, f = (f0 + (f1 - f0) * k) * (1 + Math.sin(t * TAU * vib) * 0.05 + (Math.random() - 0.5) * 0.1 * rough);
-    ph += f / sr; const saw = (ph % 1) * 2 - 1;
-    const env = Math.min(1, t / (o.att || 0.05)) * Math.min(1, (dur - t) / (o.rel || 0.2));
-    src[i] = (saw * (1 - rough * 0.5) + DSP.wn() * rough * 0.6) * env;
+    const t = i / sr, k = i / n, rise = Math.min(1, k / crest);
+    const arc = rise * (1 - k), choke = Math.exp(-(((k - breakAt) * 12) ** 2));
+    const wobble = Math.sin(t * TAU * vib + seed + 3 * arc);
+    const f = (f0 + (f1 - f0) * k) * (1 + 0.52 * arc - 0.16 * choke + 0.046 * wobble);
+    phase += f * jitter / sr;
+    if (phase >= 1) {
+      phase -= 1; odd = !odd;
+      jitter = 1 + DSP.wn() * rough * 0.17;
+      strength = (odd ? 1 - rough * 0.72 : 1) * rand(0.58, 1.18);
+    }
+    const pulse = phase < 0.42 ? 0.24 * Math.sin(Math.PI * phase / 0.42)
+      : phase < 0.52 ? -Math.sin(Math.PI * (phase - 0.42) / 0.1) : 0;
+    const env = Math.min(1, t / lead, (dur - t) / (o.rel || dur * 0.38));
+    const open = mouth[i] = Math.min(1, 0.1 + arc * 1.45 + wobble * 0.09) * (1 - choke * 0.64);
+    air += 0.45 * (DSP.wn() - air);
+    src[i] = env * (0.52 + open * 0.48) * (pulse * strength * Math.min(1, t / (1.6 * lead))
+      + air * rough * (0.48 + Math.abs(pulse) + 0.65 * (1 - env)));
   }
-  const out = new Float32Array(n);
-  for (const [f, q, g] of o.form || [[480, 3, 1], [1100, 4, 0.55], [2400, 5, 0.2]]) { const b = zBP(src, sr, f, q); for (let i = 0; i < n; i++) out[i] += b[i] * g; }
-  return DSP.norm(DSP.drive(out, o.drive || 2), 0.9);
+  const out = zBP(src, sr, Math.max(100, f0), 1.1);
+  for (const [f, q, g] of o.form || [[570, 4, 1], [1230, 5, 0.54], [2500, 5, 0.24]]) {
+    const closed = zBP(src, sr, f * 0.66, q), opened = zBP(src, sr, f, q);
+    for (let i = 0; i < n; i++) out[i] += (closed[i] + mouth[i] * (opened[i] - closed[i])) * g;
+  }
+  return DSP.fade(DSP.norm(DSP.drive(out, o.drive || 2.4), 0.85), sr, 0.015);
 }
-SFX.zGroan = [6, sr => zVoice(sr, rand(0.9, 1.6), rand(70, 100), rand(50, 80), { rough: 0.55, vib: rand(4, 8), form: [[rand(380, 540), 3, 1], [rand(900, 1250), 4, 0.5], [2300, 5, 0.2]] })];
-SFX.zAttack = [4, sr => zVoice(sr, rand(0.35, 0.55), rand(140, 190), rand(90, 120), { rough: 0.7, att: 0.02, rel: 0.1, drive: 3 })];
-SFX.zScream = [2, sr => { const o = DSP.arr(sr, 3.4); for (let k = 0; k < 6; k++) DSP.mix(o, zVoice(sr, rand(1.6, 2.6), rand(220, 330), rand(120, 180), { rough: 0.8, att: 0.12, rel: 0.8, drive: 3, form: [[rand(700, 900), 3, 1], [rand(1500, 1900), 4, 0.7], [3000, 5, 0.3]] }), rand(0, 0.6) * sr, rand(0.5, 1)); return DSP.norm(o, 0.9); }];
-SFX.zLeap = [2, sr => zVoice(sr, 0.7, 380, 640, { rough: 0.6, att: 0.03, rel: 0.25, drive: 3, form: [[900, 3, 1], [2000, 4, 0.8], [3200, 5, 0.4]] })];
+SFX.zGroan = [8, sr => zVoice(sr, rand(1.05, 2), rand(64, 117), rand(43, 69), { att: rand(0.09, 0.24), form: [[rand(385, 610), 4, 1], [1050, 5, 0.62], [2350, 5, 0.18]] })];
+SFX.zAttack = [5, sr => zVoice(sr, rand(0.38, 0.61), rand(105, 165), rand(55, 88), { rough: 0.94, att: 0.018, drive: 3.5 })];
+SFX.zSweep = [4, sr => {
+  const a = sN(sr, 0.32, { type: 'bp', f0: 420, f1: 2100, attack: 0.14, hold: 0.14, decay: 0.042 });
+  DSP.mix(a, sGR(sr, 0.15, { count: 14, spread: 0.09, glen: 0.018, f0: 800, f1: 3200 }), sr * 0.105, 0.27);
+  return DSP.fade(DSP.norm(a, 0.72), sr, 0.03);
+}];
+SFX.zBite = [4, sr => {
+  const a = sN(sr, 0.33, { type: 'lp', f0: 550, f1: 93, attack: 0.002, decay: 0.047 });
+  DSP.mix(a, sGR(sr, 0.12, { count: 13, spread: 0.065, glen: 0.009, f0: 1000, f1: 4100, pow: 2 }), 0, 0.72);
+  DSP.mix(a, sGR(sr, 0.26, { count: 25, spread: 0.19, glen: 0.034, f0: 280, f1: 1170, q: 3, tail: 0.14 }), sr * 0.035, 0.65);
+  return DSP.norm(a, 0.9);
+}];
+SFX.zScream = [2, sr => { const o = DSP.arr(sr, 3.4); for (let k = 0; k < 4; k++) DSP.mix(o, zVoice(sr, rand(1.6, 2.6), rand(105, 295), rand(70, 145), { rough: 0.8, att: 0.12, rel: 0.8, drive: 3, form: [[rand(700, 900), 3, 1], [rand(1500, 1900), 4, 0.7], [3000, 5, 0.3]] }), rand(0, 0.6) * sr, rand(0.5, 1)); return DSP.norm(o, 0.9); }];
+SFX.zLeap = [2, sr => zVoice(sr, 0.72, 205, 405, { rough: 0.6, att: 0.03, rel: 0.25, drive: 3, form: [[900, 3, 1], [2000, 4, 0.8], [3200, 5, 0.4]] })];
 SFX.zRoar = [1, sr => { const o = DSP.arr(sr, 2.8); DSP.mix(o, zVoice(sr, 2.5, 58, 38, { rough: 0.9, vib: 9, att: 0.15, rel: 0.9, drive: 4, form: [[300, 2, 1], [650, 3, 0.7], [1400, 4, 0.3]] }), 0, 1); DSP.mix(o, sN(sr, 2.4, { type: 'lp', f0: 180, decay: 1.2, attack: 0.2 }), 0, 0.6); return DSP.norm(o, 0.95); }];
-SFX.zSplat = [2, sr => { const o = DSP.arr(sr, 0.9); DSP.mix(o, sN(sr, 0.6, { type: 'lp', f0: 900, f1: 200, decay: 0.25, attack: 0.005 }), 0, 1); DSP.mix(o, sGR(sr, 0.6, { count: 30, glen: 0.03, f0: 300, f1: 1500 }), 0.02 * sr, 0.5); return DSP.norm(o, 0.9); }];
+SFX.zSplat = [2, sr => { const o = DSP.arr(sr, 0.9); DSP.mix(o, sN(sr, 0.6, { type: 'lp', f0: 900, f1: 200, decay: 0.25, attack: 0.005 }), 0, 1); DSP.mix(o, sGR(sr, 0.6, { count: 30, spread: 0.4, glen: 0.03, f0: 300, f1: 1500 }), 0.02 * sr, 0.5); return DSP.norm(o, 0.9); }];
 SFX.zSpit = [2, sr => { const o = DSP.arr(sr, 0.5); DSP.mix(o, sN(sr, 0.35, { type: 'bp', f0: 1400, f1: 500, q: 1.2, decay: 0.12, attack: 0.01 }), 0, 1); return DSP.norm(o, 0.8); }];
-SFX.zAcid = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sGR(sr, 1.1, { count: 60, glen: 0.02, f0: 600, f1: 2600 }), 0, 1); DSP.mix(o, sN(sr, 1.1, { type: 'hp', f0: 3000, decay: 0.5 }), 0, 0.4); return DSP.norm(o, 0.7); }];
-SFX.zAlert = [4, sr => zVoice(sr, rand(0.6, 0.9), rand(300, 420), rand(160, 220), { rough: 0.75, att: 0.02, rel: 0.3, drive: 4, form: [[rand(800, 1000), 3, 1], [rand(1700, 2100), 4, 0.8], [3200, 5, 0.4]] })];
-SFX.zShriek = [1, sr => { const o = DSP.arr(sr, 2.6); for (let k = 0; k < 3; k++) DSP.mix(o, zVoice(sr, 2.2, 620 + k * 40, 900 + k * 60, { rough: 0.5, vib: 11, att: 0.08, rel: 0.6, drive: 5, form: [[1400, 2.5, 1], [2600, 3, 0.9], [4200, 4, 0.5]] }), k * 0.05 * sr, 1); return DSP.norm(o, 0.95); }];
+SFX.zAcid = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sGR(sr, 1.1, { count: 60, spread: 1, glen: 0.02, f0: 600, f1: 2600 }), 0, 1); DSP.mix(o, sN(sr, 1.1, { type: 'hp', f0: 3000, decay: 0.5 }), 0, 0.4); return DSP.norm(o, 0.7); }];
+SFX.zAlert = [4, sr => zVoice(sr, rand(0.6, 0.9), rand(152, 225), rand(75, 130), { rough: 0.75, att: 0.046, rel: 0.3, drive: 2.6, form: [[rand(800, 1000), 3, 1], [rand(1700, 2100), 4, 0.8], [3200, 5, 0.4]] })];
+SFX.zShriek = [2, sr => {
+  const a = zVoice(sr, 2.3, rand(290, 355), 240, { rough: 0.52, vib: 9, att: 0.12, rel: 0.72, form: [[960, 4, 1], [2050, 5, 0.54], [3230, 6, 0.19]] });
+  DSP.mix(a, zVoice(sr, 1.65, 175, 105, { rough: 0.87 }), 0.11 * sr, 0.52);
+  return DSP.norm(a, 0.76);
+}];
 SFX.zFar = [4, sr => { const o = DSP.arr(sr, 3.5); const v = zVoice(sr, rand(1.5, 2.6), rand(200, 380), rand(100, 160), { rough: 0.7, att: 0.2, rel: 1, drive: 3, form: [[rand(600, 900), 3, 1], [rand(1300, 1800), 4, 0.6]] }); DSP.mix(o, v, 0, 1); DSP.mix(o, v, 0.18 * sr, 0.35); DSP.mix(o, v, 0.41 * sr, 0.15); return DSP.norm(o, 0.8); }];
-SFX.zAlarm = [1, sr => { const a = DSP.arr(sr, 2.4); let ph = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, f = 640 + 380 * (0.5 - 0.5 * Math.cos(t * TAU / 1.2)); ph += f / sr; a[i] = (((ph % 1) < 0.5 ? 1 : -1) * 0.6 + Math.sin(ph * TAU) * 0.4) * Math.min(1, t / 0.05, (2.4 - t) / 0.1); } return DSP.norm(a, 0.6); }];
+SFX.zAlarm = [1, sr => { const a = DSP.arr(sr, 2.4); let ph = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, f = 640 + 380 * (0.5 - 0.5 * Math.cos(t * TAU / 1.2)); ph += f / sr; a[i] = (Math.sin(ph * TAU) + 0.21 * Math.sin(ph * TAU * 2) + 0.08 * Math.sin(ph * TAU * 3)) * Math.min(1, t / 0.05, (2.4 - t) / 0.1); } return DSP.norm(a, 0.6); }];
 SFX.zDoor = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sM(sr, 1.1, [[92, 0.35, 1], [180, 0.25, 0.6], [410, 0.12, 0.4], [1230, 0.05, 0.2]]), 0, 1); DSP.mix(o, sN(sr, 0.3, { type: 'lp', f0: 700, decay: 0.08, attack: 0.002 }), 0, 0.8); return DSP.norm(o, 0.95); }];
-function zmSnd(a, name, vol = 0.8, range = 9) { if (nearCam(a.pos, range * 6)) Snd.play(name, { pos: new V3(a.pos.x, a.pos.y + 1.5, a.pos.z), vol, range, curve: 1.5, rev: 0.12 }); }
+function zmSnd(a, name, vol = 0.8, range = 9) {
+  if (!nearCam(a.pos, range * 6)) return;
+  const chatter = name === 'zGroan' || name === 'zAlert', close = nearCam(a.pos, 7);
+  const group = chatter ? 'groans' : name === 'zAttack' || name === 'zSweep' ? name : null;
+  const rate = a.zkind === 'brute' ? 0.71 : a.zkind === 'leaper' ? 1.12 : 0.91 + 0.18 * ((a.zSeed || 0) % 1);
+  const pos = a.pos.clone(); pos.y += a.zCrawl ? 0.45 : a.zkind === 'brute' ? 2 : 1.5;
+  Snd.play(name, { pos, vol, range, curve: 1.5, air: 18, rev: close ? 0.07 : 0.19,
+    rate: group ? rate : 1, group, limit: close ? 5 : 3 });
+}
+function zmAttackSound(z) {
+  if (!z.zBite && !z.zPin) zmSnd(z, 'zSweep', 0.44, 5);
+  if (z.zkind === 'brute' || Math.random() < 0.66) zmSnd(z, 'zAttack', 0.74, 8);
+}
+function zmContactSound(z, victim, bite) {
+  const self = victim === player;
+  if (!self && !nearCam(victim.pos, 12)) return;
+  const pos = victim.pos.clone(); pos.y += 1.1;
+  Snd.play(bite ? 'zBite' : 'impFlesh', { pos: self ? null : pos, vol: self ? 0.91 : 0.52,
+    range: 4, rate: z.zkind === 'brute' ? 0.61 : bite ? 1 : 0.84, rev: 0.035, jitter: 0.08 });
+}
+
 
 // ---------------------------------------------------------------------
 //  角色:倖存者 (CT) + 殭屍池 (T)
@@ -1101,6 +1155,7 @@ function zmWeatherClear() {
   ZM.weather = null;
 }
 function zmClear() {
+  Snd.setRain(false);
   zmWeatherClear();
   zmCageClear(); zmRemoveRoom(); zmPuzClear(); ZM.shockSeen = 0;
   zmTrainClear();
@@ -1389,7 +1444,8 @@ function zmZombie(z, dt) {
       const dir = new V3(v.pos.x - z.pos.x, 0, v.pos.z - z.pos.z).normalize();
       applyDamage(v, z, zmDmg(z), 'chest', K.wid, 1, dir, true);
       if (z.zkind === 'brute' && v.alive) { v.vel.x += dir.x * 9; v.vel.z += dir.z * 9; v.vel.y = 4; v.onGround = false; if (v === player) shake = Math.max(shake, 0.6); }
-      if (v === player) { Snd.play('impFlesh', { vol: 0.9, rate: 0.8 }); shake = Math.max(shake, 0.12); }
+      zmContactSound(z, v, z.zBite);
+      if (v === player) { shake = Math.max(shake, 0.12); }
     }
   }
   if (t < z.stunT) { /* 踉蹌 */ }
@@ -1412,7 +1468,7 @@ function zmZombie(z, dt) {
         z.zHand = -(z.zHand || 1);
         z.zBite = !z.zCrawl && z.zkind === 'common' && d < 1.13 && z.zHand > 0;
         NET.ev({ t: 'za', i: z.nid, hand: z.zHand, bite: z.zBite });
-        if (Math.random() < 0.5) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8);
+        zmAttackSound(z);
       }
       if (d > 0.9) { wx = dx / d; wz = dz / d; spd = 1.5; }
     } else if (keep < 0) { wx = -dx / d; wz = -dz / d; spd = K.run * 0.7; face = yawTo(dx, dz); }
@@ -1520,7 +1576,7 @@ function zmPinTick(z, dt) {
   z.pos.set(s.pos.x + fx * 0.5, s.pos.y, s.pos.z + fz * 0.5); z.vel.set(0, 0, 0); z.onGround = true;
   z.yaw = yawTo(s.pos.x - z.pos.x, s.pos.z - z.pos.z); setCrouch(z, true);
   if (!s.isRemote) { s.vel.x = 0; s.vel.z = 0; }
-  if (t >= z.atkT) { z.atkT = t + 0.45; z.zAtkAt = t; NET.ev({ t: 'za', i: z.nid }); applyDamage(s, z, zmD().pin, 'chest', '撲咬', 1, null, true); if (Math.random() < 0.4) zmSnd(z, 'zAttack', 0.9, 8); }
+  if (t >= z.atkT) { z.atkT = t + 0.45; z.zAtkAt = t; NET.ev({ t: 'za', i: z.nid, bite: true }); zmContactSound(z, s, true); applyDamage(s, z, zmD().pin, 'chest', '撲咬', 1, null, true); if (Math.random() < 0.4) zmSnd(z, 'zAttack', 0.9, 8); }
 }
 // 酸液者:吐一團酸液,落地變成一灘會持續傷害的酸池
 function zmSpit(z, tg) {
@@ -2370,6 +2426,7 @@ addEventListener('pointerdown', () => { if (isZm() && ZM.cine && zmCine() && gam
 
 // 氣氛:遠處的哀嚎、警報器的笛聲與紅燈
 function zmAmbience(dt) {
+  Snd.setRain(zmCh().atmos === 'storm');
   const t = game.time;
   if (game.state === 'live' && t > ZM.farT) {
     ZM.farT = t + rand(7, 16);
@@ -2383,7 +2440,7 @@ function zmAmbience(dt) {
   for (const P of ZM.pts) if (P.siren) {
     const on = ZM.finEnd && ZM.pts[ZM.stage] === P;
     P.siren.material.color.setHex(on && Math.sin(t * 12) > 0 ? 0xff2a1a : 0x4a1410);
-    if (on && t > ZM.sirenT) { ZM.sirenT = t + 2.3; Snd.play('zAlarm', { pos: new V3(P.x, P.y + 3, P.z), vol: 0.9, range: 45, curve: 0.9, rev: 0.3 }); }
+    if (on && t > ZM.sirenT) { ZM.sirenT = t + 2.3; Snd.play('zAlarm', { pos: new V3(P.x, P.y + 3, P.z), vol: 0.53, range: 45, curve: 0.9, rev: 0.3 }); }
   }
 }
 
@@ -2410,7 +2467,13 @@ function zmGait(a, u, dt, speed, crouch) {
   u.pace = (u.pace || 0) + ((moving ? speed : 0) - (u.pace || 0)) * ease;
   const v = u.pace, run = sst(2, 5.4, v), weight = sst(0, 0.85, v);
   const cycle = 1.05 + 1.85 * run + 0.36 * sst(0, 2.3, v);
-  const phase = u.stepPhase = ((u.stepPhase ?? (sd % 1)) + dt * v / cycle * (a._backStep ? -1 : 1)) % 1;
+  const prev = u.stepPhase ?? (sd % 1), next = prev + dt * v / cycle * (a._backStep ? -1 : 1);
+  const phase = u.stepPhase = (next + 1) % 1;
+  if (a.zkind && moving && a.alive && v > 0.5 && Math.floor(prev * 2) !== Math.floor(next * 2) && nearCam(a.pos, 17)) {
+    const heavy = a.zkind === 'brute', ground = surfaceUnder(a);
+    Snd.step(ground, a.pos.clone(), heavy ? 0.88 : 0.24 + run * 0.21, heavy ? 0.64 : phase < 0.5 ? 0.85 : 1);
+    if (ground === 'sand' && run > 0.6) fxStepDust(a.pos);
+  }
   const blend = (1 - crouch) * (moving ? 1 : 0);
   const sway = Math.sin(phase * TAU), load = 0.5 + 0.5 * Math.cos(phase * TAU * 2);
   const stride = (0.245 + 0.157 * run) * weight;
@@ -2862,7 +2925,7 @@ function zmNetIn(a, d) {
 // 客人收到主機的事件
 function zmNetEv(d) {
   const A = i => actors[i] || null;
-  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; z.zBite = !!d.bite; z.zHand = d.hand || 1; if (Math.random() < 0.5 && z.alive) zmSnd(z, z.zkind === 'brute' ? 'zRoar' : 'zAttack', 0.8, 8); } return true; }
+  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; z.zBite = !!d.bite; z.zHand = d.hand || 1; if (z.alive) zmAttackSound(z); } return true; }
   if (d.t === 'zal') { const z = A(d.i); if (z && z.alive) zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); return true; }
   if (d.t === 'zsh') { const z = A(d.i); if (z) zmShockFx(z, d.d); return true; }
   if (d.t === 'zpz') { zmPuzFromNet(d); return true; }

@@ -616,13 +616,14 @@ function groundAt(x, z, y) {
 }
 function surfaceUnder(a) {
   if (BSPW) return bspSurface(a);
-  if (a.pos.y < 0.05) return 'sand';
+  const ground = ['town', 'harbor', 'portcity'].includes(game.map) ? 'concrete' : 'sand';
+  if (a.pos.y < 0.05) return ground;
   for (const b of queryBoxes(a.pos.x - PR, a.pos.z - PR, a.pos.x + PR, a.pos.z + PR)) {
     if (Math.abs(b.max.y - a.pos.y) > 0.06) continue;
     if (a.pos.x > b.min.x - PR && a.pos.x < b.max.x + PR && a.pos.z > b.min.z - PR && a.pos.z < b.max.z + PR)
-      return b.mat === 'crate' || b.mat === 'wood' ? 'wood' : b.mat === 'barrel' || (b.mat && b.mat.startsWith('container')) ? 'metal' : 'sand';
+      return b.mat === 'crate' || b.mat === 'wood' ? 'wood' : b.mat === 'barrel' || (b.mat && b.mat.startsWith('container')) ? 'metal' : ground;
   }
-  return 'sand';
+  return ground;
 }
 function rayBox(o, d, b, maxT) {
   let tmin = 0, tmax = maxT, ax = -1, sg = 0;
