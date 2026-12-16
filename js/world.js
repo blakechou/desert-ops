@@ -475,11 +475,13 @@ function buildFar(def = {}) {
     if (def.noCity) break;
     if (Math.abs(x) - w / 2 < 76 && Math.abs(z) - d / 2 < 84) continue;
     if (def.seaSouth && z < -60) continue;
+    if (def.farSkip && def.farSkip(x, z)) continue;
     const geo = mapGeo(w, h, d, x, h / 2, z, 4, false); geo.translate(x, h / 2, z); addStatic(geo, MATS.far);
     if (srand() < 0.22) { const dm = new THREE.SphereGeometry(Math.min(w, d) * 0.32, 18, 8, 0, TAU, 0, Math.PI / 2); dm.translate(x, h, z); addStatic(dm, MATS.far); }
   }
   for (const [x, z] of def.noCity ? [] : [[-95, -120], [120, 95], [-130, 60]]) {
     if (def.seaSouth && z < -60) continue;
+    if (def.farSkip && def.farSkip(x, z)) continue;
     const t = new THREE.CylinderGeometry(1.3, 1.6, 36, 12); t.translate(x, 18, z); addStatic(t, MATS.far);
     const bal = new THREE.CylinderGeometry(2.1, 1.5, 1.2, 12); bal.translate(x, 28, z); addStatic(bal, MATS.far);
     const dm = new THREE.ConeGeometry(1.4, 4, 12); dm.translate(x, 38, z); addStatic(dm, MATS.far);
