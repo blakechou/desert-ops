@@ -207,7 +207,7 @@ const ZM_CH = {
     intro: '進入城鎮了 — 先到警察局補充裝備 (跟著綠色光柱)',
   },
   3: {
-    map: 'harbor', atmos: 'storm', cineT: 'pilot', wreck: true, next: null,
+    map: 'harbor', atmos: 'storm', cineT: 'pilot', wreck: true, next: '4',
     tag: '第三章', name: '血色港口', start: '墜機殘骸', end: ['boat', '碼頭'], win: '逃出生天!',
     route: [['cp', '魚市場'], ['fuse', '配電站'], ['alarm', '吊車控制室'], ['key', '港務大樓'], ['cp', '碼頭倉庫']],
     story: [
@@ -221,6 +221,21 @@ const ZM_CH = {
     ],
     cine: ['「離開城市了…前面就是港口。」', '駕駛突然抽搐、咬向操縱桿 — 他早就被咬過了!'],
     intro: '直升機墜毀在港口 — 先到魚市場搜刮補給 (跟著綠色光柱)',
+  },
+  4: {
+    map: 'portcity', atmos: 'dawn', cineT: 'dock', dock: true, gate: true, next: null, tbc: true,
+    tag: '第四章', name: '霧港之城', start: '渡輪碼頭', end: ['end', '地鐵站避難所'], win: '撐過來了!',
+    route: [['cp', '中央市場'], ['key', '公寓大樓'], ['alarm', '電車總站'], ['cp', '舊城廣場']],
+    story: [
+      null,
+      { goal: '沿著濱海步道、港灣街到中央市場搜刮補給', done: ['中央市場', '攤位上還有武器和彈藥 · 補給箱按 E 拿急救包 · {next}'] },
+      { goal: '穿過市場後巷,進公寓大樓找電車總站的鑰匙', act: '拿起總站鑰匙', done: ['拿到電車總站的鑰匙', '從公寓後門出去,穿過中庭 — {next}', '#ffd27a'] },
+      { goal: '到電車總站啟動電源,升起北邊的鐵捲門', act: '啟動總站電源', on: ['電源啟動了!', '鐵捲門要 {s} 秒才會完全升起,警報把整座城的屍群都引來了 — 撐住!'], off: ['鐵捲門升起來了!', '往北走 — {next}'] },
+      { goal: '穿過北大道,到舊城廣場做最後補給', done: ['舊城廣場', '最後的補給了 · {next}'] },
+      { goal: '所有活著的隊友都進地鐵站避難所,關上安全門' },
+    ],
+    cine: ['巡邏艇在霧裡開了一整夜,天亮時駛進了一座港口城市。', '「這裡也淪陷了…上岸,找到地鐵站的避難所!」'],
+    intro: '上岸了 — 沿著濱海步道往中央市場前進 (跟著綠色光柱)',
   },
 };
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
@@ -241,7 +256,9 @@ function zmBuildRoute(E0, S0) {
   for (const n of NAV.nodes) if (Math.round(n.x) % 10 === 0 && Math.round(n.z) % 10 === 0) cand.push([n.x, n.z]);
   const C = cand.filter(p => !zmInRoomXZ(p[0], p[1], 3) && zmComp(p[0], p[1]) === comp && areaFree(p[0], p[1], 1.2, topGround(p[0], p[1])));
   let best = null, bs = -1e9;
-  for (let tr = 0; tr < 500; tr++) {
+  const FR = (MAPDEFS[CUR_MAP] || {}).zmRoute;   // 線性地圖:路線固定
+  if (FR && FR.length === zmCh().route.length + 1) best = FR.map(p => p.slice()).concat([E]);
+  for (let tr = 0; tr < (best ? 0 : 500); tr++) {
     const r = [S]; let ok = true;
     for (let k = 0; k < zmCh().route.length && ok; k++) {
       const prev = r[r.length - 1], last = k === zmCh().route.length - 1;
@@ -433,8 +450,31 @@ function zmCrateAt(P, x, z, ry) {
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   zmAddMesh(g); P.crate = { x, y, z, g, kits };
 }
+// 鐵捲門 (第四章):擋住往北的路,電車總站的警報撐完才會升起
+function zmGateBuild() {
+  const G = (MAPDEFS[CUR_MAP] || {}).zmGate; if (!G || !zmCh().gate) return;
+  const [x1, z1, x2, z2, h] = G, b = { min: { x: x1, y: 0, z: z1 }, max: { x: x2, y: h, z: z2 }, mat: 'metal' };
+  boxes.push(b); buildCollisionGrid();
+  const M = zmCageMats(), g = new THREE.Group(), inner = new THREE.Group(), w = x2 - x1, d = z2 - z1;
+  g.position.set((x1 + x2) / 2, h, (z1 + z2) / 2); g.add(inner);
+  const sm = M.shut || (M.shut = std({ color: 0x7a8088, metalness: 0.55, roughness: 0.5 }));
+  for (let y = 0.15; y < h; y += 0.3) { const o = new THREE.Mesh(M.box, y % 0.6 < 0.3 ? sm : M.bar); o.scale.set(w, 0.28, d * 0.5); o.position.set(0, -h + y, 0); o.castShadow = true; inner.add(o); }
+  const bar = new THREE.Mesh(M.box, M.lock); bar.scale.set(w, 0.12, d * 0.7); bar.position.set(0, -h + 0.06, 0); inner.add(bar);
+  zmAddMesh(g); ZM.gate = { b, g, h, open: false, t0: 0 };
+}
+function zmGateOpen() {
+  const G = ZM.gate; if (!G || G.open) return;
+  G.open = true; G.t0 = game.time;
+  const i = boxes.indexOf(G.b); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); }
+  Snd.play('zDoor', { pos: G.g.position.clone(), vol: 1, range: 40, curve: 1, rate: 0.6, rev: 0.3 });
+}
+function zmGateTick() {
+  const G = ZM.gate; if (!G) return;
+  if (!G.open) { const ai = ZM.pts.findIndex(p => p.kind === 'alarm'); if (ai >= 0 && ZM.stage > ai && !ZM.finEnd) zmGateOpen(); return; }
+  const k = clamp((game.time - G.t0) / 3.2, 0, 1); G.g.scale.y = Math.max(0.06, 1 - k * 0.94);
+}
 function zmBuildProps() {
-  const M = zmMats();
+  const M = zmMats(); ZM.gate = null; zmGateBuild();
   for (const P of ZM.pts) {
     if (P.kind === 'cp') {
       // 補給箱放在旁邊不擋路的空地
@@ -526,7 +566,8 @@ function zmActTick(s) {
 }
 function zmCrateKits(P) { if (P.crate) P.crate.kits.forEach((m, i) => { m.visible = i < P.kits; }); }
 function zmClear() {
-  zmCageClear(); zmRemoveRoom(); zmGlintClear(); for (const g of ZM.canMeshes || []) scene.remove(g); ZM.fuel = null; ZM.cans = []; ZM.canMeshes = []; ZM.canKind = null; ZM.heli = null; ZM.outro = null; if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
+  zmCageClear(); zmRemoveRoom();
+  if (ZM.gate) { const i = boxes.indexOf(ZM.gate.b); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); } ZM.gate = null; } zmGlintClear(); for (const g of ZM.canMeshes || []) scene.remove(g); ZM.fuel = null; ZM.cans = []; ZM.canMeshes = []; ZM.canKind = null; ZM.heli = null; ZM.outro = null; if (ZM.cine) { ZM.cine = null; zmCineUI(false); }
   for (const m of ZM.meshes) scene.remove(m); ZM.meshes = [];
   for (const p of ZM.pools) scene.remove(p.mesh); ZM.pools = [];
   for (const s of ZM.spits) scene.remove(s.mesh); ZM.spits = [];
@@ -649,7 +690,8 @@ function zmStart() {
     if (R) { ZM.room = Object.assign({}, R); zmBuildRoom(ZM.room); const [fx, fz] = zmRoomAxes(R.rot), dd = (R.rot % 2 ? zmRoomHalf(R.rot)[0] : zmRoomHalf(R.rot)[1]); zmBuildRoute(zmFindExit([R.cx + fx * (dd + 2), R.cz + fz * (dd + 2)]), [R.cx + fx * (dd + 2.5), R.cz + fz * (dd + 2.5)]); }
     else { ZM.room = null; zmBuildRoute(zmFindExit(PTS.tsp)); }
   } else {
-    const R = zmFindRoom();
+    const ZR = (MAPDEFS[CUR_MAP] || {}).zmRoom, zf = ZR && zmRoomFits(ZR.cx, ZR.cz, ZR.rot);
+    const R = zf ? Object.assign({}, ZR, { y: zf.y }) : zmFindRoom();
     if (R) { ZM.room = R; R.map = CUR_MAP; ZMC.room = { cx: R.cx, cz: R.cz, rot: R.rot, y: R.y, map: CUR_MAP }; zmBuildRoom(R); zmBuildRoute(); }
     else { ZM.room = null; zmBuildRouteNoRoom(PTS.B || PTS.A); }
   }
@@ -660,7 +702,7 @@ function zmStart() {
   const S = ZM.pts[0], sv = zmSv(), C = zmCh();
   let sp = spawnPoints('T');
   if (C.fromRoom && ZM.room) { const R = ZM.room; sp = [[R.cx - 1.5, R.cz - 1.2], [R.cx + 1.5, R.cz - 1.2], [R.cx - 1.5, R.cz + 1.2], [R.cx + 1.5, R.cz + 1.2], [R.cx, R.cz]]; }
-  else if (C.wreck || ZM.ch === '2b') sp = [[S.x - 1.5, S.z - 1.5], [S.x + 1.5, S.z - 1.5], [S.x - 1.5, S.z + 1.5], [S.x + 1.5, S.z + 1.5], [S.x, S.z]];
+  else if (C.wreck || C.dock || ZM.ch === '2b') sp = [[S.x - 1.5, S.z - 1.5], [S.x + 1.5, S.z - 1.5], [S.x - 1.5, S.z + 1.5], [S.x + 1.5, S.z + 1.5], [S.x, S.z]];
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
   sv.forEach((a, i) => {
     a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)], c = ZMC.carry && ZMC.carry[i];
@@ -1145,6 +1187,7 @@ const zmNextTxt = st => { const nx = zmCh().story[st + 1]; return nx ? '下一�
 function zmAlarmOff() {
   const P = ZM.pts[ZM.stage];
   if (P && zmEvac(P.kind)) { zmHeliFx(); return; }
+  zmGateOpen();
   const S = zmCh().story[ZM.stage] || {}, o = S.off || ['警報停了', '{next}'];
   HUD.center(o[0], o[1].replace('{next}', zmNextTxt(ZM.stage)), 4, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
@@ -1233,7 +1276,7 @@ function zmShowOver(win) {
   $('over').querySelector('.panel').style.maxWidth = '640px';
   zmCineUI(false); ZM.outro = null;
   ZM.nextCh = win && zmCh().next ? zmCh().next : 0;
-  if (win && !zmCh().next) $('overTitle').textContent = '全劇終 — ' + zmCh().win;
+  if (win && !zmCh().next) $('overTitle').textContent = (zmCh().tbc ? '未完待續 — ' : '全劇終 — ') + zmCh().win;
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1560,7 +1603,7 @@ function zmTick(dt) {
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
-  zmDoorAnim(dt); zmCageAnim(); zmAmbience(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt);
+  zmDoorAnim(dt); zmCageAnim(); zmGateTick(); zmAmbience(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt);
   { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
@@ -1613,6 +1656,10 @@ function zmCineStart(left = ZM_CINE_T) {
     ZM.cine.heli = zmHeliMesh(false); ZM.cine.K = K; ZM.cine.pilot = 1;
     ZM.cine.H = [new V3(W.x - fx * 110 + sx * 20, W.y + 42, W.z - fz * 110 + sz * 20), new V3(W.x - fx * 30 - sx * 10, W.y + 30, W.z - fz * 30 - sz * 10), new V3(W.x, W.y + 1.2, W.z)];
     if (S.wreck) S.wreck.visible = false;
+  } else if (T === 'dock') {
+    // 第四章:巡邏艇從霧裡的海面駛進港口城市,靠上渡輪碼頭
+    const bz = (MAP.minZ || -76) - 3.4, bx = S.x + 14;
+    ZM.cine.boat = zmBoatMesh(); ZM.cine.dock = [new V3(bx + 16, 0, bz - 95), new V3(bx, 0, bz)];
   } else if (T === 'pan') {
     // 第二章:地下掩體的門打開,鏡頭從屋裡推出去,外面是灰濛濛的清晨
     const R = ZM.room, ax = R ? zmRoomAxes(R.rot) : [0, 0]; ZM.cine.pan = R ? [new V3(R.cx - ax[0] * 1.5, R.y + 1.6, R.cz - ax[1] * 1.5), new V3(S.x + ax[0] * 3, S.y + 2.4, S.z + ax[1] * 3), new V3(N.x, N.y + 2, N.z), new V3(S.x + ax[0] * 20, S.y + 1.8, S.z + ax[1] * 20)] : [new V3(S.x, S.y + 1.7, S.z), new V3(S.x + fx * 8, S.y + 4, S.z + fz * 8), new V3(N.x, N.y + 2, N.z)];
@@ -1649,6 +1696,12 @@ function zmCineTick(dt) {
     const u = clamp((k - 0.6) / 3.8, 0, 1), e = 1 - Math.pow(1 - u, 2.4), P = C.A.clone().lerp(C.B, e), gy = groundAt(P.x, P.z, 5);
     C.truck.position.set(P.x, gy + Math.sin(k * 23) * 0.015 * (1 - u), P.z); C.truck.rotation.set(-0.02 * (u < 1 ? 1 : 0) + (u > 0.96 && u < 1 ? 0.04 : 0), C.yaw, Math.sin(k * 9) * 0.01 * (1 - u));
     if (k > 3.6) sh('door', () => Snd.play('zDoor', { pos: C.B.clone(), vol: 0.6, range: 30 }));
+  }
+  if (C.boat) {
+    const [A, B] = C.dock, u = clamp(k / 4.6, 0, 1), e = 1 - Math.pow(1 - u, 3), x = A.x + (B.x - A.x) * e, z = A.z + (B.z - A.z) * e, g = C.boat, vx = (B.x - A.x), vz = (B.z - A.z);
+    g.position.set(x, 0.15 + Math.sin(k * 1.3) * 0.08, z); g.rotation.set(Math.sin(k * 0.9) * 0.02 - (1 - e) * 0.05, Math.atan2(vx, vz) * (1 - e * e), Math.sin(k * 1.1) * 0.03);
+    if (u < 1 && Math.random() < 0.7) PS.soft.spawn(new V3(x + rand(-1, 1), 0.3, z - 4.6), new V3(rand(-0.8, 0.8), rand(0.2, 0.6), -rand(0.5, 1.5)), [0.85, 0.88, 0.9], rand(0.8, 1.4), 0.5, 2, 0.5, -0.02, 0.4);
+    if (k > (C.sndT || 0)) { C.sndT = k + 1.1; Snd.play('zRotor', { pos: g.position.clone(), vol: 0.9, rate: 0.45, range: 40, curve: 1 }); }
   }
   if (C.pan && k > 0.4) sh('door', () => Snd.play('zDoor', { vol: 0.7 }));
   if (C.heli) {
@@ -1689,6 +1742,10 @@ function zmCineCam(dt) {
     camera.position.copy(C.camP); camera.lookAt(C.look);
     return true;
   }
+  if (C.boat) {   // 從船尾斜後方跟拍,快靠岸時鏡頭抬高看向城市
+    const g = C.boat.position, q = clamp((k - 2.8) / 2, 0, 1), e = q * q * (3 - 2 * q);
+    camera.position.set(g.x + 7 - 3 * e, 3.2 + 5 * e, g.z - 15 + 4 * e); camera.lookAt(g.x - 2 * e, 1.5 + 4 * e, g.z + 12 + 30 * e); return true;
+  }
   if (C.pan) { const [A, B, L, D] = C.pan, u = sst(0, 1, clamp((k - 0.6) / 3.4, 0, 1)); camera.position.copy(A).lerp(B, u); C.look = C.look || D.clone(); C.look.lerp(k > 3.6 ? L : D, Math.min(1, dt * 1.6)); camera.lookAt(C.look); return true; }
   const tr = C.truck.position;
   if (k < 2.3) {   // 高空慢慢推近營地
@@ -1724,6 +1781,7 @@ function zmCineEnd() {
   for (const s of C.hidden) if (s.alive) s.model.visible = true;
   if (C.truck) { C.truck.position.set(C.B.x, groundAt(C.B.x, C.B.z, 5), C.B.z); C.truck.rotation.set(0, C.yaw, 0); }
   if (C.heli) { C.heli.visible = false; if (C.K && C.K.wreck) C.K.wreck.visible = true; }
+  if (C.boat) { const B = C.dock[1]; C.boat.position.set(B.x, 0.15, B.z); C.boat.rotation.set(0, 0, 0); }
   if (player && player.alive) { player.yaw = C.yaw; player.pitch = 0; }
   zmIntro();
 }
