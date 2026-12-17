@@ -542,10 +542,14 @@ function animateModel(a, dt) {
   const lt = game.time - (a.landT || -9), land = lt < 0.35 ? (a.landV || 0) * Math.sin(Math.min(1, lt / 0.35) * Math.PI) * 0.5 : 0;
   u.crouchK += ((a.zPin ? 0.44 : a.crouch ? 1 : 0) - u.crouchK) * Math.min(1, dt * 10);
   const ck = Math.min(1, u.crouchK + land), air = a.onGround ? 0 : 1, kn = 0.9 + 0.5 * run;
-  u.legs.L.thigh.rotation.x = s * amp * (1 - ck * 0.5) + 1.15 * ck + (0.75 - clamp(a.vel.y / 8, -0.5, 0.5)) * air;
-  u.legs.R.thigh.rotation.x = -s * amp * (1 - ck * 0.5) + 1.15 * ck + 0.25 * air;
-  u.legs.L.knee.rotation.x = -(0.08 + Math.max(0, -Math.sin(a.walkPhase - 0.6)) * kn * amp) - 2.1 * ck - 1.1 * air;
-  u.legs.R.knee.rotation.x = -(0.08 + Math.max(0, Math.sin(a.walkPhase - 0.6)) * kn * amp) - 2.1 * ck - 0.5 * air;
+  // 蹲下時依骨盆下降量解出屈膝角度，縮短步幅，避免小腿折入大腿。
+  const bend = ck > 0 ? Math.acos(1 - 0.47 * ck / 0.79) : 0;
+  const stride = amp * (1 - 0.78 * ck), flex = 0.08 * (1 - ck) + 2 * bend;
+  u.legs.L.thigh.rotation.x = s * stride + bend + (0.75 - clamp(a.vel.y / 8, -0.5, 0.5)) * air * (1 - ck);
+  u.legs.R.thigh.rotation.x = -s * stride + bend + 0.25 * air * (1 - ck);
+  u.legs.L.knee.rotation.x = -flex - (Math.max(0, -Math.sin(a.walkPhase - 0.6)) * kn * amp + 1.1 * air) * (1 - ck);
+  u.legs.R.knee.rotation.x = -flex - (Math.max(0, Math.sin(a.walkPhase - 0.6)) * kn * amp + 0.5 * air) * (1 - ck);
+  u.legs.L.ankle.rotation.x = u.legs.R.ankle.rotation.x = bend;
   // 側移時兩腿外展、交叉
   const strafe = clamp(Math.abs(vr) / Math.max(1, spd), 0, 1) * amp;
   u.legs.L.thigh.rotation.z = -0.06 - s * 0.12 * strafe; u.legs.R.thigh.rotation.z = 0.06 - s * 0.12 * strafe;
@@ -579,6 +583,9 @@ function animateModel(a, dt) {
     a._backStep = back;
     u.hips.position.z = u.spine.position.z = 0;
     zmGait(a, u, dt, spd, ck);
+    // zmGait 已依站立比例混合步態，補回蹲姿對應的腳踝角度。
+    u.legs.L.ankle.rotation.x += bend * ck;
+    u.legs.R.ankle.rotation.x += bend * ck;
     if (a.zkind) zmAnim(a, u);
   }
 }
@@ -600,10 +607,10 @@ function animDeath(a, u, m, dt) {
     m.position.x = a.pos.x - fx * dd * dist; m.position.z = a.pos.z - fz * dd * dist; y += Math.sin(k * Math.PI) * 1.0;
   }
   m.position.y = y;
+  const relax = Math.exp(-dt * 10);
+  u.legs.L.ankle.rotation.x *= relax; u.legs.R.ankle.rotation.x *= relax;
   if (a.zkind) {
-    const relax = Math.exp(-dt * 10);
     u.hips.position.z *= relax; u.spine.position.z *= relax;
-    u.legs.L.ankle.rotation.x *= relax; u.legs.R.ankle.rotation.x *= relax;
     if (u.face) u.face.morphTargetInfluences[0] *= relax;
   }
   const up = 1 - fall, lim = 1 - Math.min(1, T / 1.2);

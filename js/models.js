@@ -528,7 +528,7 @@ function buildCharacterMaterials() {
   for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => sk.zkind ? null : makeCharMat(sk, team));   // 殭屍外觀等第一次用到才產生
 }
 function makeCharMat(sk, team) {
-  const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.84, envMapIntensity: 0.5 });
+  const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.81, envMapIntensity: 0.5 });
   m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'cloth'; return m;
 }
 function charMat(team, si) { const L = CHAR[team]; return L[si] || (L[si] = makeCharMat(SKINS[team][si], team)); }
@@ -554,27 +554,56 @@ function mergeParts(parts) {
   geo.computeBoundingSphere(); return geo;
 }
 const CHAR_GEO = {};
-// 頭部雕塑:在球體上推出鼻子、眉骨、眼窩、顴骨、嘴唇、下巴,並收窄下顎 (UV 不變,照片臉部仍對得上)
+// 將經線集中在眼鼻區，後腦保留較寬的間距。嘴唇上下各保留一列供下顎變形。
+function faceGrid(lip) {
+  const angles = [0, 0.062, 0.124, 0.19, 0.26, 0.33, 0.4, 0.48, 0.58, 0.71, 0.87, 1.06, 1.29, Math.PI / 2];
+  const u = Array.from({ length: 11 }, (_, i) => i * 0.5 / 11);
+  for (let i = 1 - angles.length; i < angles.length; i++) u.push(0.75 + Math.sign(i) * angles[Math.abs(i)] / TAU);
+  const v = [0, 0.07, 0.14, 0.21, 0.28, 0.34, 0.383, 0.412, 0.43, 0.452, 0.47, 0.489,
+    0.513, 0.54, 0.561, 0.579, 0.596, lip - 0.014, lip + 0.014, 0.767, 0.82, 0.87, 0.93, 1];
+  if (lip > 0.68) v.splice(17, 0, 0.645);
+  else v.splice(19, 0, 0.712);
+  const g = sphG(0.102, u.length - 1, v.length - 1), { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const a = u[i % u.length], b = v[Math.floor(i / u.length)], r = 0.102 * Math.sin(b * Math.PI);
+    position.setXYZ(i, -r * Math.cos(a * TAU), 0.102 * Math.cos(b * Math.PI), r * Math.sin(a * TAU));
+    uv.setXY(i, a, 1 - b);
+  }
+  return g;
+}
 function sculptHead(geo, r) {
-  const P = geo.attributes.position, g2 = (d, s) => Math.exp(-(d * d) / (2 * s * s));
+  const P = geo.attributes.position, uv = geo.attributes.uv, bell = (d, s) => Math.exp(-0.5 * (d / s) ** 2);
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-    const v = Math.acos(clamp(y / r, -1, 1)) / Math.PI, a = Math.atan2(-x, -z), aa = Math.abs(a);
-    let k = 1;
-    k += 0.17 * g2(a, 0.085) * g2(v - 0.57, 0.04);                                // 鼻尖
-    k += 0.075 * g2(a, 0.065) * sst(0.45, 0.5, v) * (1 - sst(0.55, 0.6, v));      // 鼻樑
-    k += 0.05 * g2(v - 0.415, 0.022) * (1 - sst(0.5, 0.75, aa));                  // 眉骨
-    k -= 0.055 * g2(aa - 0.44, 0.13) * g2(v - 0.47, 0.03);                        // 眼窩
-    k += 0.035 * g2(aa - 0.78, 0.2) * g2(v - 0.56, 0.05);                         // 顴骨
-    k += 0.03 * g2(a, 0.17) * g2(v - 0.655, 0.022);                               // 嘴唇
-    k += 0.06 * g2(a, 0.24) * g2(v - 0.8, 0.045);                                 // 下巴
-    k += 0.04 * g2(aa - Math.PI, 0.9) * g2(v - 0.4, 0.13);                        // 後腦
-    const hs = 1 - 0.24 * sst(0.56, 0.92, v) * (0.35 + 0.65 * Math.sin(a) ** 2);   // 下顎收窄
-    const flat = 1 - 0.07 * g2(a, 0.7) * g2(v - 0.5, 0.18);                       // 臉部較平
-    P.setXYZ(i, x * k * hs, y * k, z * k * hs * flat);
+    const v = 1 - uv.getY(i), a = Math.abs(Math.atan2(x, -z));
+    const front = 1 - sst(0.48, 1.54, a), jaw = sst(0.53, 0.89, v);
+    const socket = bell(a - 0.39, 0.155);
+    let depth = 0.063 * bell(v - 0.416, 0.024) * bell(a - 0.36, 0.31);
+    depth -= 0.063 * socket * bell(v - 0.47, 0.024);
+    depth += 0.053 * bell(a - 0.64, 0.24) * bell(v - 0.54, 0.044);
+    depth += 0.125 * bell(a, 0.084) * bell(v - 0.525, 0.057);
+    depth += 0.117 * bell(a, 0.117) * bell(v - 0.567, 0.023);
+    depth += 0.067 * bell(a - 0.136, 0.058) * bell(v - 0.58, 0.013);
+    depth += 0.078 * bell(a, 0.29) * bell(v - 0.652, 0.048);
+    depth += 0.31 * jaw * (1 - sst(0.82, 1, v)) * bell(a, 0.63);
+    depth += 0.075 * bell(a - Math.PI, 0.82) * bell(v - 0.39, 0.15);
+    const width = 0.932 - 0.152 * jaw + 0.044 * bell(v - 0.537, 0.065);
+    P.setXYZ(i, x * width, y, z * (1 - 0.055 * front) + r * depth * clamp(z / (r * 0.2), -1, 1));
   }
   geo.computeVertexNormals();
   return geo;
+}
+// 球體 UV 接縫和兩極的重複頂點也要共享法線。
+function smoothCranium(g) {
+  const n = g.attributes.normal, cols = g.parameters.widthSegments + 1;
+  const sum = new V3(), tmp = new V3();
+  for (let i = 0; i < n.count; i += cols) {
+    const step = i === 0 || i + cols === n.count ? 1 : cols - 1;
+    sum.set(0, 0, 0);
+    for (let j = 0; j < cols; j += step) sum.add(tmp.fromBufferAttribute(n, i + j));
+    sum.normalize();
+    for (let j = 0; j < cols; j += step) n.setXYZ(i + j, sum.x, sum.y, sum.z);
+  }
 }
 // 每種外觀共用一組下顎頂點。權重只作用在下唇、下巴和臉頰，不拉動頭盔或眼睛。
 function jawShape(geo, count, lip) {
@@ -616,7 +645,8 @@ function charGeometry(team, si) {
   }
   if (sk.pack) sp.push(PART(boxG(0.26, 0.32, 0.11), 'gear', 0, 0.34, 0.2));
   G.spine = mergeParts(sp);
-  const head = sk.zkind ? sculptHead(sphG(0.102, 40, 42), 0.102) : photoFace ? sculptHead(sphG(0.102, 40, 30), 0.102) : sphG(0.102, 18, 14);
+  const lip = sk.zkind ? (photoFace ? sk.lip : 0.625) : photoFace ? 0.655 : 0.615;
+  const head = sk.face === 'gasmask' ? sphG(0.102, 16, 12) : sculptHead(faceGrid(lip), 0.102);
   if (sk.zkind) {
     const p = head.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -627,22 +657,31 @@ function charGeometry(team, si) {
     }
     head.computeVertexNormals();
   }
-  const hd = [PART(head, 'head', 0, 0.12, 0, 0, 0, 0, 0.92, 1.12, 1.0)], glass = [];
+  smoothCranium(head);
+  const hd = [PART(head, 'head', 0, 0.127, -0.003, 0, 0, 0, 0.92, 1.12, 1.0)], glass = [];
   if (faceOpen) {
-    if (!photoFace) hd.push(PART(boxG(0.022, 0.034, 0.03), 'skin', 0, 0.112, -0.098));
-    for (const s of [-1, 1]) hd.push(PART(sphG(0.024, 10, 8), 'skin', s * 0.094, 0.12, 0.005, 0, 0, 0, 0.45, 1.05, 0.75));
+    for (const s of [-1, 1]) {
+      const x = s * (sk.zkind === 'brute' || sk.zkind === 'bloater' ? 0.091 : sk.zkind ? 0.082 : 0.086);
+      hd.push(PART(sphG(0.023, 8, 6), 'skin', x, 0.118, 0.001, 0.22, 0, -0.19 * s, 0.46, 1.19, 0.66));
+      hd.push(PART(sphG(0.012, 6, 4), 'skin', x + s * 0.006, 0.117, -0.008, 0.25, 0, 0, 0.42, 0.96, 0.48));
+    }
+  }
+  if (sk.zkind === 'screamer') {
+    // 不對稱的濕髮沿後腦與兩頰垂下。
+    hd.push(PART(sphG(0.094, 16, 10), 'dark', 0, 0.109, 0.036, 0, 0, 0, 1, 1.43, 1));
+    for (const s of [-1, 1]) hd.push(PART(sphG(0.034, 8, 6), 'dark', s * 0.075, 0.108, -0.012, 0.21, 0, s * 0.11, 0.61, s > 0 ? 3.6 : 2.85, 1.32));
   }
   const helmet = () => {
-    hd.push(PART(sphG(0.128, 24, 12, 0, TAU, 0, Math.PI * 0.53), 'hat', 0, 0.178, 0.005, 0, 0, 0, 1, 0.76, 1.08)); hd.push(PART(cylG(0.13, 0.13, 0.015, 24), 'hat', 0, 0.163, 0.005, 0, 0, 0, 1, 1, 1.1));
-    for (const s of [-1, 1]) hd.push(PART(boxG(0.012, 0.09, 0.012), 'dark', s * 0.09, 0.07, -0.02));
+    hd.push(PART(sphG(0.115, 20, 9, 0, TAU, 0, Math.PI * 0.53), 'hat', 0, 0.174, 0.005, 0, 0, 0, 1, 0.78, 1.1)); hd.push(PART(cylG(0.115, 0.119, 0.013, 20), 'hat', 0, 0.166, 0.005, 0, 0, 0, 1, 1, 1.12));
+    for (const s of [-1, 1]) hd.push(PART(boxG(0.011, 0.125, 0.015), 'dark', s * 0.075, 0.089, -0.043, 0.38, 0, -s * 0.48));
     // 戰術耳機 (耳罩 + 麥克風) 與頭盔側軌、後方配重袋
-    for (const s of [-1, 1]) { hd.push(PART(cylG(0.042, 0.046, 0.04, 18), 'dark', s * 0.108, 0.1, 0.004, 0, 0, Math.PI / 2)); hd.push(PART(boxG(0.012, 0.03, 0.09), 'dark', s * 0.126, 0.15, 0.0)); }
+    for (const s of [-1, 1]) { hd.push(PART(cylG(0.042, 0.046, 0.04, 18), 'dark', s * 0.108, 0.1, 0.004, 0, 0, Math.PI / 2)); hd.push(PART(boxG(0.012, 0.03, 0.09), 'dark', s * 0.114, 0.15, 0.0)); }
     hd.push(PART(cylG(0.005, 0.005, 0.07, 6), 'dark', -0.1, 0.07, -0.05, 1.2, 0, 0)); hd.push(PART(sphG(0.011, 8, 6), 'dark', -0.085, 0.055, -0.085));
-    hd.push(PART(boxG(0.08, 0.05, 0.03), 'gear', 0, 0.17, 0.14, -0.4, 0, 0));
+    hd.push(PART(boxG(0.08, 0.05, 0.03), 'gear', 0, 0.17, 0.13, -0.4, 0, 0));
   };
   switch (sk.head) {
-    case 'helmet': helmet(); hd.push(PART(boxG(0.19, 0.035, 0.02), 'dark', 0, 0.2, -0.125)); glass.push(PART(boxG(0.15, 0.028, 0.012), 'dark', 0, 0.2, -0.137)); break;
-    case 'helmetNV': helmet(); hd.push(PART(boxG(0.045, 0.05, 0.05), 'dark', 0, 0.235, -0.13)); break;
+    case 'helmet': helmet(); hd.push(PART(boxG(0.154, 0.035, 0.022), 'dark', 0, 0.2, -0.117)); glass.push(PART(boxG(0.15, 0.028, 0.012), 'dark', 0, 0.2, -0.129)); break;
+    case 'helmetNV': helmet(); hd.push(PART(boxG(0.045, 0.05, 0.05), 'dark', 0, 0.229, -0.113)); break;
     case 'visor': helmet(); glass.push(PART(new THREE.CylinderGeometry(0.138, 0.138, 0.11, 18, 1, true, Math.PI * 0.68, Math.PI * 0.64), 'dark', 0, 0.115, 0.005)); break;
     case 'gasmask':
       hd.push(PART(sphG(0.11, 14, 10), 'head', 0, 0.13, 0.005, 0, 0, 0, 0.95, 1.1, 1.0));
@@ -654,7 +693,7 @@ function charGeometry(team, si) {
       break;
     case 'hood': {
       // 開口邊緣向內捲，並在後頸收緊，避免從正面透視兜帽。
-      const hood = sphG(0.125, 28, 18, Math.PI * 1.5 + 0.83, TAU - 1.66, 0, Math.PI * 0.79);
+      const hood = sphG(0.125, 20, 12, Math.PI * 1.5 + 0.83, TAU - 1.66, 0, Math.PI * 0.79);
       const pos = hood.attributes.position, tex = hood.attributes.uv;
       for (let i = 0; i < pos.count; i++) {
         const edge = Math.min(tex.getX(i), 1 - tex.getX(i));
@@ -663,17 +702,24 @@ function charGeometry(team, si) {
       }
       hood.computeVertexNormals();
       hd.push(PART(hood, 'hat', 0, 0.121, 0.01, 0, 0, 0, 1, 1.12, 1.03));
-      hd.push(PART(sphG(0.126, 28, 9, 0, TAU, 0, 1.14), 'hat', 0, 0.121, 0, 0, 0, 0, 1, 1.14, 1.05));
-      for (const side of [-1, 1]) hd.push(PART(sphG(0.041, 12, 10), 'hat', side * 0.084, 0.11, -0.029, 0.13, 0, 0.1 * side, 0.51, 2.2, 1.35));
+      hd.push(PART(sphG(0.126, 20, 7, 0, TAU, 0, 1.14), 'hat', 0, 0.121, 0, 0, 0, 0, 1, 1.14, 1.05));
+      for (const side of [-1, 1]) hd.push(PART(sphG(0.041, 8, 7), 'hat', side * 0.084, 0.11, -0.029, 0.13, 0, 0.1 * side, 0.51, 2.2, 1.35));
       break;
     }
     // 二戰鋼盔:美軍 M1 (圓頂、窄帽緣、下巴帶) / 德軍 M35 (帽緣向外張、護耳)
-    case 'm1': hd.push(PART(sphG(0.134, 24, 12, 0, TAU, 0, Math.PI * 0.5), 'hat', 0, 0.13, 0.0, 0, 0, 0, 1, 0.95, 1.08)); hd.push(PART(cylG(0.15, 0.15, 0.012, 24), 'hat', 0, 0.128, 0.0, 0, 0, 0, 1, 1, 1.08)); for (const s2 of [-1, 1]) hd.push(PART(boxG(0.01, 0.1, 0.014), 'dark', s2 * 0.1, 0.06, -0.01)); break;
-    case 'stahl': hd.push(PART(sphG(0.13, 24, 12, 0, TAU, 0, Math.PI * 0.52), 'hat', 0, 0.135, 0.008, 0, 0, 0, 1, 0.98, 1.1)); hd.push(PART(new THREE.CylinderGeometry(0.132, 0.16, 0.06, 24, 1, true), 'hat', 0, 0.105, 0.012, 0, 0, 0, 1, 1, 1.08)); break;
+    case 'm1':
+    case 'stahl': {
+      const flared = sk.head === 'stahl';
+      hd.push(PART(sphG(0.119, 20, 9, 0, TAU, 0, Math.PI * 0.51), 'hat', 0, 0.156, 0.006, 0, 0, 0, 1, 0.92, 1.1));
+      hd.push(PART(cylG(0.119, 0.137, 0.013, 20), 'hat', 0, 0.153, 0.003, 0, 0, 0, 1, 1, 1.1));
+      if (flared) hd.push(PART(new THREE.CylinderGeometry(0.12, 0.144, 0.055, 18, 1, true, -2.19, 4.38), 'hat', 0, 0.126, 0.008, 0, 0, 0, 1, 1, 1.09));
+      for (const side of [-1, 1]) hd.push(PART(boxG(0.009, 0.15, 0.016), 'dark', side * 0.075, 0.096, -0.038, 0.38, 0, -side * 0.46));
+      break;
+    }
     case 'beret': hd.push(PART(cylG(0.1, 0.112, 0.045, 16), 'hat', 0.015, 0.21, 0, 0, 0, 0.2)); hd.push(PART(sphG(0.012, 6, 6), 'hat', 0.02, 0.238, 0)); break;
   }
   G.head = mergeParts(hd);
-  if (sk.zkind) jawShape(G.head, head.index.count, photoFace ? sk.lip : 0.625);
+  if (sk.zkind) jawShape(G.head, head.index.count, lip);
   G.glass = glass.length ? mergeParts(glass) : null;
   G.upper = mergeParts([PART(cylG(0.062, 0.07, 0.28, 14), 'shirt', 0, 0.14, 0), PART(sphG(0.064, 12, 8), 'shirt', 0, 0.28, 0), PART(sphG(0.05, 10, 8), 'shirt', 0, 0.13, -0.022, 0, 0, 0, 1, 1.8, 0.9)].concat(sk.pads ? [PART(boxG(0.07, 0.08, 0.11), 'gear', 0, 0.05, 0)] : []));
   G.fore = mergeParts([PART(cylG(0.05, 0.06, 0.25, 14), 'shirt', 0, 0.125, 0), PART(cylG(0.052, 0.052, 0.04, 14), 'glove', 0, 0.245, 0), PART(boxG(0.075, 0.1, 0.06), 'glove', 0, 0.3, 0), PART(boxG(0.024, 0.055, 0.032), 'glove', 0.038, 0.28, -0.026)]);
@@ -702,11 +748,11 @@ function buildActorModel(team, si) {
   if (zsk && zsk.zkind) {
     const c = zsk.eye || 0x918771, em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: true }));
     if (!ZEYE_GEO) ZEYE_GEO = new THREE.SphereGeometry(0.012, 8, 6);
-    const portrait = photoFaceKey(zsk, team), size = zsk.eye ? 0.77 : 0.51;
+    const size = zsk.eye ? 0.77 : 0.51;
+    const wide = zsk.zkind === 'bloater' || zsk.zkind === 'brute';
     for (const sx of [-1, 1]) {
       const e = new THREE.Mesh(ZEYE_GEO, em);
-      if (portrait) e.position.set(sx * 0.046, portrait === 'face_a' ? 0.134 : 0.135, -0.084);
-      else e.position.set(sx * 0.03, 0.15, -0.104);
+      e.position.set(sx * (wide ? 0.038 : 0.034), 0.141, -0.094);
       e.scale.set(size, size * 0.62, 0.44); sk.head.add(e);
     }
   }

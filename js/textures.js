@@ -414,7 +414,7 @@ const TEX_JOBS = [
 const ATL_S = 1024;
 const ATL = { shirt: [0, 0, 512, 512], pants: [512, 0, 512, 512], vest: [0, 512, 256, 256], head: [256, 512, 256, 256], skin: [512, 512, 256, 256], boots: [768, 512, 256, 256], gear: [0, 768, 256, 256], hat: [256, 768, 256, 256], glove: [512, 768, 256, 256], dark: [768, 768, 256, 256] };
 // 臉部照片校準:py = c - ky·cosθ、px = 0.5 + kx·sin(a)·sinθ (θ 由頭頂起算、a 由正面起算)
-const FACE_CAL = { face_a: { c: 0.52, ky: 0.52, kx: 0.29 }, face_b: { c: 0.49, ky: 0.49, kx: 0.29 } };
+const FACE_CAL = { face_a: { c: 0.52, ky: 0.52, kx: 0.36 }, face_b: { c: 0.49, ky: 0.49, kx: 0.36 } };
 const FACEINFO = {};
 function faceInfo(k) {
   if (FACEINFO[k]) return FACEINFO[k];
@@ -458,7 +458,7 @@ function headWrap(sk, team) {
       // 抵消 mergeParts 在頭部圖塊四周預留的 6 像素。
       const faceU = (u * ATL.head[2] - 6) / (ATL.head[2] - 12);
       const faceV = clamp((v * ATL.head[3] - 6) / (ATL.head[3] - 12), 0, 1);
-      const a = (faceU - 0.75) * TAU, th = faceV * Math.PI, n = 0.94 + 0.08 * fbm(u, v, 8, 3, 71), aa = Math.abs(a);
+      const a = (faceU - (faceU < 0.25 ? -0.25 : 0.75)) * TAU, th = faceV * Math.PI, n = 0.94 + 0.08 * fbm(u, v, 8, 3, 71), aa = Math.abs(a);
       if (sk.zkind && aa < 0.49) {
         // 上下牙列跟著下顎的兩圈頂點分離。
         const edge = Math.sqrt(1 - (a / 0.49) ** 2), lip = (faceV - sk.lip + 0.004 * (1 - edge)) / edge;
@@ -471,28 +471,40 @@ function headWrap(sk, team) {
         }
       }
       // 背面與側面:頭髮 + 皮膚
-      const hl = 0.4 + 0.24 * sst(1.3, 2.6, aa);
+      const hl = 0.375 + 0.29 * sst(1.17, 2.72, aa) + 0.033 * (n - 0.98);
       let col = v < hl ? hair.map(c => c * (0.8 + 0.35 * fbm(u, v, 48, 2, 72))) : skin.map(c => c * n);
-      let w = 1 - sst(1.12, 1.45, aa);
+      let w = 1 - sst(0.75, 1.19, aa);
       if (w > 0) {
-        const px = 0.5 + cal.kx * Math.sin(a) * Math.sin(th), py = cal.c - cal.ky * Math.cos(th);
+        const px = 0.5 + cal.kx * Math.sin(a) * Math.sin(th), py = cal.c - cal.ky * Math.cos(th) - (sk.zkind && fk === 'face_b' ? 0.062 * sst(0.58, 0.72, faceV) : 0);
         const p = facePixel(fi, px, py);
         const db = Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]);
         w *= sst(0.06, 0.16, db);
         const portrait = sk.zkind ? infectedPortrait(sk, p, px, py, u, v) : p;
+        if (sk.zkind && aa < 0.61 && Math.abs(faceV - 0.47) < 0.04) {
+          const socket = Math.hypot((aa - 0.39) / 0.182, (faceV - 0.47) / 0.039);
+          const k = 0.32 + 0.68 * sst(0.55, 1, socket);
+          for (let i = 0; i < 3; i++) portrait[i] *= k;
+        }
         col = col.map((c, i) => c * (1 - w) + portrait[i] * w);
       }
       return col;
     };
   }
   return (u, v, x, y) => {
-    const n = 0.92 + 0.1 * fbm(u, v, 8, 3, 71), du = u - 0.75;
+    const n = 0.92 + 0.1 * fbm(u, v, 8, 3, 71);
+    u = (u * ATL.head[2] - 6) / (ATL.head[2] - 12);
+    v = (v * ATL.head[3] - 6) / (ATL.head[3] - 12);
+    const du = u < 0.25 ? u + 0.25 : u - 0.75;
     let col;
     const masked = f === 'balaclava' || f === 'arctic' || f === 'gasmask';
     if (masked) {
       const base = f === 'arctic' ? [0.85, 0.86, 0.88] : [0.075, 0.075, 0.08], knit = 0.88 + 0.12 * Math.sin(x * 1.7) * Math.sin(y * 0.9);
       col = base.map(c => c * knit * n);
-      if (f !== 'gasmask' && Math.abs(du) < 0.115 && v > 0.37 && v < 0.49) col = sk.skin.map(c => c * n * 0.92);
+      if (f !== 'gasmask') {
+        const rim = (du / 0.116) ** 4 + ((v - 0.465) / 0.061) ** 2;
+        if (rim < 1) col = sk.skin.map(c => c * n * (0.87 - 0.41 * rim));
+        else if (rim < 1.48) col = col.map(c => c * (rim < 1.23 ? 0.5 : 1.4));
+      }
     } else {
       col = sk.skin.map(c => c * n);
       if (Math.abs(du) > 0.17) col = col.map(c => c * (0.93 - 0.05 * Math.min(1, (Math.abs(du) - 0.17) * 4)));
@@ -503,17 +515,21 @@ function headWrap(sk, team) {
     }
     if (f !== 'gasmask') {
       for (const s of [-1, 1]) {
-        const ex = du - s * 0.046, ey = v - 0.43, r = (ex * ex) / (0.021 * 0.021) + (ey * ey) / (0.014 * 0.014);
-        if (r < 1) col = f === 'zombie' ? (r < 0.3 ? [0.95, 0.9, 0.7] : [0.08, 0.05, 0.05]) : r < 0.32 ? [0.07, 0.05, 0.04] : [0.88, 0.86, 0.82];
-        else if (f === 'zombie' && r < 3) col = col.map((c, i) => c * (0.25 + 0.2 * (r - 1)) * (i ? 0.85 : 1));   // 殭屍:深陷發黑的眼窩
-        if (!masked && Math.abs(ex) < 0.024 && Math.abs(v - 0.398) < 0.007) col = sk.hair.map(c => c * 0.9);
+        const ex = du - s * 0.06, ey = v - 0.47 + s * ex * 0.12;
+        const r = (ex / 0.026) ** 2 + (ey / 0.014) ** 2;
+        if (r < 1) {
+          const iris = (ex / 0.011) ** 2 + (ey / 0.018) ** 2;
+          col = iris < 0.32 ? [0.035, 0.028, 0.02] : iris < 1 ? [0.24, 0.16, 0.09] : [0.68, 0.62, 0.56];
+        } else if (r < 6) col = col.map(c => c * (0.28 + 0.72 * sst(1, 6, r)));
+        if (Math.abs(ex) < 0.038 && Math.abs(v - 0.426 + s * ex * 0.21 - 6 * ex * ex) < 0.01)
+          col = sk.hair.map(c => c * 0.69);
       }
       if (!masked) {
         if (Math.abs(du) < 0.013 && v > 0.45 && v < 0.55) col = col.map(c => c * 0.84);
         if (f === 'zombie') {
           if (Math.abs(fbm(u, v, 9, 3, 81) - 0.5) < 0.018) col = col.map((c, i) => c * [0.6, 0.5, 0.68][i]);   // 浮出的血管
           if (fbm(u, v, 6, 3, 79) > 0.64) col = col.map((c, i) => c * [0.55, 0.42, 0.4][i]);          // 瘀青、腐爛斑
-          for (const s of [-1, 1]) if (Math.abs(du - s * 0.046) < 0.007 && v > 0.44 && v < 0.47 + 0.14 * fbm(u * 3, 0.3, 6, 2, 83 + s)) col = [0.3, 0.02, 0.02];   // 眼睛流下的血
+          for (const s of [-1, 1]) if (Math.abs(du - s * 0.06) < 0.007 && v > 0.489 && v < 0.49 + 0.14 * fbm(u * 3, 0.3, 6, 2, 83 + s)) col = [0.3, 0.02, 0.02];   // 眼睛流下的血
           // 右臉頰被撕開:露出牙齒和血肉
           const ck = ((du - 0.085) ** 2) / (0.05 * 0.05) + ((v - 0.6) ** 2) / (0.035 * 0.035);
           if (ck < 1) col = Math.abs(v - 0.615) < 0.009 && Math.floor(du * 260) % 2 === 0 ? [0.78, 0.74, 0.6] : [0.36 + 0.1 * fbm(u, v, 40, 2, 84), 0.05, 0.04];
@@ -541,28 +557,40 @@ function genCharAtlas(sk, team = 'CT') {
   const bump = new Float32Array(S * S).fill(0.5), bumpOn = new Uint8Array(S * S);
   const fill = (rect, fn, bumpy) => {
     const [x0, y0, w, h] = rect;
+    const cloth = rect === ATL.shirt || rect === ATL.pants;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const col = fn(x / w, y / h, x >> 1, y >> 1), i = (y0 + y) * S + x0 + x, j = i * 4;
       d[j] = clamp(col[0], 0, 1) * 255; d[j + 1] = clamp(col[1], 0, 1) * 255; d[j + 2] = clamp(col[2], 0, 1) * 255; d[j + 3] = 255;
-      if (bumpy) { bump[i] = col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11; bumpOn[i] = 1; }
+      if (bumpy) {
+        // 染料、污漬不應像浮雕，布紋與車縫線另外給高度。
+        let height = (col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11) * (cloth ? 0.22 : 0.41);
+        if (cloth) {
+          const seam = Math.abs(Math.abs(x - 256) - 125);
+          height += ((x + (y >> 1)) % 6 < 3 ? 0.012 : -0.012) + (seam < 2 ? -0.035 : seam < 6 ? 0.023 : 0);
+        }
+        bump[i] = height; bumpOn[i] = 1;
+      }
     }
   };
   const uni = fabricPhoto(team === 'T' ? 'fabric_t' : 'fabric_ct'), vestP = fabricPhoto(team === 'T' ? 'fabric_vest_tan' : 'fabric_vest');
   const fabric = (spec, seed) => (u, v, x, y) => {
     let col = spec.color;
     if (spec.camo && !(uni && spec.direct)) { const p = spec.camo; col = p[0]; if (fbm(u, v, 4, 4, seed) > 0.56) col = p[1]; if (fbm(u, v, 8, 3, seed + 1) > 0.6) col = p[2]; if (fbm(u, v, 4, 4, seed + 2) < 0.37) col = p[3]; }
+    // 主縫位於兩側，雙排短針腳。褶皺在肘、膝及袖口附近加深。
+    const dist = Math.abs(Math.abs(x - 128) - 62);
+    const seam = dist < 1 ? 0.65 : dist === 2 && y % 5 < 3 ? 1.21 : dist < 4 ? 0.92 : 1;
+    const crease = 0.5 + 0.5 * Math.sin(46 * v + 4 * Math.sin(u * TAU * 2 + seed) + 1.7 * Math.sin(21 * v + TAU * u));
+    const strain = 0.46 + 0.54 * Math.cos(v * 11.5) ** 2;
+    const fold = 1.03 - 0.24 * strain * crease ** 4;
+    const weave = ((x + (y >> 1)) % 3 ? 0.976 : 1.04) * seam * fold;
     if (uni && (!spec.plain || sk.zkind)) {
       const s = uni.at(u, v, 1);
-      const fold = 0.93 + 0.07 * Math.sin((v * 7 + 0.35 * Math.sin(u * TAU * 2 + seed)) * TAU), seam = (x % 64 < 1) ? 0.8 : 1;
-      if (spec.direct) return s.rgb.map(cc => cc * fold * seam);
-      const wrinkle = sk.zkind ? 0.94 + 0.08 * Math.sin(42 * v + 4 * Math.sin(18 * u + seed) + 2 * Math.sin(24 * v + 9 * u)) : 1;
-      const kk = (1 + (s.k - 1) * (spec.camo ? 0.45 : 0.38)) * fold * seam * wrinkle;
-      return [col[0] * kk, col[1] * kk, col[2] * kk];
+      if (spec.direct) return [s.rgb[0] * weave, s.rgb[1] * weave, s.rgb[2] * weave];
+      const k = (1 + (s.k - 1) * (sk.zkind ? 0.18 : spec.camo ? 0.38 : 0.23)) * weave;
+      return [col[0] * k, col[1] * k, col[2] * k];
     }
-    const fold = 0.9 + 0.1 * Math.sin((v * 7 + fbm(u, v, 4, 2, seed + 3) * 3) * TAU);
-    const weave = ((x + y) & 1 ? 0.95 : 1) * (0.9 + 0.14 * fbm(u, v, 64, 2, seed + 4));
-    const seam = (x % 64 < 2) ? 0.82 : 1;
-    const k = fold * weave * seam; return [col[0] * k, col[1] * k, col[2] * k];
+    const k = weave * (0.92 + 0.12 * fbm(u, v, 64, 2, seed + 4));
+    return [col[0] * k, col[1] * k, col[2] * k];
   };
   const webbing = (base, rep) => vestP ? (u, v) => { const s = vestP.at(u, v, rep), kk = 0.55 + 0.45 * Math.min(2.2, s.k); return [base[0] * kk, base[1] * kk, base[2] * kk]; } : null;
   const noisy = (col, seed, a = 0.25) => (u, v) => { const n = 1 - a / 2 + a * fbm(u, v, 8, 3, seed); return [col[0] * n, col[1] * n, col[2] * n]; };
@@ -585,7 +613,19 @@ function genCharAtlas(sk, team = 'CT') {
   fill(ATL.vest, webbing(sk.vest, 1) || ((u, v, x, y) => { const cc = sk.vest, band = (y % 16) < 10 ? 1 : 0.72, st = ((y % 16) === 1 || (y % 16) === 8) && (x % 6 < 3) ? 0.7 : 1, n = 0.85 + 0.25 * fbm(u, v, 8, 3, 31), k = band * st * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }), true);
   fill(ATL.head, headWrap(sk, team));
   fill(ATL.skin, noisy(skinCol, 41, 0.12));
-  fill(ATL.boots, (u, v, x, y) => { const cc = sk.boots, lace = (x > 48 && x < 80 && (y % 12) < 3) ? 0.55 : 1, sole = y > 108 ? 0.45 : 1, n = 0.8 + 0.35 * fbm(u, v, 8, 3, 51), k = lace * sole * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }, true);
+  fill(ATL.boots, (u, v, x, y) => {
+    // 鞋舌、交叉鞋帶、金屬孔及鞋頭縫線與鞋筒展開圖對齊。
+    const a = Math.abs(x - 64), row = (y + 4) % 9, n = fbm(u, v, 32, 2, 51);
+    let k = 0.88 + 0.29 * n;
+    if (y < 56 && a < 13) {
+      k *= a < 9 ? 0.67 : 1.16;
+      if (Math.abs(row - 4 - a * 0.45) < 1.1 || Math.abs(row - 4 + a * 0.45) < 1.1) k = 1.52;
+      if ((a - 10) ** 2 + (Math.min(row, 9 - row)) ** 2 < 3) k = 2.3;
+    }
+    if (Math.abs(y - 83 - 0.018 * a * a) < 1.4 && a < 32) k *= x % 4 < 2 ? 1.42 : 0.65;
+    if (y > 114) k *= 0.68;
+    return [sk.boots[0] * k + 0.018 * n, sk.boots[1] * k + 0.014 * n, sk.boots[2] * k + 0.011 * n];
+  }, true);
   fill(ATL.gear, webbing(sk.gear, 2) || ((u, v, x, y) => { const cc = sk.gear, flap = y < 44 ? 1.12 : 1, seam = (y === 44 || y === 45) ? 0.55 : 1, snap = Math.hypot(x - 64, y - 30) < 5 ? 0.5 : 1, n = 0.85 + 0.25 * fbm(u, v, 8, 3, 61), k = flap * seam * snap * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }), true);
   fill(ATL.hat, sk.fur ? (u, v) => { const n = 0.7 + 0.45 * fbm(u, v, 64, 2, 81); return [sk.hat[0] * n, sk.hat[1] * n, sk.hat[2] * n]; } : noisy(sk.hat, 82, 0.2), true);
   fill(ATL.glove, sk.zkind ? (u, v) => {
