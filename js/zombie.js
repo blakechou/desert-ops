@@ -319,7 +319,7 @@ const ZM_CH = {
     intro:'沿著翻覆車廂旁的窄道前進。找到配電室，恢復車站供電。',
   },
   6:{
-    map:'aquarium',atmos:'underground',cineT:'watch',near:true,gate:true,next:null,tbc:true,
+    map:'aquarium',atmos:'underground',cineT:'watch',near:true,gate:true,next:'7',
     tag:'第六章',name:'閉館之後',start:'B2 西岔警衛室',end:['end','救生艙氣密室'],win:'氣密室已封閉',
     route:[['radio','西岔值班電話'],['cp','海生館員工入口'],['prism','鯨骨大廳'],['key','冷藏標本庫'],['cp','深水池急救站'],['listen','水下錄音台'],['alarm','隧道防水閘'],['radio','救生艙對講機']],
     story:[null,
@@ -335,6 +335,21 @@ const ZM_CH = {
     ],
     cine:['02:14　西岔警衛室。牆上的鐘終於走了一格。','「那支電話的線斷了。它怎麼還在響？」'],
     intro:'出東門接電話，循藍色扶手進入閉館的海生館。'
+  },
+  7:{
+    map:'ferry',atmos:'sunrise',cineT:'sea',near:true,gate:true,shock:true,next:null,
+    tag:'第七章',name:'最後一班渡輪',start:'船尾甲板',end:['heli','船艏直升機甲板'],win:'霧港號，全員退房',
+    route:[['cp','車輛甲板'],['valve','壓艙泵室'],['key','事務長櫃台'],['alarm','艦橋'],['cp','船艏甲板']],
+    story:[null,
+      {goal:'沿船尾放下的跳板，進入車輛甲板',done:['車輛甲板　06:04','每輛車的鑰匙都還插著，引擎蓋是溫的。廣播：「本船即將靠港，請旅客回到座位。」']},
+      {goal:'船身往左舷傾斜，到壓艙泵室把船身調平',done:['船身慢慢扶正','走廊盡頭的服務鈴響了。一聲，兩聲，三聲。']},
+      {goal:'穿過事務長大廳，到櫃台替最後一位乘客辦理退房',act:'替站長辦理退房',done:['退房完成　06:13','登記簿最後一行，簽上了站長的名字。第五個聲音輕輕說了聲「謝謝」，然後再也沒有響過。','#ffd9a0']},
+      {goal:'穿過客艙走廊上艦橋，拉響汽笛呼叫海巡',act:'拉響汽笛',on:['汽笛聲傳遍整片海面','整艘船的屍群都醒了！守住艦橋 {s} 秒，等海巡回應！'],off:['海巡回應了','「看到你們了。船艏甲板，直升機三分鐘到。」防水門開了。']},
+      {goal:'穿過防水門，到船艏甲板做最後補給',done:['船艏甲板','直升機的燈出現在霧港上空。這一次，機上只有駕駛一個人。']},
+      {goal:'在直升機甲板點燃信號彈，守到直升機降落',act:'點燃信號彈'},
+    ],
+    cine:['06:02　救生艙浮出海面。霧散了，霧港就在北邊的海平線上。','「旁邊那艘……是霧港號。渡輪的名冊上，從來沒有人下過船。」'],
+    intro:'從船尾跳板登船。找到事務長櫃台，替最後一位乘客辦理退房。'
   },
 };
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
@@ -979,6 +994,7 @@ function zmBuildProps() {
   }
   if(CUR_MAP==='aquarium')aquaScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
+  else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
 }
 // 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
@@ -1271,6 +1287,12 @@ function zmAtmos() {
     }));
     return;
   }
+  if (zmCh().atmos === 'sunrise') {   // 第七章:海上日出,金色的低角度陽光、淡淡的海霧
+    applyTheme(Object.assign({}, th, {
+      sky: { zen: [0.26, 0.36, 0.52], hor: [0.95, 0.7, 0.52], gnd: [0.28, 0.3, 0.33], glow: [1, 0.72, 0.42], glowI: 0.9, cld: [0.62, 0.6, 0.64], cldLit: [1, 0.78, 0.58], cldK: 0.55 },
+    }));
+    return;
+  }
   if (zmCh().atmos === 'dawn') {   // 第二章:陰天的清晨,灰藍色的霧
     applyTheme(Object.assign({}, th, {
       sun: 0xffc49a, sunI: 1.05, hemi: [0x9aadc5, 0x6c6158, 0.72], fog: 0x48515c, fogD: 0.0095, sunDir: [-sd[0], 0.28, -sd[2]],
@@ -1368,7 +1390,7 @@ function zmStart() {
   clearRoundObjects(); if (decals.length > 140) clearDecals();
   zmClear(); ZM.ch = ZM_CH[game.zmCh] ? String(game.zmCh) : '1'; zmAtmos();
   const C0 = zmCh(), ek = C0.end[0];
-  if (ek === 'heli') { ZM.room = null; zmBuildRoute(zmFindHeliSpot()); }
+  if (ek === 'heli') { ZM.room = null; const HP = (MAPDEFS[CUR_MAP] || {}).zmHeli; zmBuildRoute(HP ? HP.slice() : zmFindHeliSpot()); }
   else if (ek === 'boat') { ZM.room = null; zmBuildRoute(zmFindDockSpot()); }
   else if (ek === 'truck') { ZM.room = null; const D = MAPDEFS[CUR_MAP].zmTruck; zmBuildRoute(D ? D.E.slice() : zmFindHeliSpot()); }
   else if (ek === 'train') { ZM.room = null; const T = zmTrainDef(); zmBuildRoute(T ? T.E.slice() : zmFindHeliSpot()); }
@@ -1984,6 +2006,7 @@ function zmShowOver(win) {
   ZM.nextCh = win && zmCh().next ? zmCh().next : 0;
   if (win && !zmCh().next) $('overTitle').textContent = (zmCh().tbc ? '未完待續 — ' : '全劇終 — ') + zmCh().win;
   if (win && ZM.ch==='6') $('overSub').insertAdjacentHTML('beforeend','<p>02:17　艙外的水位已經淹過舷窗。第五個聲音從艙內響起。「請替我辦理退房。」</p>');
+  if (win && ZM.ch==='7') $('overSub').insertAdjacentHTML('beforeend','<p>06:21　直升機飛過霧港上空。渡輪的名冊上，終於有四個人辦好了退房。廣播最後響了一次：「本船已靠港，感謝您的搭乘。」</p>');
   if (win && ZM.metro) $('overSub').insertAdjacentHTML('beforeend','<p>02:13　警衛室的時鐘停了。門外，又響起三聲敲擊。</p>');
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
@@ -2379,6 +2402,10 @@ function zmCineStart(left = ZM_CINE_T) {
     ZM.cine.heli = zmHeliMesh(false); ZM.cine.K = K; ZM.cine.pilot = 1;
     ZM.cine.H = [new V3(W.x - fx * 110 + sx * 20, W.y + 42, W.z - fz * 110 + sz * 20), new V3(W.x - fx * 30 - sx * 10, W.y + 30, W.z - fz * 30 - sz * 10), new V3(W.x, W.y + 1.2, W.z)];
     if (S.wreck) S.wreck.visible = false;
+  } else if (T === 'sea') {
+    // 第七章:救生艙浮出海面,鏡頭從海面拉上渡輪船尾
+    ZM.cine.pan = (MAPDEFS[CUR_MAP].zmCinePan || []).map(p => new V3(p[0], p[1], p[2]));
+    Snd.play('zRotor', { vol: 0.35, rate: 0.3, rev: 0.6 });
   } else if (T === 'watch') {
     ZM.cine.pan=[new V3(-48,-3.2,66),new V3(-40,-3.1,66),new V3(-34,-3.7,60),new V3(-34,-3.3,66)];
     Snd.play('metroChime',{rate:.74,rev:.64,vol:.5,delay:1.5});
@@ -2504,7 +2531,7 @@ function zmOutroStart() {
   for (const s of zmSv()) if (s.alive && zmHeliIn(s)) { s.model.visible = false; s.zAboard = true; }
   zmCineUI(true);
   const T = $('zmCineT'); if (T) T.style.display = 'none';
-  const S = $('zmCineS'); if (S) { S.textContent = k === 'truck' ? '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' : k === 'train' ? '列車關上車門,駛進黑暗的隧道,把整座城的屍群甩在身後…' : k === 'boat' ? '巡邏艇駛出港口,身後的城市燒成一片火海…' : '直升機載著倖存者,飛離了這座死城…'; setTimeout(() => { S.style.opacity = 1; }, 600); }
+  const S = $('zmCineS'); if (S) { S.textContent = k === 'truck' ? '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' : k === 'train' ? '列車關上車門,駛進黑暗的隧道,把整座城的屍群甩在身後…' : k === 'boat' ? '巡邏艇駛出港口,身後的城市燒成一片火海…' : (ZM.ch === '7' ? '直升機迎著日出,飛離了漂流的霧港號…' : '直升機載著倖存者,飛離了這座死城…'); setTimeout(() => { S.style.opacity = 1; }, 600); }
 }
 function zmOutroCam(dt) {
   const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
