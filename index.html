@@ -218,6 +218,16 @@ input[type=range]{width:220px;accent-color:#ffb000}
 #chat{left:22px;bottom:70px;display:flex;flex-direction:column;gap:2px;font-family:"Microsoft JhengHei",Arial;font-size:15px;color:#fff;max-width:46vw}
 #chat div{text-shadow:0 0 3px #000,0 0 2px #000}
 #chat .rad{color:#9ee28a}
+#chat .chTm,#lobChatLog .chTm{color:#9ee28a}
+#chat .say{background:rgba(0,0,0,.42);padding:2px 8px;border-radius:3px;width:fit-content;overflow-wrap:anywhere}
+#chatBox{position:fixed;left:22px;bottom:228px;z-index:12;display:flex;align-items:center;gap:8px;width:min(440px,70vw);padding:6px 10px;background:rgba(8,12,12,.86);border:1px solid rgba(255,190,60,.7);border-radius:4px;font-family:"Microsoft JhengHei",Arial;font-size:15px}
+#chatBox.hide{display:none}
+#chatTo{color:#ffcf6a;white-space:nowrap}
+#chatIn{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:16px}
+#lobChat{margin:10px 0}
+#lobChatLog{height:92px;overflow-y:auto;text-align:left;font-size:14px;color:#eee;background:rgba(0,0,0,.35);border:1px solid rgba(138,116,64,.5);border-radius:4px;padding:6px 10px;overflow-wrap:anywhere}
+#lobChat .netLine{margin-top:6px}
+#lobChatIn{flex:1;min-width:0}
 #usePrompt{top:62%;left:50%;transform:translateX(-50%);font-size:16px;font-family:"Microsoft JhengHei",Arial;color:#fff;text-shadow:0 0 4px #000;white-space:nowrap}
 #smokeFog{inset:0;background:#8f8f8b;opacity:0;z-index:3}
 @media (max-height:540px),(max-width:700px){
@@ -239,6 +249,7 @@ input[type=range]{width:150px}
 #scoreboard table{font-size:12px;margin-bottom:6px}#scoreboard th{font-size:12px}#scoreboard h2{font-size:14px;margin-bottom:4px}
 #killfeed{font-size:12px;top:12vmin}
 #chat{font-size:12px;bottom:auto;top:30%}
+#chatBox{left:50%;transform:translateX(-50%);bottom:auto;top:8px;width:min(420px,80vw)}
 #radar{width:110px;height:110px}
 #wlist{display:none}
 #deadInfo{font-size:14px;bottom:auto;top:12%;white-space:normal;max-width:80vw;text-align:center}
@@ -283,6 +294,7 @@ input[type=range]{width:150px}
 <div id="usePrompt" class="hud"></div>
 <div id="wlist" class="hud hide"></div>
 <div id="chat" class="hud"></div>
+<div id="chatBox" class="hide"><span id="chatTo">全部</span><input id="chatIn" maxlength="100" autocomplete="off" spellcheck="false" placeholder="輸入訊息，Enter 送出"></div>
 <div id="progress" class="hud hide"><span id="progLabel"></span><div class="bar"><div id="progBar"></div></div></div>
 <div id="deadInfo" class="hud hide"></div>
 <div id="gasTint" class="hud"></div>
@@ -311,7 +323,7 @@ input[type=range]{width:150px}
           <button data-v="cs"><b>人質救援</b><small>CT 找到人質並帶回重生區</small></button>
           <button data-v="br"><b>吃雞模式</b><small>跳傘降落、搜刮裝備、毒圈縮小,活到最後</small></button>
           <button data-v="war"><b>戰爭模式</b><small>大地圖搶據點、突破進攻、坦克 / 火箭筒 / 空襲</small></button>
-          <button data-v="zm"><b>屍潮求生</b><small>4 人合作劇情模式:熄燈令 → 空頻道 → 黑潮倒灌 → 無人退房 → 末班回音 → 閉館之後 → 最後一班渡輪 (地圖依章節固定)</small></button>
+          <button data-v="zm"><b>屍潮求生</b><small>4 人合作劇情模式:熄燈令 → 空頻道 → 黑潮倒灌 → 無人退房 → 末班回音 → 閉館之後 → 最後一班渡輪 → 最後一次廣播 (地圖依章節固定)</small></button>
         </div>
         <div class="mLabel zmHide">地圖</div>
         <div class="opt cards maps zmHide" data-k="map">
@@ -328,7 +340,7 @@ input[type=range]{width:150px}
         <span id="mapMsg"></span>
         <div class="mLabel">對戰設定</div>
         <div class="row zmHide"><label class="k" id="teamLabel">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
-        <div class="row zmOnly"><label class="k">章節</label><div class="opt" data-k="zmch"><button data-v="1" class="on">第一章 熄燈令</button><button data-v="2">第二章 空頻道</button><button data-v="3">第三章 黑潮倒灌</button><button data-v="4">第四章 無人退房</button><button data-v="5">第五章 末班回音</button><button data-v="6">第六章 閉館之後</button><button data-v="7">第七章 最後一班渡輪</button></div></div>
+        <div class="row zmOnly"><label class="k">章節</label><div class="opt" data-k="zmch"><button data-v="1" class="on">第一章 熄燈令</button><button data-v="2">第二章 空頻道</button><button data-v="3">第三章 黑潮倒灌</button><button data-v="4">第四章 無人退房</button><button data-v="5">第五章 末班回音</button><button data-v="6">第六章 閉館之後</button><button data-v="7">第七章 最後一班渡輪</button><button data-v="8">第八章 最後一次廣播</button></div></div>
         <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
         <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
@@ -370,7 +382,7 @@ input[type=range]{width:150px}
             <div><b>Shift</b>靜步走</div><div><b>R</b>換彈</div><div><b>B</b>購買選單</div>
             <div><b>&lt; &gt;</b>買子彈</div><div><b>G</b>丟棄武器</div><div><b>E</b>撿裝備 / 拆 C4</div>
             <div><b>M</b>大地圖 (吃雞)</div><div><b>5</b>拿出 C4</div><div><b>1 2 3 4</b>切換武器</div>
-            <div><b>Z X V</b>無線電</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
+            <div><b>Enter / Y</b>打字聊天</div><div><b>U</b>隊伍聊天</div><div><b>Z X V</b>無線電</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
             <div><b>N</b>夜視鏡</div><div><b>Esc</b>暫停</div><div><b>滾輪</b>切換武器</div>
           </div>
         </details>
@@ -396,6 +408,7 @@ input[type=range]{width:150px}
     <div class="lobCol" id="lobT"><div class="lobTitle">恐怖分子 <small>T</small></div><div class="lobList"></div><div class="lobPick"></div></div>
   </div>
   <div id="lobSet"></div>
+  <div id="lobChat"><div id="lobChatLog"></div><div class="netLine"><input id="lobChatIn" maxlength="100" autocomplete="off" placeholder="跟房間裡的人聊天"><button class="btn" id="lobChatGo" type="button">送出</button></div></div>
   <div class="lobBtns"><button class="btn" id="lobLeave" type="button">離開房間</button><button class="btn" id="lobMenu" type="button">修改遊戲設定</button><button class="btn go" id="lobGo" type="button">開始對戰</button></div>
 </div></div>
 <div id="over" class="overlay hide"><div class="panel" style="text-align:center;max-width:560px">
@@ -406,6 +419,7 @@ input[type=range]{width:150px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/chat.js?v=1"></script>
 <script src="js/core.js?v=29"></script>
 <script src="js/textures.js?v=24"></script>
 <script src="js/assets.js?v=18"></script>
@@ -429,7 +443,7 @@ input[type=range]{width:150px}
 <script src="js/vehicle.js?v=10"></script>
 <script src="js/tank.js?v=4"></script>
 <script src="js/boom.js?v=1"></script>
-<script src="js/barrel.js?v=2"></script>
+<script src="js/barrel.js?v=3"></script>
 <script src="js/war.js?v=15"></script>
 <script src="js/warplus.js?v=7"></script>
 <script src="js/ww2.js?v=3"></script>
@@ -437,13 +451,15 @@ input[type=range]{width:150px}
 <script src="js/metro.js?v=1"></script>
 <script src="js/aquarium.js?v=1"></script>
 <script src="js/ferry.js?v=1"></script>
-<script src="js/campaign.js?v=2"></script>
-<script src="js/zombie.js?v=22"></script>
+<script src="js/refinery.js?v=1"></script>
+<script src="js/coop.js?v=1"></script>
+<script src="js/campaign.js?v=3"></script>
+<script src="js/zombie.js?v=23"></script>
 <script src="js/bsp.js?v=19"></script>
 <script src="js/hud15.js?v=23"></script>
 <script src="js/post.js?v=23"></script>
-<script src="js/net.js?v=55"></script>
-<script src="js/ui.js?v=58"></script>
-<script src="js/touch.js?v=25"></script>
+<script src="js/net.js?v=56"></script>
+<script src="js/ui.js?v=59"></script>
+<script src="js/touch.js?v=26"></script>
 </body>
 </html>

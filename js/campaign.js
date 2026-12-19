@@ -7,7 +7,7 @@ const CAMPAIGN_PATH = {
   3:[[-61,38],[-13,53],[0,0],[16,-50],[-50,-42],[-48,-61]],
   4:[[-16,-64],[36,-33],[-18,-35],[-26,-4],[54,17],[26,68]]
 };
-const CAMPAIGN_TRIALS={...AQUA_TRIALS,
+const CAMPAIGN_TRIALS={...AQUA_TRIALS,...COOP_TRIALS,
   lights:{n:3,title:'熄燈令',hint:'靠近燈柱按 E。每個開關會同時切換自己和左右相鄰的燈。熄滅全部三盞。'},
   tune:{n:1,title:'救援頻道',hint:'站在接收器旁，指針進入綠色區域時按 E。分三次鎖定訊號，失誤會保留已鎖定的段落。'},
   valve:{n:4,title:'泵站過載',hint:'按 E 開關閥門，讓開啟的流量總和等於目標。超壓會鳴笛，關小流量就能繼續。'},
@@ -35,6 +35,7 @@ function campaignRoute(start,end,comp){
 }
 // 只在主機抽題。d 存題面、read 存操作結果、on 存目標值或調頻冷卻時間。
 function campaignItems(P){
+  if(COOP_TRIALS[P.kind])return coopItems(P);
   if(AQUA_TRIALS[P.kind])return aquaItems(P);
   const {x,z,kind}=P;
   const layout={
@@ -64,6 +65,7 @@ function campaignDial(c,t){
   return {needle,goal,match:Math.abs(needle-goal)<=0.16 && t>=c.on};
 }
 function campaignTop(Z){
+  if(COOP_TRIALS[Z.k])return coopTop(Z);
   if(AQUA_TRIALS[Z.k])return aquaTop(Z);
   const [a,b]=Z.items;
   if(Z.k==='lights')return '熄滅探照燈　'+Z.items.map((c,i)=>'ABC'[i]+(c.read?' ☀ 亮':' ○ 暗')).join('　')+'　·　開關會連動鄰燈';
@@ -74,6 +76,7 @@ function campaignTop(Z){
   return '鎖定 '+a.read+'/3　<b style="font-family:monospace;color:'+(dial.match?'#94ff9d':'#ffd782')+'">'+bar+'</b>　'+(dial.match?'現在按 E':'等指針進入綠區');
 }
 function campaignLabel(Z,c){
+  if(COOP_TRIALS[Z.k])return coopLabel(Z,c);
   if(AQUA_TRIALS[Z.k])return aquaLabel(Z,c);
   if(Z.k==='lights')return '燈柱 '+'ABC'[c.d];
   if(Z.k==='valve')return '流量 +'+c.d;
@@ -81,10 +84,12 @@ function campaignLabel(Z,c){
   return ['櫃檯登記簿','酒吧留言'][Z.items.indexOf(c)]||c.d+' 號箱';
 }
 function campaignNear(Z,a){
+  if(COOP_TRIALS[Z.k])return coopNear(Z,a);
   return Z.items.find((c,i)=>!((Z.k==='guest'&&i<2||Z.k==='listen')&&c.read) && Math.abs(c.y-a.pos.y)<1.45 &&
     Math.hypot(c.x-a.pos.x,c.z-a.pos.z)<2 && los(a.pos.x,a.pos.y+1.3,a.pos.z,c.x,c.y+1,c.z));
 }
 function campaignUse(Z,c,a){
+  if(COOP_TRIALS[Z.k])return coopUse(Z,c,a);
   if(AQUA_TRIALS[Z.k])return aquaUse(Z,c,a);
   const i=Z.items.indexOf(c),t=game.time;
   if(t<(Z.nextUse||0))return false;
@@ -123,6 +128,7 @@ function campaignUse(Z,c,a){
 }
 // 沒有站立的真人時才讓電腦接手。枚舉最多 16 種開關狀態，選操作最少的組合。
 function campaignNext(Z){
+  if(COOP_TRIALS[Z.k])return coopNext(Z);
   if(AQUA_TRIALS[Z.k])return aquaNext(Z);
   const items=Z.items;
   if(Z.k==='tune')return items[0];
@@ -139,6 +145,7 @@ function campaignNext(Z){
   return first;
 }
 function campaignBot(Z,b){
+  if(COOP_TRIALS[Z.k])return coopBot(Z,b);
   const standing=zmSv().filter(zmStanding);
   if(standing.some(a=>!a.isBot)||standing[0]!==b)return false;
   const c=campaignNext(Z); if(!c)return false;
@@ -167,6 +174,7 @@ function campaignRing(g,r,t,m,x,y,z){
   ring.position.set(x,y,z);g.add(ring);return ring;
 }
 function campaignBuildTrial(Z,preview=false){
+  if(COOP_TRIALS[Z.k])return coopBuild(Z);
   if(AQUA_TRIALS[Z.k])return aquaBuildTrial(Z);
   if(!preview){
     campaignDispose(ZM.campaign.preview);
@@ -249,6 +257,7 @@ function campaignFinish(Z){
   ZM.campaign.root.add(Z.root);Z.root=null;
 }
 function campaignTrialTick(Z){
+  if(COOP_TRIALS[Z.k])return coopTick(Z);
   if(AQUA_TRIALS[Z.k])return aquaTrialTick(Z);
   for(const [i,c] of Z.items.entries()){
     let color=c.read?0x72fbb2:0xffbd50;

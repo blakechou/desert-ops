@@ -1,5 +1,5 @@
 // =====================================================================
-//  爆炸汽油桶 (吃雞 / 戰爭模式的島上)
+//  爆炸汽油桶 (吃雞 / 戰爭模式的島上、屍潮求生每一章)
 //  被子彈打中會起火,1.5 秒後爆炸;大傷害或手榴彈直接爆;爆炸會引爆附近的油桶
 // =====================================================================
 const BARREL = { list: [], geo: null, lid: null, mat: null, burnMat: null };
@@ -52,19 +52,39 @@ function barrelSpots() {
 }
 function barrelSpawnAll() {
   barrelClear();
-  let id = 0;
   for (const [x, z] of barrelSpots()) {
     const y = groundAt(x, z, terrainH(x, z) + 3);
     if (Math.abs(y - terrainH(x, z)) > 0.4 && y < terrainH(x, z) + 0.2) continue;
     if (!boxFree(x, z, BRL_R + 0.05, y + 0.05, y + BRL_H)) continue;
-    const box = { min: { x: x - BRL_R, y, z: z - BRL_R }, max: { x: x + BRL_R, y: y + BRL_H, z: z + BRL_R }, mat: 'barrel' };
-    const o = { id: id++, pos: new V3(x, y, z), hp: 40, burn: 0, att: null, dead: false, box, mesh: barrelMesh() };
-    box.barrel = o;
-    o.mesh.position.copy(o.pos); o.mesh.rotation.y = x * 3.1; scene.add(o.mesh);
-    boxes.push(box); cgAddBox(box);
-    BARREL.list.push(o);
+    barrelAdd(x, y, z);
   }
 }
+function barrelAdd(x, y, z, charge) {
+  const box = { min: { x: x - BRL_R, y, z: z - BRL_R }, max: { x: x + BRL_R, y: y + BRL_H, z: z + BRL_R }, mat: 'barrel' };
+  const o = { id: BARREL.list.length, pos: new V3(x, y, z), hp: 40, burn: 0, att: null, dead: false, charge: charge ? 1 : 0, box, mesh: barrelMesh() };
+  box.barrel = o;
+  o.mesh.position.copy(o.pos); o.mesh.rotation.y = x * 3.1; scene.add(o.mesh);
+  boxes.push(box); cgAddBox(box);
+  BARREL.list.push(o); return o;
+}
+// 屍潮求生:地圖有指定就照指定放;其他章節由主機沿路線挑空曠處 (擋不到路),再把座標送給客人
+function barrelSpawnZm() {
+  barrelClear();
+  const D = MAPDEFS[CUR_MAP] || {}, P = ZM.pts, out = [];
+  if (D.zmBarrels) for (const [x, z] of D.zmBarrels) { const y = topGround(x, z); if (isWalkCell(x, z) && boxFree(x, z, BRL_R + 0.02, y + 0.05, y + BRL_H)) out.push([x, y, z]); }
+  else {
+    const comp = zmComp(P[0].x, P[0].z), near = n => Math.min(...P.map(q => Math.hypot(q.x - n.x, q.z - n.z)));
+    const N = shuffle(NAV.nodes.filter(n => n.c === comp && !zmInRoomXZ(n.x, n.z, 3) && areaFree(n.x, n.z, 1.9, n.y)));
+    for (const n of N) {
+      if (out.length >= 12) break;
+      const d = near(n); if (d < 7 || d > 26 || out.some(q => Math.hypot(q[0] - n.x, q[2] - n.z) < 9)) continue;
+      out.push([n.x, n.y, n.z]); if (Math.random() < 0.35) out.push([n.x + 0.85, n.y, n.z]);
+    }
+  }
+  for (const [x, y, z] of out) barrelAdd(r2n(x), r2n(y), r2n(z));
+}
+const barrelZmNet = () => BARREL.list.map(o => [o.pos.x, o.pos.y, o.pos.z, o.dead ? 1 : 0, o.charge]);
+function barrelZmApply(L) { barrelClear(); for (const [x, y, z, dead, ch] of L || []) { const o = barrelAdd(x, y, z, ch); if (dead) barrelBoomFx(o, true); } }
 // 子彈 / 爆炸打到油桶
 function barrelHit(o, dmg, att) {
   if (!o || o.dead) return;
@@ -76,7 +96,7 @@ function barrelHit(o, dmg, att) {
 function barrelExplode(o) {
   if (o.dead) return;
   o.dead = true; o.burn = 0;
-  NET.ev({ t: 'bx', i: o.id });
+  NET.ev({ t: 'bxp', i: o.id });   // 不能叫 bx:那是 C4 爆炸
   barrelBoomFx(o);
   if (NET.client) return;
   const p = o.pos.clone().add(new V3(0, 0.6, 0)), att = o.att;
@@ -133,7 +153,7 @@ const _brlP = new V3();
 function barrelNetEv(d) {
   const o = BARREL.list[d.i]; if (!o) return;
   if (d.t === 'bf') { if (!o.dead && !o.burn) o.burn = game.time + 99; }
-  else if (d.t === 'bx' && !o.dead) barrelBoomFx(o);
+  else if (d.t === 'bxp' && !o.dead) barrelBoomFx(o);
 }
 // 中途加入:哪些已經爆了
 function barrelNetState() { return BARREL.list.filter(o => o.dead).map(o => o.id); }

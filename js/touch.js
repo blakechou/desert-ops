@@ -26,7 +26,7 @@ const TOUCH = {
       <div class="tb hide" id="tCar">上車<br><small>F</small></div>
       <div class="tb hide" id="tAir">空襲</div>
       <div class="tb hide" id="tMed">補包<br><small>H</small></div>
-      <div id="tTop"><div class="tb s" id="tBuy">購買</div><div class="tb s" id="tDrop">丟棄</div><div class="tb s" id="tRadio">無線電</div><div class="tb s" id="tScore">計分</div><div class="tb s" id="tPause">Ⅱ</div></div>
+      <div id="tTop"><div class="tb s" id="tBuy">購買</div><div class="tb s" id="tDrop">丟棄</div><div class="tb s" id="tRadio">無線電</div><div class="tb s" id="tChat">聊天</div><div class="tb s" id="tScore">計分</div><div class="tb s" id="tPause">Ⅱ</div></div>
       <div id="tSlots"></div>`;
     document.body.appendChild(d); this.el = d;
     // 畫面本身:搖桿 / 轉視角
@@ -60,6 +60,7 @@ const TOUCH = {
     btn('tBuy', () => { if (!P()) return; if (islandMode()) { brShowMap(!BR.mapOpen); return; } RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
     btn('tDrop', () => { if (!P() || !player.alive) return; const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } });
     btn('tRadio', () => { if (!P()) return; const n = RadioUI.open ? (RadioUI.open % 3) + 1 : 1; if (RadioUI.open === 3) RadioUI.close(); else RadioUI.show(n); });
+    btn('tChat', () => {}, () => CHAT.open(false));
     btn('tScore', () => { $('scoreboard').classList.remove('hide'); HUD.scoreboard(); }, () => { $('scoreboard').classList.add('hide'); });
     btn('tPause', () => this.pause());
     $('tSlots').addEventListener('pointerdown', e => {

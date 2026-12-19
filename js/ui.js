@@ -768,7 +768,7 @@ function update(dt) {
   if (BSPW) bspLightTick(dt);
   updateEnv(dt); updateAtmos(dt); Snd.setEnv(ENV.indoor);
   if (!NET.client) for (const a of actors) { if (a.isBot && a.alive) { if (a.drop) brBotAir(a, dt); else updateBot(a, dt); } else if (a.isHostage && a.alive) updateHostage(a, dt); else if (a.isRemote && a.alive) NET.remoteTick(a, dt); }
-  if (islandMode()) { vehTick(dt); barrelTick(dt); }
+  if (islandMode()) { vehTick(dt); barrelTick(dt); } else if (game.mode === 'zm') barrelTick(dt);
   if (game.mode === 'war') warTick(dt);
   if (game.mode === 'zm') zmTick(dt);
   ww2Tick(dt); if (CUR_MAP === 'somme' && typeof smHazeTick === 'function') smHazeTick(dt); FOLI.time.value += dt; grassTick(); knifeTick(); boomTick(dt);
@@ -921,7 +921,7 @@ $('netHost').onclick = () => NET.hostRoom();
 $('netJoin').onclick = () => NET.joinRoom($('netCode').value);
 $('netCode').onkeydown = e => { if (e.key === 'Enter') NET.joinRoom($('netCode').value); };
 $('netLeave').onclick = () => NET.leave();
-document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"], .opt[data-k="brteam"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
+document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"], .opt[data-k="brteam"], .opt[data-k="zmch"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
 // 訓練營是 2v2 小場地:選它時每隊人數自動改成 2
 { const yb = document.querySelector('.opt[data-k="map"] button[data-v="yard"]'); if (yb) yb.addEventListener('click', () => { const b = document.querySelector('.opt[data-k="size"] button[data-v="2"]'); if (b && !b.classList.contains('on')) b.click(); }); }
 // 房間視窗

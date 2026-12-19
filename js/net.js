@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 22, PREFIX: 'dust15-mp-',
+  VER: 23, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -42,6 +42,7 @@ const NET = {
   settingsText() {
     const lab = k => { const b = document.querySelector(`.opt[data-k="${k}"] button.on`); return b ? (b.querySelector('b') || b).textContent.replace(/\s*\(.*\)$/, '') : ''; };
     const m = optVal('mode');
+    if (m === 'zm') { const C = zmChOf(optVal('zmch')); return { zm: C.tag + '《' + C.name + '》', map: '', mode: '屍潮求生', size: 4, wins: 1, diff: lab('diff') }; }
     return { map: lab('map'), mode: m === 'cs' ? '人質救援' : m === 'br' ? '吃雞模式' : m === 'war' ? '戰爭模式' : '炸彈拆除', size: m === 'br' ? Math.ceil(+optVal('brn') / 2) : m === 'war' ? +optVal('warn') : +optVal('size'), wins: m === 'br' || m === 'war' ? 1 : +optVal('wins'), diff: lab('diff'), br: m === 'br' ? +optVal('brn') : 0, bt: m === 'br' ? +optVal('brteam') || 1 : 0 };
   },
   hostList() {
@@ -70,7 +71,7 @@ const NET = {
       col.querySelector('.lobPick').textContent = mine === team ? '✓ 你在這一隊' : fixed ? '比賽中不能換隊' : '換到這一隊';
       col.style.cursor = fixed ? 'default' : '';
     }
-    $('lobSet').innerHTML = S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · ${S.bt > 1 ? `<b>${S.bt === 2 ? '雙排' : '四排'}</b>:選同一邊顏色的玩家同一隊 ·` : '單人:各自為戰,陣營只影響外觀 ·'} 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
+    $('lobSet').innerHTML = S.zm ? `<b>屍潮求生</b> · <b>${esc(S.zm)}</b> · 4 人合作,空位由電腦補上 · 難度 <b>${esc(S.diff || '')}</b>` : S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · ${S.bt > 1 ? `<b>${S.bt === 2 ? '雙排' : '四排'}</b>:選同一邊顏色的玩家同一隊 ·` : '單人:各自為戰,陣營只影響外觀 ·'} 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
     const go = $('lobGo');
     if (this.host) {
       $('lobSub').textContent = ing ? '比賽進行中。新加入的朋友選好陣營就會直接進場。' : '把邀請連結傳給朋友。點左邊或右邊選陣營,空位由電腦補上,人到齊後按「開始對戰」。';
@@ -241,6 +242,7 @@ const NET = {
     }
     if (d.t === 'pi') { this.sendTo(m.conn, { t: 'po2', c: d.c }); return; }
     if (d.t === 'rtt') { m.rtt = d.ms | 0; return; }
+    if (d.t === 'cm') { CHAT.fromMember(m, d); return; }
     const a = m.actor; if (!a || !m.started || !inGame()) return;
     const t = d.t;
     if (t === 'i') {
@@ -345,6 +347,7 @@ const NET = {
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
     if (t === 'lob') { this.lobby = d.list || []; this.set = d.set || {}; this.ing = !!d.ing; this.ui(); return; }
+    if (t === 'cm') { CHAT.show(String(d.n || '').slice(0, 24), d.tm, CHAT.clean(d.s), !!d.q); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
     if (t === 'st') { this.onStart(d); return; }
     if (!this.started) return;
@@ -376,7 +379,7 @@ const NET = {
     }
     if (t === 'bre') { game.state = 'end'; (d.pl || []).forEach((v, i) => { if (actors[i]) actors[i].brPlace = v; }); brShowWinner(d.w >= 0 ? actors[d.w] : null); return; }
     if (t === 'bgo') { brGameOver(); return; }
-    if (t === 'bf' || t === 'bx') { barrelNetEv(d); return; }
+    if (t === 'bf' || t === 'bxp') { barrelNetEv(d); return; }
     if (t === 'tf' || t === 'tb') { tankNetEv(d); return; }
     if ((t === 'as' || t === 'wsec' || t === 'smt' || t === 'smb' || t === 'sma' || t === 'mpk' || t === 'mpx' || t === 'gs' || t === 'gpd' || t === 'wcl') && warNetEv(d)) return;
     if (t === 'ww2a' && ww2NetEv(d)) return;
