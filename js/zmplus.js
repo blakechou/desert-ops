@@ -17,7 +17,7 @@ function zxClear() {
   for (const R of ZM.rocks || []) if (R.m) scene.remove(R.m);
   for (const a of actors) { a.zTur = -1; a.zAdrT = 0; a.zAdr = 0; a.rkWind = 0; }
   ZM.exitDoor = null;
-  Object.assign(ZM, { bridge: { raised: false, t0: 0, horn: 0 }, bridgeBox: null, guns: [], rocks: [], holds: new Map(), mutDone: false, hotDone: false, truckVis: null, leaves: null });
+  Object.assign(ZM, { bridge: { raised: false, t0: 0, horn: 0 }, bridgeBox: null, guns: [], rocks: [], holds: new Map(), mutDone: false, hotDone: false, zxWave: 0, truckVis: null, leaves: null });
 }
 
 // ---------------------------------------------------------------------
@@ -216,7 +216,15 @@ function zxBridgeScene(root) {
   };
   const lamps = [];
   for (const x of [g0 - 1, g1 + 1]) for (const z of [B.z[0] - 0.4, B.z[1] + 0.4]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x401010 })); m.position.set(x, 1.6, z); root.add(m); lamps.push(m); }
-  ZM.leaves = { w: leaf(g0, 1), e: leaf(g1, -1), lamps };
+  // 橋控室屋頂的旋轉警報燈 (只在倒數時亮)
+  const SP = (zxDef().zmSpot || {}).bridge, siren = new THREE.Group();
+  if (SP) {
+    siren.position.set(SP[0] + 3, topGround(SP[0], SP[1]) + 5.4, SP[1] - 4);
+    const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.36, 14), new THREE.MeshBasicMaterial({ color: 0xff2a10, toneMapped: false })); siren.add(bulb);
+    for (const s of [-1, 1]) { const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3010, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.rotation.z = s * Math.PI / 2; beam.position.x = s * 3.6; siren.add(beam); }
+    siren.visible = false; root.add(siren);
+  }
+  ZM.leaves = { w: leaf(g0, 1), e: leaf(g1, -1), lamps, siren: SP ? siren : null };
   if (ZM.bridge && ZM.bridge.raised) zxBridgeBlock();
 }
 function zxBridgeAnim(t) {
@@ -225,8 +233,15 @@ function zxBridgeAnim(t) {
   L.w.rotation.z = a; L.e.rotation.z = -a;
   const run = zxBridgeRun(), on = (run || (B.raised && k < 1)) && Math.sin(t * 9) > 0;
   for (const m of L.lamps) m.material.color.setHex(on ? 0xff3010 : 0x401010);
-  if (run && t > B.horn) { B.horn = t + (ZM.finEnd - t < 30 ? 2.2 : 6); Snd.play('zAlarm', { pos: new V3(0, 4, 0), vol: 1, range: 90, curve: 0.8, rate: 0.42, rev: 0.5 }); }
-  if (B.raised && k < 1 && t > (B.grind || 0)) { B.grind = t + 0.8; Snd.play('metroRumble', { pos: new V3(0, 2, 0), vol: 0.9, range: 90, curve: 0.8, rate: 0.6, rev: 0.4 }); }
+  const D = zxDef().zmBridge, mid = D ? (D.gap[0] + D.gap[1]) / 2 : 0;
+  // 升橋倒數:全城都聽得到的警報 (橋控室屋頂的警報器 + 橋塔上的喇叭)
+  if (run && t > B.horn) {
+    B.horn = t + 2.3;
+    Snd.play('zAlarm', { vol: ZM.finEnd - t < 30 ? 0.62 : 0.48, rate: 0.82, rev: 0.35 });
+    Snd.play('zAlarm', { pos: new V3(mid, 18, 0), vol: 1, range: 160, curve: 0.7, rate: 0.6, rev: 0.5 });
+  }
+  if (L.siren) { L.siren.visible = run; if (run) L.siren.rotation.y = t * 6; }
+  if (B.raised && k < 1 && t > (B.grind || 0)) { B.grind = t + 0.8; Snd.play('metroRumble', { pos: new V3(mid, 2, 0), vol: 0.9, range: 90, curve: 0.8, rate: 0.6, rev: 0.4 }); }
 }
 function zxBridgeBlock() {
   const B = zxDef().zmBridge; if (!B || ZM.bridgeBox) return;
@@ -235,7 +250,7 @@ function zxBridgeBlock() {
 }
 function zxBridgeFx(fin) {
   ZM.finEnd = fin; ZM.finT0 = game.time; ZM.bridge.horn = 0;
-  HUD.center('升橋倒數開始!', `大橋 ${Math.round(fin - game.time)} 秒後升起 — 所有人衝過橋中段到東岸!留在西岸的人會跟屍群一起被關在那頭`, 6, '#ff6a4a');
+  HUD.center('升橋倒數開始!', `大橋 ${Math.round(fin - game.time)} 秒後升起 — 警報聲把整個西岸的屍群都引過來了!所有人衝過橋中段,留在西岸的人會跟屍群一起被關在那頭`, 6, '#ff6a4a');
   Snd.play('zScream', { vol: 0.8, rev: 0.5 });
 }
 // 主機:時間到 (或大家都過橋了) 就升橋
@@ -264,8 +279,9 @@ function zxBridgeRaise() {
 }
 function stSpawnBlock(n) {
   const B = ZM.bridge, D = zxDef().zmBridge; if (!B || !D) return false;
-  if (!B.raised) return zxCurK() === 'bridge' || ZM.stage < 2 ? n.x > D.gap[0] : false;
-  if (n.x < D.gap[1] + 4) return true;
+  const bi = ZM.pts.findIndex(p => p.kind === 'bridge');
+  if (!B.raised) return ZM.stage <= bi ? n.x > D.gap[0] : false;
+  if (n.x < (D.east || D.gap[1]) + 4) return true;
   return stZone(n.x, n.z) === 3 && zmZoneOpen() < 1;
 }
 
@@ -443,6 +459,9 @@ function zxDirector(dt) {
     ZM.hotDone = true; ZM.hordeLeft += Math.round(D.horde * 1.4); ZM.hordeSpot = null; ZM.hordeT = t + rand(45, 60);
     zmHordeFx(); NET.ev({ t: 'zhd' });
   }
+  if (zxBridgeRun() && !ZM.hordeOn && t > (ZM.zxWave || 0) && t > ZM.finT0 + 6) {
+    ZM.zxWave = t + rand(12, 16); ZM.hordeLeft += Math.round(D.horde * 0.9); ZM.hordeSpot = null; ZM.hordeT = Math.min(ZM.hordeT, t + 0.5);
+  }
   if (C.parked && !ZM.mutDone && ZM.stage >= ZM.pts.length - 1 && ZM.finEnd && t > ZM.finT0 + 4) { if (zxMutSpawn()) ZM.mutDone = true; }
 }
 // 掉落與路上的腎上腺素 (所有章節)
@@ -458,13 +477,13 @@ function zxRouteLoot() {
 // 電腦:升橋倒數時衝過橋、打腎上腺素、上機槍掩護
 function zxBotThink(b) {
   const t = game.time;
-  if (b.zAdr > 0 && !b.downed && !zxAdrOn(b) && (b.hp < 40 || (zxBridgeRun() && b.pos.x < 0 && ZM.finEnd - t < 40))) zxAdrUse(b);
+  if (b.zAdr > 0 && !b.downed && !zxAdrOn(b) && (b.hp < 40 || (zxBridgeRun() && zxDef().zmBridge && b.pos.x < zxDef().zmBridge.gap[0] && ZM.finEnd - t < 45))) zxAdrUse(b);
   if (b.downed || b.zmPin) return false;
   const D = zxDef().zmBridge;
   if (D && zxBridgeRun()) {
     if (b.zTur >= 0) { if (ZM.finEnd - t > 70) return false; zxGunLeave(b); }
     if (b.pos.x < D.gap[1] + 10) {
-      if (!b.curGoal || !b.curGoal.zxRun || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1.2; b.curGoal = { p: [64 + rand(0, 8), rand(-5, 5)], zxRun: 1 }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); }
+      if (!b.curGoal || !b.curGoal.zxRun || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1.2; b.curGoal = { p: [D.gap[1] + 16 + rand(0, 10), rand(-5, 5)], zxRun: 1 }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); }
       return true;
     }
     // 已經過橋的電腦守在東岸橋頭往西掃射,不再回頭
@@ -522,7 +541,7 @@ function zxHudBits(p, bits) {
   if (zxGunNear(p)) bits.push('<b style="color:#ffd27a">按 E 操作格林機槍</b>');
   if (zxAdrOn(p)) bits.push(`<b style="color:#ffe27a">腎上腺素 ${Math.ceil(p.zAdrT - t)} 秒</b>`);
   else if (p.zAdr > 0) bits.push(`<b style="color:#ffe27a">T</b> 腎上腺素 ×${p.zAdr}`);
-  if (zxBridgeRun() && p.zTur < 0 && p.pos.x < 0) bits.push('<span style="color:#ff8a6a">快過橋!</span>');
+  if (zxBridgeRun() && p.zTur < 0 && zxDef().zmBridge && p.pos.x < zxDef().zmBridge.gap[1]) bits.push('<span style="color:#ff8a6a">快過橋!</span>');
 }
 
 // ---------------------------------------------------------------------

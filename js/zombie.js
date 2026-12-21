@@ -1107,7 +1107,7 @@ function zmBuildProps() {
 // 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
 function zmActSpot(P) {
   if (NET.client || CAMPAIGN_TRIALS[P.kind]) return;
-  { const SP = (MAPDEFS[CUR_MAP] || {}).zmSpot; if (SP && SP[P.kind]) { P.ox = SP[P.kind][0]; P.oz = SP[P.kind][1]; return; } }
+  { const SP = (MAPDEFS[CUR_MAP] || {}).zmSpot; let s = SP && SP[P.kind]; if (s) { if (Array.isArray(s[0])) s = s.reduce((a, b) => Math.hypot(b[0] - P.x, b[1] - P.z) < Math.hypot(a[0] - P.x, a[1] - P.z) ? b : a); P.ox = s[0]; P.oz = s[1]; return; } }
   if (CUR_MAP === 'tunnel') { P.ox = P.x + 1.25; P.oz = P.z; return; }
   for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, r = rand(1.5, 3.5), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r, y = topGround(x, z); if (Math.abs(y - P.y) < 0.4 && boxFree(x, z, 0.9, y + 0.05, y + 1.6) && isWalkCell(x, z) && los(P.x,P.y+1.3,P.z,x,y+1,z)) { P.ox = x; P.oz = z; return; } }
 }
