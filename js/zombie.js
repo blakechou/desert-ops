@@ -1213,6 +1213,8 @@ function zmContact(w) {
   shadow.instanceMatrix.needsUpdate = true;
 }
 function zmWeatherStart() {
+  // 只在屍潮求生模式預備音樂，不延長主選單載入。
+  if(!HordeMusic.buffer)setTimeout(()=>{if(isZm() && inGame())HordeMusic.prepare();},350);
   const storm = zmCh().atmos === 'storm';
   // 不投射額外陰影，僅在近處提供柔邊照明。
   const light = zmAddMesh(new THREE.SpotLight(0xfff1d5, 0, 17, 0.61, 0.88, 1.8));
@@ -1276,6 +1278,8 @@ function zmWeatherClear() {
   ZM.weather = null;
 }
 function zmClear() {
+  ZM.hordeOn=false;
+  HordeMusic.set(false);
   Snd.setRain(false);
   campaignDispose(ZM.campaign); ZM.campaign=null;
   metroClear(); zmGatesClear(); barrelClear(); ZM.blast = null; ZM.talk = null; ZM.talkT = 0; ZM.lore = null;
@@ -2018,6 +2022,7 @@ function zmGameOver() {
   zmShowOver(ZM.win);
 }
 function zmShowOver(win) {
+  HordeMusic.set(false);
   game.state = 'over';
   $('overTitle').textContent = win ? zmCh().tag + ' ' + zmCh().name + ' — ' + zmCh().win : '全員陣亡';
   $('overTitle').style.color = win ? '#7fe07f' : '#ff7a6a';
@@ -2359,6 +2364,10 @@ function zmNextGoal(b) {
 // ---------------------------------------------------------------------
 //  每格
 // ---------------------------------------------------------------------
+// 特殊感染者也會使用 zRush，但只有屍潮生成的普通感染者計入波次。
+function zmHordeActive(){
+  return ZM.hordeLeft>0 || actors.some(z=>z.alive && z.zkind==='common' && z.zRush);
+}
 function zmTick(dt) {
   if (!isZm() || !inGame()) return;
   zmSpitTick(dt); zmPoolTick(dt);
@@ -2372,11 +2381,14 @@ function zmTick(dt) {
     ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
     ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
   }
-  if (NET.client || game.state !== 'live') return;
+  if (game.state !== 'live') { HordeMusic.set(false); return; }
+  if (NET.client) { HordeMusic.set(ZM.hordeOn); return; }
   if (!zmCine()) zmDirector(dt);
   zmSurvivors(dt); zmCageTick();
   brReviveTick();
   zmCheckEnd();
+  ZM.hordeOn=game.state==='live' && zmHordeActive();
+  HordeMusic.set(ZM.hordeOn);
 }
 
 // 地上的裝備:表面隔一陣子閃一下白光 (天黑也看得到);材質複製一份,不影響手上的槍
@@ -3043,7 +3055,7 @@ function zmClientStart(d) {
 // 快照:[關卡, 撤離時間, 屍潮中, 每個倖存者 [編號, 急救包, 治療開始, 倒地次數, 屍液到期, 壓住他的撲咬者]]
 function zmNet() {
   const t = game.time;
-  return [ZM.stage, ZM.finEnd ? r2n(ZM.finEnd) : 0, ZM.hordeLeft > 0 || t < ZM.hordeT - (ZM.finEnd ? 20 : 60) + 12 ? 1 : 0,
+  return [ZM.stage, ZM.finEnd ? r2n(ZM.finEnd) : 0, ZM.hordeOn ? 1 : 0,
     zmSv().map(a => [a.nid, a.zKits | 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0, a.zHealOn ? a.zHealOn.nid : -1, a.zAct ? r2n(a.zAct) : 0, a.zHelp | 0]),
     actors.filter(z => z.zCrawl && z.alive).map(z => z.nid), ZM.room && ZM.room.door && ZM.room.door.closed ? 1 : 0,
     ZM.fuel ? [ZM.fuel.need, ZM.fuel.got, ZM.cans.map(c => [r2n(c.x), r2n(c.y), r2n(c.z), c.carrier ? c.carrier.nid : -1])] : 0,

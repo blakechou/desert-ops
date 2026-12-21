@@ -419,3 +419,61 @@ function radio(text) {
     } catch (e) { /* 忽略 */ }
   }, 120);
 }
+
+// 屍潮配樂的兩個聲道分別存放戰鼓與管弦樂，同步循環。
+const HordeMusic={
+  buffer:null, playing:null, loading:false, retryAt:0,
+  async prepare(){
+    if(this.buffer || this.loading || !Snd.ready || Date.now()<this.retryAt)return;
+    this.loading=true;
+    try{
+      const res=await fetch('assets/horde-v7.mp3');
+      if(!res.ok)throw Error(res.status);
+      this.buffer=await Snd.ctx.decodeAudioData(await res.arrayBuffer());
+    }catch(err){
+      this.retryAt=Date.now()+15000;
+      console.warn('屍潮配樂載入失敗',err);
+    }finally{this.loading=false;}
+  },
+  set(on){
+    if(!Snd.ready || (!on && !this.playing))return;
+    const ctx=Snd.ctx, t=ctx.currentTime;
+    if(!on){
+      const {source,volume}=this.playing;
+      this.playing=null;
+      const gain=volume.gain, value=gain.value;
+      gain.cancelScheduledValues(t);gain.setValueAtTime(value,t);
+      gain.linearRampToValueAtTime(0,t+.13);
+      source.stop(t+.14);
+      return;
+    }
+    if(!this.buffer){this.prepare();return;}
+    if(!this.playing){
+      const source=ctx.createBufferSource(), split=ctx.createChannelSplitter(2);
+      const strings=ctx.createGain(), volume=ctx.createGain();
+      source.buffer=this.buffer; source.loop=true;
+      source.connect(split);
+      split.connect(volume,0);
+      split.connect(strings,1); strings.connect(volume);
+      strings.gain.value=.90;
+      volume.gain.setValueAtTime(0,t);
+      volume.gain.linearRampToValueAtTime(.2,t+.025);
+      volume.connect(Snd.master);
+      source.onended=()=>{for(const node of [source,split,strings,volume])node.disconnect();};
+      source.start(t);
+      this.playing={source,volume,strings,nextUpdate:0};
+    }
+    const mix=this.playing;
+    if(t<mix.nextUpdate || !player)return;
+    mix.nextUpdate=t+.2;
+    let pressure=0;
+    for(const z of actors){
+      if(!z.alive || !z.zkind)continue;
+      const d=Math.hypot(z.pos.x-player.pos.x,z.pos.z-player.pos.z);
+      pressure+=Math.max(0,1-d/20);
+    }
+    const pinned=player.alive && player.zmPin;
+    const intensity=pinned ? 1.48 : .90+.35*Math.min(1,pressure/4);
+    mix.strings.gain.setTargetAtTime(intensity,t,pinned ? .055 : .32);
+  }
+};
