@@ -30,7 +30,7 @@ function campaignRoute(start,end,comp){
     const n=campaignSpot(x,z,comp);
     return n?[n.x,n.z]:[x,z];
   });
-  if(ZM.ch==='2')end=[-12,68];
+  if(ZM.ch==='2')end=((MAPDEFS[CUR_MAP]||{}).zmExit||[-12,68]).slice();
   return [start,...path,end];
 }
 // 只在主機抽題。d 存題面、read 存操作結果、on 存目標值或調頻冷卻時間。

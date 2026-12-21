@@ -16,6 +16,7 @@ function zxClear() {
   if (ZM.bridgeBox) { const i = boxes.indexOf(ZM.bridgeBox); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); } }
   for (const R of ZM.rocks || []) if (R.m) scene.remove(R.m);
   for (const a of actors) { a.zTur = -1; a.zAdrT = 0; a.zAdr = 0; a.rkWind = 0; }
+  ZM.exitDoor = null;
   Object.assign(ZM, { bridge: { raised: false, t0: 0, horn: 0 }, bridgeBox: null, guns: [], rocks: [], holds: new Map(), mutDone: false, hotDone: false, truckVis: null, leaves: null });
 }
 
@@ -428,7 +429,7 @@ function zxRockBoom(p, R) {
 //  每一格 (主機 + 客人)
 // ---------------------------------------------------------------------
 function zxVis(dt) {
-  zxScreenFx(); zxGunVis(dt); zxRockTick(dt);
+  zxScreenFx(); zxGunVis(dt); zxRockTick(dt); zxExitDoorTick(dt);
   if (ZM.bridge && ZM.bridge.raised && !ZM.bridgeBox) zxBridgeBlock();
 }
 function zxHost(dt) {
@@ -578,4 +579,69 @@ function zxActProp(P) {
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 16), M.btnP); cap.position.set(0, 1.08, 0); g.add(cap);
   const hot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 16), M.btnR); hot.position.set(0, 1.14, 0); g.add(hot);
   zmAddMesh(g); P.prop = g; P.hot = hot; return true;
+}
+
+// ---------------------------------------------------------------------
+//  第一章 → 城鎮:牆上的雙開逃生鐵門 (MAPDEFS.zmExitDoor),拿到車道鑰匙後打開
+// ---------------------------------------------------------------------
+function zxExitDoor() {
+  const D = zxDef().zmExitDoor, P = ZM.pts[ZM.pts.length - 1];
+  ZM.exitDoor = null; if (!D || !P || P.kind !== 'exit') return;
+  const g = new THREE.Group(); g.position.set(D.x, 0, D.z); g.rotation.y = D.ry || 0;
+  const M = zmMats();
+  if (!M.exDoor) {
+    M.exDoor = rfPaint('zxExDoor', 256, 512, c => {
+      c.fillStyle = '#4b555c'; c.fillRect(0, 0, 256, 512);
+      for (let i = 0; i < 9; i++) { c.fillStyle = i % 2 ? '#3d464c' : '#56616a'; c.fillRect(14, 30 + i * 52, 228, 26); }
+      c.fillStyle = 'rgba(120,60,30,.45)'; for (let i = 0; i < 40; i++) c.fillRect(Math.random() * 256, 380 + Math.random() * 132, 3 + Math.random() * 10, 2 + Math.random() * 14);
+      c.strokeStyle = '#2a3034'; c.lineWidth = 8; c.strokeRect(4, 4, 248, 504);
+      c.fillStyle = '#d6b23a'; c.fillRect(0, 470, 256, 42); c.fillStyle = '#1a1a1a'; for (let x = -40; x < 256; x += 36) { c.beginPath(); c.moveTo(x, 512); c.lineTo(x + 18, 512); c.lineTo(x + 58, 470); c.lineTo(x + 40, 470); c.fill(); }
+    });
+    M.exFrame = std({ color: 0x8a8478, roughness: 0.85 });
+    M.exDark = new THREE.MeshBasicMaterial({ color: 0x060708 });
+    M.exGlow = new THREE.MeshBasicMaterial({ color: 0x15201a });
+    M.exBar = std({ color: 0xb8bcc0, metalness: 0.8, roughness: 0.3 });
+    M.exSign = rfPaint('zxExSign', 512, 128, c => {
+      c.fillStyle = '#0c3a1e'; c.fillRect(0, 0, 512, 128); c.strokeStyle = '#7dff9a'; c.lineWidth = 6; c.strokeRect(6, 6, 500, 116);
+      c.fillStyle = '#9dffb2'; c.textAlign = 'center'; c.font = 'bold 54px system-ui,sans-serif'; c.fillText('南側逃生口', 300, 62);
+      c.font = 'bold 34px system-ui,sans-serif'; c.fillText('EXIT  →  往城鎮', 300, 108);
+      c.fillStyle = '#9dffb2'; c.beginPath(); c.arc(70, 50, 18, 0, TAU); c.fill(); c.fillRect(58, 70, 24, 40);
+    }, true);
+  }
+  const W = D.w || 4.4, H = D.h || 3.6;
+  // 牆上的門洞 (深色通道,門打開後才看得到) + 遠處一點微光
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(W, H), M.exDark); hole.position.set(0, H / 2, -0.3); hole.rotation.y = Math.PI; g.add(hole);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.5, H * 0.6), M.exGlow); glow.position.set(0, H * 0.32, -0.31); glow.rotation.y = Math.PI; g.add(glow);
+  // 門框、門楣、招牌、門燈
+  lb(g, 0.6, H + 0.8, 0.9, M.exFrame, -(W / 2 + 0.3), (H + 0.8) / 2, -0.45); lb(g, 0.6, H + 0.8, 0.9, M.exFrame, W / 2 + 0.3, (H + 0.8) / 2, -0.45);
+  for (const s of [-1, 1]) lb(g, 0.05, H, 0.9, M.exDark, s * (W / 2 - 0.02), H / 2, -0.45);
+  lb(g, W, 0.05, 0.9, M.exDark, 0, H - 0.02, -0.45);
+  lb(g, W + 1.8, 0.8, 0.95, M.exFrame, 0, H + 0.4, -0.47);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), M.exSign); sign.position.set(0, H + 1.4, -0.4); sign.rotation.y = Math.PI; g.add(sign);
+  lb(g, 3.4, 0.95, 0.36, M.exFrame, 0, H + 1.4, -0.2);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a })); lamp.position.set(W / 2 + 0.3, H + 0.95, -1.0); g.add(lamp);
+  lb(g, 0.24, 0.12, 0.3, M.exBar, W / 2 + 0.3, H + 0.82, -0.9);
+  // 兩扇鐵門:鉸鏈在兩側,往外 (玩家這側) 推開
+  const leaf = s => {
+    const p = new THREE.Group(); p.position.set(s * W / 2, 0, -0.85); g.add(p);
+    const d = new THREE.Mesh(new THREE.BoxGeometry(W / 2 - 0.04, H - 0.04, 0.09), [M.exFrame, M.exFrame, M.exFrame, M.exFrame, M.exDoor, M.exDoor]);
+    d.position.set(-s * W / 4, H / 2, 0); d.castShadow = d.receiveShadow = true; p.add(d);
+    lb(p, W / 2 - 0.5, 0.07, 0.08, M.exBar, -s * W / 4, 1.05, -0.1);   // 推桿
+    for (const y of [0.5, H - 0.5]) lb(p, 0.08, 0.32, 0.12, M.exBar, 0, y, 0);   // 鉸鏈
+    return p;
+  };
+  const L = leaf(-1), R = leaf(1);
+  // 地上的黃色警示線
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.4, 2.2), MATS.stYel || std({ color: 0xd6b23a, roughness: 0.8 })); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.012, -2); floor.material = floor.material.clone(); floor.material.transparent = true; floor.material.opacity = 0.35; g.add(floor);
+  zmAddMesh(g);
+  ZM.exitDoor = { g, L, R, lamp, a: 0, open: false };
+}
+function zxExitDoorTick(dt) {
+  const E = ZM.exitDoor; if (!E) return;
+  const want = ZM.stage >= ZM.pts.length - 2;
+  if (want && !E.open) { E.open = true; Snd.play('zDoor', { pos: E.g.position.clone().setY(1.5), vol: 1, range: 40, curve: 0.9, rate: 0.75, rev: 0.3 }); if (nearCam(E.g.position, 60)) HUD.hint('南側逃生口的鐵門打開了', 2); }
+  E.a = want ? Math.min(1, E.a + dt / 1.8) : 0;
+  const k = (1 - Math.cos(E.a * Math.PI)) / 2 * 1.5;
+  E.L.rotation.y = k; E.R.rotation.y = -k;
+  E.lamp.material.color.setHex(want ? 0x3aff6a : (Math.sin(game.time * 3) > 0 ? 0xff2a1a : 0x501010));
 }

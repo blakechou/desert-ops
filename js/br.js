@@ -584,10 +584,12 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------------
 const BR_MATE_COLS = ['#ffd84a', '#5fc8ff', '#7dff8a', '#ff9e4a'];
 function brMateCol(a) { const i = actors.filter(o => o.squad === a.squad).indexOf(a); return BR_MATE_COLS[Math.max(0, i) % 4]; }
+const BR_TAGS = new Map();
 function brTag(a) {
   if (!a._tag) {
     const c = makeCanvas(256, 64), mat = new THREE.SpriteMaterial({ map: canvasTex(c, { srgb: true }), depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false });
     a._tag = new THREE.Sprite(mat); a._tag.renderOrder = 20; a._tag.scale.set(2.4, 0.6, 1); a._tag.userData.c = c; scene.add(a._tag);
+    BR_TAGS.set(a, a._tag);
   }
   return a._tag;
 }
@@ -602,6 +604,8 @@ function brTagDraw(a, key) {
 // 頭上名牌:吃雞組隊的隊友,以及所有模式中加入連線的真人隊友
 const tagCol = a => game.mode === 'br' ? brMateCol(a) : '#7dff8a';
 function brTags() {
+  // 已經離開或被移除的玩家/電腦:把頭上名牌一起拿掉,不然會留在半空
+  if (BR_TAGS.size) { const live = new Set(actors); for (const [a, s] of BR_TAGS) if (!live.has(a) || a._tag !== s || s.parent !== scene) { if (s.parent) s.parent.remove(s); s.material.map && s.material.map.dispose(); s.material.dispose(); BR_TAGS.delete(a); if (a._tag === s) a._tag = null; } }
   const ig = inGame() && !!player, squads = game.mode === 'br' && (game.brTeam || 1) > 1;
   for (const a of actors) {
     const mate = game.mode === 'br' ? a.squad === player.squad : a.team === player.team;

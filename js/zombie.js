@@ -1102,6 +1102,7 @@ function zmBuildProps() {
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
+  zxExitDoor();
 }
 // 任務物件:桌上的鑰匙卡、閘門電源箱、無線電
 function zmActSpot(P) {
@@ -1518,8 +1519,9 @@ function zmStart() {
     let R = ZMC.room && ZMC.room.map === CUR_MAP ? ZMC.room : {...MAPDEFS.dust.zmRoom, y:0};
     if (R && !zmRoomFits(R.cx, R.cz, R.rot)) R = null;
     if (!R) R = zmFindRoom();
-    if (R) { ZM.room = Object.assign({}, R); zmBuildRoom(ZM.room); const [fx, fz] = zmRoomAxes(R.rot), dd = (R.rot % 2 ? zmRoomHalf(R.rot)[0] : zmRoomHalf(R.rot)[1]); zmBuildRoute(zmFindExit([R.cx + fx * (dd + 2), R.cz + fz * (dd + 2)]), [R.cx + fx * (dd + 2.5), R.cz + fz * (dd + 2.5)]); }
-    else { ZM.room = null; zmBuildRoute(zmFindExit(PTS.tsp)); }
+    const FX = (MAPDEFS[CUR_MAP] || {}).zmExit;
+    if (R) { ZM.room = Object.assign({}, R); zmBuildRoom(ZM.room); const [fx, fz] = zmRoomAxes(R.rot), dd = (R.rot % 2 ? zmRoomHalf(R.rot)[0] : zmRoomHalf(R.rot)[1]); zmBuildRoute(FX ? FX.slice() : zmFindExit([R.cx + fx * (dd + 2), R.cz + fz * (dd + 2)]), [R.cx + fx * (dd + 2.5), R.cz + fz * (dd + 2.5)]); }
+    else { ZM.room = null; zmBuildRoute(FX ? FX.slice() : zmFindExit(PTS.tsp)); }
   } else {
     const ZR = (MAPDEFS[CUR_MAP] || {}).zmRoom, zf = ZR && zmRoomFits(ZR.cx, ZR.cz, ZR.rot);
     const R = zf ? Object.assign({}, ZR, { y: zf.y }) : zmFindRoom();
@@ -2490,7 +2492,7 @@ function zmTick(dt) {
   { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
-    ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
+    ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine() && !(ZM.exitDoor && P.kind === 'exit'); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
     ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
   }
   if (game.state !== 'live') { InfectedAudio.clear(); HordeMusic.set(false); return; }
