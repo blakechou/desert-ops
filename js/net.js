@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 23, PREFIX: 'dust15-mp-',
+  VER: 24, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -69,15 +69,15 @@ const NET = {
     $('lobby').querySelector('.lobCols').classList.toggle('hide', coop);
     squad.classList.toggle('hide', !coop);
     if (coop) {
-      const bots = Math.max(0,4-list.length);
-      squad.innerHTML = '<div class="squadHead">倖存者小隊 <small>真人 '+list.length+' / 4</small></div><div class="squadGrid">' +
-        Array.from({length:4},(_,i)=>{
-          const x=list[i];
-          return '<div class="slot'+(!x?' bot':x.me?' self':'')+'"><i>0'+(i+1)+'</i><div><b>'+ (x?esc(x.name):'電腦隊友')+'</b><small>'+
-            (x?[x.host?'房主':'隊員',x.me?'你':'',ing&&!x.st?'待加入':''].filter(Boolean).join(' · '):'等待玩家加入')+'</small></div></div>';
+      const bots = Math.max(0,4-list.length), n = Math.max(4, list.length), hard = zmScaleTxt(n);
+      squad.innerHTML = '<div class="squadHead">倖存者小隊 <small>真人 '+list.length+' / '+ZM_MAXP+(hard?' · <b class="sqHard">難度提高：'+hard+'</b>':'')+'</small></div><div class="squadGrid">' +
+        Array.from({length:ZM_MAXP},(_,i)=>{
+          const x=list[i], open=!x&&i>=4;
+          return '<div class="slot'+(open?' open':!x?' bot':x.me?' self':'')+'"><i>0'+(i+1)+'</i><div><b>'+ (x?esc(x.name):open?'空位':'電腦隊友')+'</b><small>'+
+            (x?[x.host?'房主':'隊員',x.me?'你':'',ing&&!x.st?'待加入':''].filter(Boolean).join(' · '):open?'可再加入一名玩家':'等待玩家加入')+'</small></div></div>';
         }).join('')+'</div>';
-      $('lobSet').innerHTML = '<b>屍潮求生　'+esc(S.zm)+'</b>　難度 '+esc(S.diff||'')+'　'+(bots?'電腦補位 '+bots+' 人':'小隊已滿');
-      $('lobSub').textContent = ing ? '任務進行中，加入後會接手一名電腦隊友。' : this.host ? '分享邀請連結給隊友。人數不足時，電腦會自動補位。' : '已加入小隊，等待房主開始任務。';
+      $('lobSet').innerHTML = '<b>屍潮求生　'+esc(S.zm)+'</b>　難度 '+esc(S.diff||'')+'　'+(bots?'電腦補位 '+bots+' 人':n>=ZM_MAXP?'小隊已滿':'')+(hard?'　<span class="sqHard">'+n+' 人出擊，'+hard+'、特殊殭屍更快、巨屍更硬</span>':'');
+      $('lobSub').textContent = ing ? '任務進行中，加入後會接手一名電腦隊友。' : this.host ? '分享邀請連結給隊友，最多 '+ZM_MAXP+' 人。不足 4 人由電腦補位；超過 4 人難度會跟著提高。' : '已加入小隊，等待房主開始任務。';
       const go=$('lobGo');
       go.textContent=ing?(this.host||this.started?'返回任務':'加入任務'):this.host?'開始任務':'等待房主開始';
       go.disabled=!ing&&!this.host;
@@ -93,7 +93,7 @@ const NET = {
       col.querySelector('.lobPick').textContent = mine === team ? '✓ 你在這一隊' : fixed ? '比賽中不能換隊' : '換到這一隊';
       col.style.cursor = fixed ? 'default' : '';
     }
-    $('lobSet').innerHTML = S.zm ? `<b>屍潮求生</b> · <b>${esc(S.zm)}</b> · 4 人合作,空位由電腦補上 · 難度 <b>${esc(S.diff || '')}</b>` : S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · ${S.bt > 1 ? `<b>${S.bt === 2 ? '雙排' : '四排'}</b>:選同一邊顏色的玩家同一隊 ·` : '單人:各自為戰,陣營只影響外觀 ·'} 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
+    $('lobSet').innerHTML = S.zm ? `<b>屍潮求生</b> · <b>${esc(S.zm)}</b> · 4~8 人合作,不足 4 人由電腦補上 · 難度 <b>${esc(S.diff || '')}</b>` : S.br ? `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>吃雞模式</b> · 共 <b>${S.br}</b> 人 (含電腦) · ${S.bt > 1 ? `<b>${S.bt === 2 ? '雙排' : '四排'}</b>:選同一邊顏色的玩家同一隊 ·` : '單人:各自為戰,陣營只影響外觀 ·'} 電腦難度 <b>${esc(S.diff || '')}</b>` : `地圖:<b>${esc(S.map || '')}</b> · 模式:<b>${esc(S.mode || '')}</b> · 每隊 <b>${S.size || ''}</b> 人 · <b>${S.wins || ''}</b> 勝制 · 電腦難度 <b>${esc(S.diff || '')}</b>`;
     const go = $('lobGo');
     if (this.host) {
       $('lobSub').textContent = ing ? '比賽進行中。新加入的朋友選好陣營就會直接進場。' : '把邀請連結傳給朋友。點左邊或右邊選陣營,空位由電腦補上,人到齊後按「開始對戰」。';
@@ -247,7 +247,9 @@ const NET = {
     m.lastRx = performance.now();
     if (d.t === 'hello') {
       if (d.v !== this.VER) { this.sendTo(m.conn, { t: 'rej', s: '版本不同:請兩邊都重新整理網頁' }); setTimeout(() => m.conn.close(), 500); return; }
-      if (this.cooperative() && this.members.length >= 3) { this.sendTo(m.conn,{t:'rej',s:'倖存者小隊已滿（最多四人）'}); setTimeout(()=>m.conn.close(),500); return; }
+      if (this.cooperative() && this.members.length >= ZM_MAXP - 1) { this.sendTo(m.conn,{t:'rej',s:'倖存者小隊已滿（最多 '+ZM_MAXP+' 人）'}); setTimeout(()=>m.conn.close(),500); return; }
+      // 任務進行中:只能接手電腦隊友;小隊都是真人時,等這一章結束再加入
+      if (game.mode === 'zm' && inGame() && actors.filter(b => b.isBot && b.team === 'CT' && !b.zkind && !b.isHostage).length <= this.members.filter(x => !x.actor).length) { this.sendTo(m.conn,{t:'rej',s:'任務進行中，小隊沒有電腦隊友可以接手了。請等這一章結束再加入'}); setTimeout(()=>m.conn.close(),500); return; }
       if (this.members.length >= 9) { this.sendTo(m.conn, { t: 'rej', s: '房間已滿 (最多 10 人)' }); setTimeout(() => m.conn.close(), 500); return; }
       let name = String(d.name || '玩家').slice(0, 12); while (name === this.name || this.members.some(x => x.name === name)) name += '2';
       m.name = name; m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;

@@ -52,7 +52,9 @@
 #lobChatLog:empty:before{content:'房間聊天';color:#90a3ad}
 #squad .squadHead{display:flex;align-items:center;justify-content:space-between;font-size:18px;font-weight:700}
 #squad small{font-size:13px;color:#acbdc3;font-weight:400;display:block}
-.squadGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.squadGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+#squad .slot.open{opacity:.45;border-style:dashed}
+#squad .sqHard,#lobSet .sqHard{color:#ffb06a;font-weight:700}
 .slot{display:flex;align-items:center;gap:13px;background:#23333e;border:1px solid #435561;border-radius:7px;padding:12px;min-width:0;overflow-wrap:anywhere}
 .slot i{font:600 16px monospace;color:#8fa9b7}
 .slot.self{border-color:#cc974d;background:#352d23}
@@ -91,7 +93,7 @@
  #lobby .lobTitle,#lobby .lobP,#lobby .lobVs{font-size:14px}
  .slot{padding:9px;gap:6px;font-size:14px}
  #squad small{font-size:11px}
- .squadGrid{gap:6px}
+ .squadGrid{gap:6px;grid-template-columns:1fr 1fr}
  #lobby .lobBtns{gap:5px}
 }
 @media(max-height:520px){#menu .mHead{display:none}#menu .mFoot{padding:6px 12px}#menu .btn.go{padding:7px 12px}}

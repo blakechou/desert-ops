@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-//  屍潮求生:4 名倖存者合作,從起點穿過屍群,經過補給點抵達撤離點,撐到救援抵達
+//  屍潮求生:4~8 名倖存者合作 (真人少於 4 由電腦補滿;超過 4 人難度跟著提高),從起點穿過屍群,經過補給點抵達撤離點,撐到救援抵達
 //  普通殭屍成群追人;特殊殭屍:撲咬者 (撲倒壓制)、爆裂者 (爆開噴屍液引來屍群)、
 //  酸液者 (遠處吐酸液)、巨屍 (血厚、重拳擊飛)。倒地可用手槍自保,隊友按住 E 救起
 //  連線:殭屍是一池固定數量的角色,死了就回收、在看不到的地方重生 (快照照常同步)
@@ -13,7 +13,21 @@ const ZM_D = {
   normal: { dmg: 3, pin: 5, horde: 20, gap: [80, 115], amb: 14, bruteHp: 1, fin: 45, sp: [28, 45] },
   hard: { dmg: 6, pin: 8, horde: 28, gap: [65, 90], amb: 18, bruteHp: 1.5, fin: 55, sp: [20, 32] },
 };
-const zmD = () => ZM_D[game.diff] || ZM_D.normal;
+const ZM_MAXP = 8;
+// 小隊人數:真人少於 4 由電腦補滿,所以最少 4;每多 1 人,屍潮更大更頻繁、特殊殭屍更快回來、巨屍更硬、警報撐更久
+const zmN = () => clamp(zmSv().length, 4, ZM_MAXP);
+const zmScale = (n = zmN()) => n - 4;
+const ZM_DC = {};
+function zmD() {
+  const B = ZM_D[game.diff] || ZM_D.normal, e = zmScale(), k = (game.diff || 'normal') + e;
+  if (!e) return B;
+  return ZM_DC[k] || (ZM_DC[k] = Object.assign({}, B, {
+    horde: Math.round(B.horde * (1 + 0.25 * e)), gap: B.gap.map(g => Math.round(g / (1 + 0.1 * e))), amb: Math.round(B.amb * (1 + 0.2 * e)),
+    bruteHp: B.bruteHp * (1 + 0.25 * e), fin: B.fin + 5 * e, sp: B.sp.map(s => Math.round(s / (1 + 0.15 * e))),
+  }));
+}
+// 給畫面看的:難度提高了多少 (以屍潮數量計)
+const zmScaleTxt = n => n > 4 ? '屍潮 +' + (n - 4) * 25 + '%' : '';
 const ZK = {
   common: { name: '殭屍', hp: 50, run: 5.6, walk: 1.0, reach: 1.4, rate: 1.0, wid: '抓咬', skins: [] },
   leaper: { name: '撲咬者', hp: 250, run: 6.6, walk: 2.5, reach: 1.4, rate: 0.9, wid: '撲咬', skin: 0 },
@@ -182,13 +196,13 @@ function zmSetupActors() {
   const names = shuffle(BOT_NAMES.slice()), hum = [{ me: 1 }];
   if (NET.host) for (const m of NET.members) if (m.ok) hum.push({ m });
   const pskin = game.skin >= 0 && game.skin < 4 ? game.skin : Math.floor(Math.random() * 4);
-  for (let i = 0; i < Math.max(4, hum.length); i++) {
+  for (let i = 0; i < clamp(hum.length, 4, ZM_MAXP); i++) {
     const h = hum[i]; let a;
     if (h && h.me) a = player = makeActor(NET.active ? NET.name : '你', 'CT', false, pskin);
     else { const cn = ZMC.carry && ZMC.carry[i] && ZMC.carry[i].name; a = makeActor(cn || names.pop() || 'Bot' + i, 'CT', true, i % 4); if (h) a.reservedFor = h.m; }
     a.squad = 0; actors.push(a);
   }
-  const nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 : 36;
+  const e = zmScale(clamp(hum.length, 4, ZM_MAXP)), nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 + 3 * e : 36 + 5 * e;   // 人多,同時在場的殭屍也多
   for (let i = 0; i < nC; i++) zmMake('common', i % 9 === 4 ? 'riot' : i % 9 === 7 ? 'crawler' : i % 9 === 2 ? 'runner' : '');
   for (const k of ZM_SPECIALS.concat('brute')) ZM.spec[k] = zmMake(k);
   ZM.brute = ZM.spec.brute;
@@ -402,7 +416,8 @@ function zmBuildRouteNoRoom(P) {
   zmBuildRoute(); ZM.room = null;
 }
 function zmPtsInit() {
-  ZM.pts.forEach((P, i) => { P.i = i; P.y = P.kind === 'end' && ZM.room ? ZM.room.y : topGround(P.x, P.z); P.kits = P.kind === 'end' ? 4 : 8; P.act = !!ZM_ACTK[P.kind]; if (P.ox == null) { P.ox = P.x; P.oz = P.z; } });
+  // 補給量跟著人數
+  ZM.pts.forEach((P, i) => { P.i = i; P.y = P.kind === 'end' && ZM.room ? ZM.room.y : topGround(P.x, P.z); P.kits = Math.round((P.kind === 'end' ? 4 : 8) * zmN() / 4); P.act = !!ZM_ACTK[P.kind]; if (P.ox == null) { P.ox = P.x; P.oz = P.z; } });
   let cp = 0; for (const P of ZM.pts) if (P.kind === 'cp') P.tier = ++cp;
 }
 
@@ -1416,8 +1431,10 @@ function zmStart() {
   const S = ZM.pts[0], sv = zmSv(), C = zmCh();
   let sp = spawnPoints('T');
   if (C.cineT === 'truck') sp = zmTruckSpawns(sp, S, ZM.pts[1]);
-  if (C.fromRoom && ZM.room) { const R = ZM.room; sp = [[R.cx - 1.5, R.cz - 1.2], [R.cx + 1.5, R.cz - 1.2], [R.cx - 1.5, R.cz + 1.2], [R.cx + 1.5, R.cz + 1.2], [R.cx, R.cz]]; }
+  if (C.fromRoom && ZM.room) { const R = ZM.room; sp = [[R.cx - 1.5, R.cz - 1.2], [R.cx + 1.5, R.cz - 1.2], [R.cx - 1.5, R.cz + 1.2], [R.cx + 1.5, R.cz + 1.2], [R.cx, R.cz], [R.cx - 0.8, R.cz], [R.cx + 0.8, R.cz], [R.cx, R.cz - 1.2], [R.cx, R.cz + 1.2]]; }
   else if (C.wreck || C.dock || C.near || ZM.ch === '2b') sp = [[S.x - 1.5, S.z - 1.5], [S.x + 1.5, S.z - 1.5], [S.x - 1.5, S.z + 1.5], [S.x + 1.5, S.z + 1.5], [S.x, S.z]];
+  // 第 6 人以後:找起點附近能站的導航點,不要亂數掉進牆裡
+  for (let i = sp.length; i < sv.length; i++) { const a = i * 2.4, n = nearestNode(sp[0][0] + Math.cos(a) * 2.6, sp[0][1] + Math.sin(a) * 2.6, topGround(sp[0][0], sp[0][1])); sp.push(n && Math.hypot(n.x - sp[0][0], n.z - sp[0][1]) < 7 ? [n.x, n.z] : [sp[0][0], sp[0][1]]); }
   const face = yawTo(ZM.pts[1].x - S.x, ZM.pts[1].z - S.z);
   sv.forEach((a, i) => {
     a.kills = 0; a.deaths = 0; a.revives = 0; a.zSpec = 0; const p = sp[i] || [S.x + rand(-3, 3), S.z + rand(-3, 3)], c = ZMC.carry && ZMC.carry[i];
@@ -2774,10 +2791,11 @@ function zmHUD() {
   const html = `<div>${top}</div>${sub ? `<div style="margin-top:4px;font-size:13px">${sub}</div>` : ''}`;
   if (bar._h !== html) { bar._h = html; bar.innerHTML = html; }
   // 隊友
+  const big = zmSv().length > 5;   // 人多:血條排緊一點
   const rows = zmSv().map(a => {
     const hp = Math.max(0, a.hp), st = !a.alive ? '陣亡' : a.zmPin ? '被壓制' : a.downed ? '倒地' : a.zHeal ? '治療中' : '';
     const pc = a.downed ? Math.min(100, hp / 3) : hp, col = !a.alive ? '#555' : a.downed || a.zmPin ? '#ff4a3a' : hp > 60 ? '#5fd35a' : hp > 30 ? '#e8c23a' : '#ff6a3a';
-    return `<div style="margin:0 0 6px;opacity:${a.alive ? 1 : 0.55}"><div style="display:flex;justify-content:space-between"><span${a === p ? ' style="color:#ffd27a"' : ''}>${esc(a.name)}${a.zKits > 0 ? ' <span style="color:#ff6a6a">' + '✚'.repeat(a.zKits) + '</span>' : ''}${(a.zDowns | 0) >= 2 && a.alive ? ' <span style="color:#ff6a5a">瀕死</span>' : ''}</span><span style="color:${st ? '#ff9a7a' : '#ddd'}">${st || hp}</span></div><div style="height:5px;background:rgba(0,0,0,.5);border-radius:3px;overflow:hidden"><div style="height:100%;width:${a.alive ? pc : 0}%;background:${col}"></div></div></div>`;
+    return `<div style="margin:0 0 ${big ? 3 : 6}px;${big ? 'font-size:11px;' : ''}opacity:${a.alive ? 1 : 0.55}"><div style="display:flex;justify-content:space-between"><span${a === p ? ' style="color:#ffd27a"' : ''}>${esc(a.name)}${a.zKits > 0 ? ' <span style="color:#ff6a6a">' + '✚'.repeat(a.zKits) + '</span>' : ''}${(a.zDowns | 0) >= 2 && a.alive ? ' <span style="color:#ff6a5a">瀕死</span>' : ''}</span><span style="color:${st ? '#ff9a7a' : '#ddd'}">${st || hp}</span></div><div style="height:${big ? 3 : 5}px;background:rgba(0,0,0,.5);border-radius:3px;overflow:hidden"><div style="height:100%;width:${a.alive ? pc : 0}%;background:${col}"></div></div></div>`;
   }).join('');
   if (team._h !== rows) { team._h = rows; team.innerHTML = rows; }
 }

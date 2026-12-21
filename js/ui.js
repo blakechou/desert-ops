@@ -843,8 +843,8 @@ function frame(now) {
 // ---------- 選單與啟動 ----------
 document.querySelectorAll('.opt').forEach(grp => grp.addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
-  if(grp.dataset.k==='mode' && btn.dataset.v==='zm' && NET.host && NET.members.length>3){
-    NET.status('屍潮求生最多四人，請先將房間人數減到四人。',true);return;
+  if(grp.dataset.k==='mode' && btn.dataset.v==='zm' && NET.host && NET.members.length>ZM_MAXP-1){
+    NET.status('屍潮求生最多 '+ZM_MAXP+' 人，請先將房間人數減到 '+ZM_MAXP+' 人。',true);return;
   }
   const previous=grp.querySelector('button.on');
   grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); btn.classList.add('on');
@@ -907,7 +907,7 @@ try {
 function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox', 'moneyBox', 'ammoBox', 'vignette']) $(id).classList.toggle('hide', !on); }
 $('startBtn').onclick = () => {
   if (NET.client || game.state==='boot') return;
-  if(NET.host && optVal('mode')==='zm' && NET.members.length>3)return;
+  if(NET.host && optVal('mode')==='zm' && NET.members.length>ZM_MAXP-1)return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
   game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = optVal('zmch') || '1'; if (typeof ZMC !== 'undefined') { ZMC.carry = null; ZMC.room = null; } game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
