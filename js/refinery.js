@@ -75,7 +75,7 @@ function rfZone(x, z) {
 
 // 第八章:感染者之外的另一條線 — 有人把會模仿聲音的東西接上了廣播
 const ZM_CHAPTER_8 = {
-  map: 'refinery', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, next: null,
+  map: 'refinery', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, next: '9',
   tag: '第八章', name: '最後一次廣播', start: '迫降坪', end: ['heli', '北側起降坪'], win: '霧港停止廣播',
   route: [['cp', '門衛哨站'], ['duo', '一號大門'], ['radio', '槽區調度台'], ['blast', '坍塌管架'], ['cp', '控制大樓'], ['relay', '配壓控制室'], ['sync', '航空燃油泵送場'], ['key', '工程師值班室'], ['alarm', '火炬控制台'], ['cp', '廣播塔基座'], ['sever', '饋線機櫃區']],
   open: [['江予', '油管被打穿了，撐不到長汐艦。這座煉油廠有航空燃油，幫我把油路接通。'], ['江予', '還有一件事：港區廣播一直用你們的聲音叫撤離船隊靠港。船上有三千人，八點就會進港。'], ['江予', '先去門衛哨站，看看這裡出了什麼事。']],

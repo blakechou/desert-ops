@@ -5,6 +5,8 @@
 //   sync  三泵同步:三座泵浦都有人顧,累積 20 秒
 //   relay 讀表配壓:只有站在壓力表前的人看得到目標,其他人去轉閥門
 //   sever 剪斷饋線:每個配線箱只寫著「下一條」是誰,要在時限內照順序剪
+//   cart  推礦車 (第九章):至少兩人貼著礦車才會沿軌道前進,殭屍擋在前面就停
+//  地圖可以用 MAPDEFS.zmCoopTxt 換掉謎題的名稱、說明、崗位名稱與秒數
 //  狀態都放在 items 的 on / read / d 裡,沿用原本謎題的連線格式
 // ======================================================================
 const COOP_TRIALS = {
@@ -12,7 +14,9 @@ const COOP_TRIALS = {
   sync: { n: 3, need: 20, title: '三泵同步', hint: '三座泵浦都要有人按 E 顧著，累積 20 秒。離開就會停機！', tag: ['一號泵', '二號泵', '三號泵'], use: '啟動泵浦並顧著' },
   relay: { n: 4, title: '讀表配壓', hint: '一個人到壓力表前讀目標值，用打字 (Enter) 告訴隊友；其他人轉閥門。到位後由讀表的人按 E 確認。', tag: ['壓力表', '紅閥', '黃閥', '藍閥'] },
   sever: { n: 4, title: '剪斷饋線', hint: '每個配線箱只寫著下一條是誰。分頭站好、互相回報，從「起點」開始依序剪。', tag: ['A 箱', 'B 箱', 'C 箱', 'D 箱'] },
+  cart: { n: 1, title: '推礦車', hint: '礦車載著發電機。至少兩個人貼在礦車旁才推得動；殭屍擋在前面它就會停下，先清掉。', tag: ['礦車'] },
 };
+const coopK = k => { const o = ((MAPDEFS[CUR_MAP] || {}).zmCoopTxt || {})[k]; return o ? Object.assign({}, COOP_TRIALS[k], o) : COOP_TRIALS[k]; };
 const COOP_COL = [0xd8dfe2, 0xe0402c, 0xf0c030, 0x3a8cff], COOP_R = 2.3;
 const coopUp = () => zmSv().filter(zmStanding);
 const coopAt = (a, c) => Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < COOP_R && Math.abs(a.pos.y - c.y) < 1.5;
@@ -32,6 +36,7 @@ function coopTurn(Z) {                                    // 現在該剪哪一�
 const coopLimit = () => coopUp().length >= 4 ? 16 : 45;
 
 function coopItems(P) {
+  if (P.kind === 'cart') { const p = cartAt(0); return [{ x: p.x, y: topGround(p.x, p.z), z: p.z, on: 0, read: 0, d: 0 }]; }
   const k = P.kind, K = COOP_TRIALS[k], def = ((MAPDEFS[CUR_MAP] || {}).zmCoop || {})[k], comp = zmComp(P.x, P.z), out = [];
   for (let i = 0; i < K.n; i++) {
     const a = i / K.n * TAU, [x, z] = def ? def[i] : [P.x + Math.cos(a) * 8, P.z + Math.sin(a) * 8], n = campaignSpot(x, z, comp, out, 0.7) || { x, z, y: topGround(x, z) };
@@ -45,7 +50,8 @@ function coopItems(P) {
   return out;
 }
 function coopTop(Z) {
-  const K = COOP_TRIALS[Z.k], I = Z.items, b = s => `<b style="color:#7ad8ff">${s}</b>`, who = c => { const a = coopMan(c); return a ? esc(a.name) : '<span style="color:#ff9a7a">缺人</span>'; };
+  if (Z.k === 'cart') return cartTop(Z);
+  const K = coopK(Z.k), I = Z.items, b = s => `<b style="color:#7ad8ff">${s}</b>`, who = c => { const a = coopMan(c); return a ? esc(a.name) : '<span style="color:#ff9a7a">缺人</span>'; };
   if (coopHold(Z)) return b(`${K.title}　${Math.floor(I[0].on || 0)} / ${K.need} 秒`) + '　' + I.map((c, i) => K.tag[i] + '：' + who(c)).join('　');
   if (Z.k === 'relay') {
     const v = [1, 2, 3].map(i => K.tag[i] + ' ' + I[i].read).join('　');
@@ -60,12 +66,14 @@ function coopClue(Z, c) {
   return `${T[Z.items.indexOf(c)]}${c.d >= 10 ? '是起點' : ''}，${nx === 9 ? '它是最後一條' : '下一條是 ' + T[nx]}`;
 }
 function coopLabel(Z, c) {
-  const i = Z.items.indexOf(c), K = COOP_TRIALS[Z.k];
+  const i = Z.items.indexOf(c), K = coopK(Z.k);
+  if (Z.k === 'cart') return K.tag[0];
   if (coopHold(Z)) return K.use;
   if (Z.k === 'relay') return i ? `轉動${K.tag[i]}（目前 ${c.read}）` : c.on ? '確認壓力' : '讀壓力表';
   return '剪斷 ' + K.tag[i];
 }
 function coopNear(Z, a) {
+  if (Z.k === 'cart') return null;
   return Z.items.find((c, i) => coopAt(a, c) && !((coopHold(Z) || Z.k === 'sever') && c.read) && !(Z.k === 'relay' && !i && c.read && c.read !== a.nid + 1)) || null;
 }
 function coopSay(a, s, d = 2.5) { hintA(a, s, d); NET.ev({ t: 'hi', s, d }); }
@@ -75,6 +83,7 @@ function coopFail(Z, a, s) {
 }
 function coopUse(Z, c, a) {
   const i = Z.items.indexOf(c), t = game.time;
+  if (Z.k === 'cart') return false;
   if (t < (a.zCoopT || 0)) return false; a.zCoopT = t + 0.25;
   if (coopHold(Z)) { for (const o of Z.items) if (o.read === a.nid + 1) o.read = 0; c.read = a.nid + 1; }
   else if (Z.k === 'relay') {
@@ -95,11 +104,12 @@ function coopUse(Z, c, a) {
 function coopHostTick(Z) {
   const t = game.time, dt = Math.min(0.1, Math.max(0, t - (Z.lt ?? t))), I = Z.items; Z.lt = t;
   let dirty = false;
+  if (Z.k === 'cart') return cartHostTick(Z, dt);
   if (coopHold(Z) || Z.k === 'relay') for (const c of coopHold(Z) ? I : [I[0]]) {
     const a = coopMan(c); if (c.read && (!a || !zmStanding(a) || !coopAt(a, c))) { c.read = 0; if (Z.k === 'relay') c.on = 0; dirty = true; }
   }
   if (coopHold(Z)) {
-    const need = COOP_TRIALS[Z.k].need, full = I.filter(c => c.read).length >= coopNeed(Z), was = Math.floor(I[0].on || 0);
+    const need = coopK(Z.k).need, full = I.filter(c => c.read).length >= coopNeed(Z), was = Math.floor(I[0].on || 0);
     if (full && !Z.ran) { Z.ran = 1; if (Z.k === 'sync') { ZM.hordeT = Math.min(ZM.hordeT, t + 2); ZM.hordeLeft += 6; } }
     I[0].on = full ? (I[0].on || 0) + dt : Math.max(0, (I[0].on || 0) - dt * (Z.k === 'duo' ? 4 : 0.5));
     if (I[0].on >= need) { zmPuzDone(); return false; }
@@ -114,6 +124,7 @@ function coopHostTick(Z) {
 function coopTick(Z) {
   if (!NET.client && !coopHostTick(Z)) return;
   const t = game.time;
+  if (Z.k === 'cart') { cartTick(Z); return; }
   for (const [i, c] of Z.items.entries()) {
     const busy = Z.k === 'relay' ? (i ? false : !!c.read) : !!c.read;
     c.lamp.color.setHex(busy ? 0x62ffa0 : Z.k === 'relay' && i ? COOP_COL[i] : Math.sin(t * 5) > 0 ? 0xffc04a : 0x9a6a20);
@@ -123,7 +134,8 @@ function coopTick(Z) {
   }
 }
 function coopBuild(Z) {
-  const K = COOP_TRIALS[Z.k], root = Z.root = campaignGroup(scene);
+  if (Z.k === 'cart') { cartBuild(Z); return; }
+  const K = coopK(Z.k), root = Z.root = campaignGroup(scene);
   const steel = std({ color: 0x4a5356, metalness: 0.55, roughness: 0.5 }), dark = std({ color: 0x15191c, roughness: 0.7 }), edge = std({ color: 0xd9962e, roughness: 0.55 });
   for (const [i, c] of Z.items.entries()) {
     const g = campaignGroup(root, c.x, c.y, c.z); g.rotation.y = yawTo(Z.P.x - c.x, Z.P.z - c.z) + Math.PI;
@@ -148,7 +160,8 @@ function coopBuild(Z) {
 }
 // 電腦隊友:補空的崗位,把只有自己看得到的資訊打字說出來;永遠留位置給站著的真人
 function coopBot(Z, b) {
-  const t = game.time, up = coopUp(), hum = up.filter(a => !a.isBot), bots = up.filter(a => a.isBot), I = Z.items, K = COOP_TRIALS[Z.k];
+  const t = game.time, up = coopUp(), hum = up.filter(a => !a.isBot), bots = up.filter(a => a.isBot), I = Z.items, K = coopK(Z.k);
+  if (Z.k === 'cart') return cartBot(Z, b, bots);
   const cap = hum.length ? Math.max(0, coopNeed(Z) - hum.length) : I.length;
   if (bots.indexOf(b) < 0 || bots.indexOf(b) >= cap) return false;
   const turn = Z.k === 'sever' ? coopTurn(Z) : -1, humAt = c => hum.some(a => coopAt(a, c));
@@ -192,7 +205,87 @@ function coopBot(Z, b) {
   return true;
 }
 // 沒有隊友可回報時,讓測試與電腦都能問「下一步」
-const coopNext = Z => Z.k === 'sever' ? Z.items[coopTurn(Z)] : Z.items.find((c, i) => Z.k === 'relay' ? i && c.read !== coopTgt(Z, i) : !c.read) || Z.items[0];
+const coopNext = Z => Z.k === 'cart' ? Z.items[0] : Z.k === 'sever' ? Z.items[coopTurn(Z)] : Z.items.find((c, i) => Z.k === 'relay' ? i && c.read !== coopTgt(Z, i) : !c.read) || Z.items[0];
+
+// ---------------------------------------------------------------------
+//  推礦車:礦車沿 MAPDEFS.zmCart 的軌道走,進度 (公尺) 放在 items[0].on,
+//  read = 1 前進中、2 被殭屍擋住、0 人不夠。每台電腦用進度自己算出礦車位置
+// ---------------------------------------------------------------------
+const CART_R = 4.2;
+const cartPath = () => (MAPDEFS[CUR_MAP] || {}).zmCart || [[0, 0], [1, 0]];
+function cartLen() { const L = cartPath(); let s = 0; for (let i = 1; i < L.length; i++) s += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); return s; }
+function cartAt(s) {
+  const L = cartPath();
+  for (let i = 1; i < L.length; i++) {
+    const [ax, az] = L[i - 1], [bx, bz] = L[i], d = Math.hypot(bx - ax, bz - az) || 1;
+    if (s <= d || i === L.length - 1) { const u = clamp(s / d, 0, 1); return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, dx: (bx - ax) / d, dz: (bz - az) / d }; }
+    s -= d;
+  }
+}
+const cartNear = c => coopUp().filter(a => Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < CART_R && Math.abs(a.pos.y - c.y) < 2);
+const cartNeed = () => Math.min(2, Math.max(1, coopUp().length));
+function cartBlocked(c) {
+  const p = cartAt(c.on || 0), fx = c.x + p.dx * 2, fz = c.z + p.dz * 2;
+  return actors.some(z => z.zkind && z.alive && Math.hypot(z.pos.x - fx, z.pos.z - fz) < 1.7);
+}
+function cartHostTick(Z, dt) {
+  const t = game.time, c = Z.items[0], L = cartLen(), n = cartNear(c).length, ok = n >= cartNeed(), blk = ok && cartBlocked(c);
+  const was = Math.floor(c.on * 2), st = ok ? (blk ? 2 : 1) : 0;
+  if (st === 1) {
+    if (!Z.ran) { Z.ran = 1; ZM.hordeT = Math.min(ZM.hordeT, t + 6); }
+    c.on = Math.min(L, c.on + dt * (1.15 + 0.2 * Math.min(2, n - cartNeed())));
+    const seg = Math.floor(c.on / 18); if (seg > (Z.seg || 0)) { Z.seg = seg; ZM.hordeT = Math.min(ZM.hordeT, t + 3); ZM.hordeLeft += 4; }
+  }
+  if (c.on >= L) { zmPuzDone(); return false; }
+  if (st !== c.read || Math.floor(c.on * 2) !== was) { if (st === 2 && c.read !== 2) coopSay(player, '殭屍擋住礦車了！先清掉前面的', 2); c.read = st; zmPuzSend(); }
+  return true;
+}
+function cartTop(Z) {
+  const c = Z.items[0], n = cartNear(c).length, need = cartNeed();
+  const st = c.read === 1 ? '<b style="color:#62ffa0">前進中</b>' : c.read === 2 ? '<b style="color:#ff8a6a">殭屍擋住了礦車！</b>' : `<b style="color:#ffd27a">還差 ${Math.max(1, need - n)} 人貼著礦車</b>`;
+  return `<b style="color:#7ad8ff">推礦車　${Math.floor(c.on)} / ${Math.round(cartLen())} m</b>　${st}　·　礦車旁 ${n} 人`;
+}
+function cartBuild(Z) {
+  const c = Z.items[0], root = Z.root = campaignGroup(scene), g = Z.cart = campaignGroup(root, c.x, c.y, c.z);
+  const rust = std({ color: 0x6e4a32, roughness: 0.8, metalness: 0.4 }), dark = std({ color: 0x1b1f22, roughness: 0.7, metalness: 0.5 }), yel = std({ color: 0xd0a030, roughness: 0.55, metalness: 0.3 }), grn = std({ color: 0x3e5e4c, roughness: 0.6, metalness: 0.4 });
+  // 車斗 (沿 +x 方向前進)
+  lb(g, 2.6, 0.18, 1.5, dark, 0, 0.55, 0);
+  for (const s of [-1, 1]) { lb(g, 2.6, 0.75, 0.08, rust, 0, 1.0, s * 0.72); lb(g, 0.08, 0.75, 1.5, rust, s * 1.26, 1.0, 0); }
+  for (const s of [-1, 1]) lb(g, 2.7, 0.1, 0.12, yel, 0, 1.4, s * 0.74);
+  Z.wheels = [];
+  for (const sx of [-0.85, 0.85]) for (const sz of [-0.62, 0.62]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 14), dark); w.rotation.x = Math.PI / 2; w.position.set(sx, 0.32, sz); g.add(w); Z.wheels.push(w); }
+  // 發電機
+  lb(g, 1.7, 0.95, 1.1, grn, -0.1, 1.15, 0); lb(g, 1.74, 0.08, 1.14, dark, -0.1, 1.66, 0);
+  for (let j = 0; j < 5; j++) lb(g, 0.04, 0.6, 0.9, dark, -0.7 + j * 0.12, 1.15, 0.0).position.z = 0.56;
+  const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 8), dark); ex.position.set(0.55, 2.0, 0.3); g.add(ex);
+  lb(g, 0.5, 0.3, 0.04, yel, -0.1, 1.25, -0.57);
+  c.lamp = new THREE.MeshBasicMaterial({ color: 0xffc04a }); lb(g, 0.22, 0.16, 0.22, c.lamp, 0.55, 1.75, -0.35);
+  c.tag = metroLabel(g, coopK('cart').tag[0], 2.9, '#ffdc92', 1.7);
+  c.ring = campaignGroup(g); campaignRing(c.ring, CART_R - 0.4, 0.04, c.lamp, 0, 0.06, 0).rotation.x = Math.PI / 2;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 16, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x7ad8ff, transparent: true, opacity: 0.17, depthWrite: false })); pole.position.y = 10; c.ring.add(pole);
+  c.vis = c.on || 0; cartTick(Z);
+}
+function cartTick(Z) {
+  const c = Z.items[0], g = Z.cart; if (!g) return;
+  if (NET.client) c.vis += (c.on - c.vis) * 0.12; else c.vis = c.on;
+  const p = cartAt(c.vis), dx = p.x - g.position.x, dz = p.z - g.position.z, mv = Math.hypot(dx, dz);
+  c.x = p.x; c.z = p.z; c.y = topGround(p.x, p.z);
+  g.position.set(p.x, c.y, p.z); g.rotation.y = Math.atan2(-p.dz, p.dx);
+  for (const w of Z.wheels) w.rotation.y -= mv / 0.32;
+  const t = game.time;
+  c.lamp.color.setHex(c.read === 1 ? 0x62ffa0 : c.read === 2 ? (Math.sin(t * 9) > 0 ? 0xff4030 : 0x501008) : Math.sin(t * 5) > 0 ? 0xffc04a : 0x9a6a20);
+  if (c.read === 1 && t > (Z.sndT || 0) && nearCam(g.position, 50)) { Z.sndT = t + 0.55; Snd.play('impMetal', { pos: g.position.clone(), vol: 0.35, rate: 0.42 + Math.random() * 0.1, range: 24 }); }
+}
+// 電腦:全部跟著礦車,兩兩站在礦車兩側偏後
+function cartBot(Z, b, bots) {
+  const t = game.time, c = Z.items[0], p = cartAt(c.on || 0), k = Math.max(0, bots.indexOf(b));
+  const side = (k % 2 ? 1 : -1) * 1.5, back = -0.6 - 1.3 * Math.floor(k / 2);
+  const gx = c.x - p.dz * side + p.dx * back, gz = c.z + p.dx * side + p.dz * back;
+  if (Math.hypot(b.pos.x - gx, b.pos.z - gz) > 1.4) {
+    if (!b.curGoal?.cart || !b.path || t > (b.zPuzRp || 0)) { b.zPuzRp = t + 0.8; b.curGoal = { p: [gx, gz], cart: 1 }; setBotGoal(b, gx, gz, c.y); }
+  } else { b.curGoal = { p: [gx, gz], cart: 1, at: 1 }; b.path = null; }
+  return true;
+}
 
 // ---------------------------------------------------------------------
 //  炸開障礙:把油桶搬過去堆好,退後再開槍引爆
@@ -203,7 +296,7 @@ function zmBlastStart(P) {
 }
 function zmBlastFx(P, L) {
   ZM.blast = { P, t0: game.time, list: L.map(([x, y, z]) => barrelAdd(x, y, z, 1)) };
-  HUD.center('油桶堆好了', '全部退到 12 公尺外，再開槍打油桶，把管架炸開！', 6, '#ffb06a');
+  HUD.center('油桶堆好了', '全部退到 12 公尺外，再開槍打油桶，把' + zmBlastN() + '炸開！', 6, '#ffb06a');
 }
 function zmBlastTick() {
   const B = ZM.blast; if (!B || NET.client) return;

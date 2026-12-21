@@ -367,8 +367,10 @@ const ZM_CH = {
   },
 };
 ZM_CH[8] = ZM_CHAPTER_8;   // 設定在 refinery.js
+ZM_CH[9] = ZM_CHAPTER_9;   // 設定在 islet.js
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
 const ZMC = { carry: null, room: null };   // 跨章節延續:倖存者的裝備、第一章的地下掩體位置
+const zmBlastN = () => (MAPDEFS[CUR_MAP] || {}).zmBlastName || '坍塌管架';
 const ZM_COLL = { fuel: { n: 4, item: '油桶', tgt: '發電機', heavy: true, col: 0xb8241c }, fuse: { n: 3, item: '保險絲', tgt: '配電箱', heavy: false, col: 0xe8c020 }, blast: { n: 3, item: '油桶', tgt: '坍塌管架', heavy: true, col: 0xb8241c } };
 const zmEvac = k => k === 'heli' || k === 'boat' || k === 'train' || k === 'truck';
 const zmCh = () => zmChOf(ZM.ch);
@@ -718,7 +720,7 @@ function zmPuzFromNet(d) {
 }
 function zmPuzFx() {
   const Z = ZM.puz; if (!Z) return;
-  const trial=CAMPAIGN_TRIALS[Z.k];
+  const trial=COOP_TRIALS[Z.k]?coopK(Z.k):CAMPAIGN_TRIALS[Z.k];
   if (trial) HUD.center(trial.title,trial.hint,7,'#ffda96');
   else if (Z.k === 'switch') HUD.center('斷路器跳掉了!', `附近有 ${Z.items.length} 個斷路器 (藍色光柱) — 合上後 ${ZM_PUZ.switch.hold} 秒就會跳開,要同時全部合上才行,分頭行動!`, 6, '#7ad8ff');
   else if (Z.k === 'signal') HUD.center('停駛列車仍在報站','按 E 依發車時間從早到晚確認三班車。按錯會重置，警報會引來屍群。',7,'#7ad8ff');
@@ -1010,6 +1012,7 @@ function zmBuildProps() {
   }
   if(CUR_MAP==='aquarium')aquaScene();
   else if(CUR_MAP==='refinery')ZM.campaign=refineryScene();
+  else if(CUR_MAP==='islet')ZM.campaign=isletScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
@@ -1358,6 +1361,7 @@ function zmFindExit(S) {
 }
 // 第三章:碼頭邊 (南側海面) 找一段空地停巡邏艇
 function zmFindDockSpot() {
+  if (MAPDEFS[CUR_MAP] && MAPDEFS[CUR_MAP].zmDock) return MAPDEFS[CUR_MAP].zmDock.slice();
   if (!MAPDEFS[CUR_MAP] || !MAPDEFS[CUR_MAP].seaSouth) return zmFindHeliSpot();
   const out = [], z = (MAP.minZ || -72) + 4.5;
   for (let x = -34; x <= 34; x += 2) { const y = topGround(x, z); if (isWalkCell(x, z) && areaFree(x, z, 2.2, y) && isWalkCell(x, z + 6)) out.push([x, z]); }
@@ -1950,7 +1954,7 @@ function zmStageFx(st, fin) {
   ZM.blast = null; zmTalk(S.talk, true);
   if (P.hot) P.hot.visible = P.kind !== 'key';
   if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; const on = S.on || ['警報響了!', '撐住 {s} 秒']; HUD.center(on[0], on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
-  if (P.kind === 'boat') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('引擎發動了!', `巡邏艇要暖機 ${Math.round(fin - game.time)} 秒 — 引擎聲把屍群全引過來了,守住碼頭!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
+  if (P.kind === 'boat') { ZM.finEnd = fin; ZM.finT0 = game.time; { const B = zmBoatTxt(); HUD.center(B.on[0], B.on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff6a4a'); } Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
   if (P.kind === 'truck') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('聯絡上軍方了!', `「撐住,車隊 ${Math.round(fin - game.time)} 秒後到!」 — 無線電的雜訊聲把屍群全引過來了,守住檢查站!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.5 }); return; }
   if (P.kind === 'train') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('列車呼叫成功!', `廣播說列車 ${Math.round(fin - game.time)} 秒後進站 — 廣播聲把屍群全引過來了,守住月台!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.5 }); return; }
   if (P.kind === 'exit') { HUD.center('到營地後門了!', '等所有活著的隊友到齊 (倒地的要先救起來) 就出發', 4, '#ffd27a'); return; }
@@ -1980,7 +1984,7 @@ function zmCheckEnd() {
   }
   if (zmEvac(EK)) {
     if (!zmHeliLanded()) return;
-    const al = sv.filter(zmUp), inn = al.filter(a => zmStanding(a) && zmHeliIn(a)), V = EK === 'boat' ? '巡邏艇' : EK === 'train' ? '列車' : EK === 'truck' ? '軍方卡車' : '直升機';
+    const al = sv.filter(zmUp), inn = al.filter(a => zmStanding(a) && zmHeliIn(a)), V = EK === 'boat' ? zmBoatTxt().name : EK === 'train' ? '列車' : EK === 'truck' ? '軍方卡車' : '直升機';
     if (inn.length && inn.length === al.length) { const left = sv.length - inn.length; zmFinish(true, `${inn.length} 名倖存者搭上了${V}` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊')); return; }
     if (ZM.heli.gone) { if (inn.length) zmFinish(true, `${V}出發了 — ${inn.length} 名倖存者撤離成功,${sv.length - inn.length} 名沒趕上`); else zmFinish(false, V + '等不到人,離開了'); }
     return;
@@ -2034,7 +2038,8 @@ function zmShowOver(win) {
   if (win && !zmCh().next) $('overTitle').textContent = (zmCh().tbc ? '未完待續 — ' : '全劇終 — ') + zmCh().win;
   if (win && ZM.ch==='6') $('overSub').insertAdjacentHTML('beforeend','<p>02:17　艙外的水位已經淹過舷窗。第五個聲音從艙內響起。「請替我辦理退房。」</p>');
   if (win && ZM.ch==='7') $('overSub').insertAdjacentHTML('beforeend','<p>06:21　直升機飛過霧港上空。渡輪的名冊上，終於有四個人辦好了退房。廣播最後響了一次：「本船已靠港，感謝您的搭乘。」</p><p>江予敲了敲油表。「油管被打穿了。前面有座煉油廠……等等，廣播怎麼還在響？」</p>');
-  if (win && ZM.ch==='8') $('overSub').insertAdjacentHTML('beforeend','<p>08:00　三千一百二十人的船隊轉向外海。霧港的喇叭全部安靜。江予把無線電關掉，又打開，確認裡面什麼聲音都沒有。</p>');
+  if (win && ZM.ch==='8') $('overSub').insertAdjacentHTML('beforeend','<p>08:00　三千一百二十人的船隊轉向外海。霧港的喇叭全部安靜。江予把無線電關掉，又打開，確認裡面什麼聲音都沒有。</p><p>長汐艦：「飛行員，未經檢疫的人不能登艦。往北二十海里，鷺嶼有一座檢疫站。」</p>');
+  if (win && ZM.ch==='9') $('overSub').insertAdjacentHTML('beforeend','<p>10:31　交通艇駛出霧區。長汐艦的檢疫官一個一個點名，每一聲「到」都只有一個人回答。</p><p>海纜斷掉的那一刻，霧港最後一支電話也安靜了。</p>');
   if (win && ZM.metro) $('overSub').insertAdjacentHTML('beforeend','<p>02:13　警衛室的時鐘停了。門外，又響起三聲敲擊。</p>');
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
   $('overMenuBtn').textContent = NET.client ? '離開房間' : '回到主選單'; $('over').classList.remove('hide');
@@ -2566,7 +2571,7 @@ function zmOutroStart() {
   for (const s of zmSv()) if (s.alive && zmHeliIn(s)) { s.model.visible = false; s.zAboard = true; }
   zmCineUI(true);
   const T = $('zmCineT'); if (T) T.style.display = 'none';
-  const S = $('zmCineS'); if (S) { S.textContent = k === 'truck' ? '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' : k === 'train' ? '列車關上車門,駛進黑暗的隧道,把整座城的屍群甩在身後…' : k === 'boat' ? '巡邏艇駛出港口,身後的城市燒成一片火海…' : (ZM.ch === '7' ? '直升機迎著日出,飛離了漂流的霧港號…' : ZM.ch === '8' ? '直升機飛過熄滅的廣播塔。船隊正在外海轉向,這一次,沒有人再叫他們回頭。' : '直升機載著倖存者,飛離了這座死城…'); setTimeout(() => { S.style.opacity = 1; }, 600); }
+  const S = $('zmCineS'); if (S) { S.textContent = k === 'truck' ? '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' : k === 'train' ? '列車關上車門,駛進黑暗的隧道,把整座城的屍群甩在身後…' : k === 'boat' ? zmBoatTxt().outro : (ZM.ch === '7' ? '直升機迎著日出,飛離了漂流的霧港號…' : ZM.ch === '8' ? '直升機飛過熄滅的廣播塔。船隊正在外海轉向,這一次,沒有人再叫他們回頭。' : '直升機載著倖存者,飛離了這座死城…'); setTimeout(() => { S.style.opacity = 1; }, 600); }
 }
 function zmOutroCam(dt) {
   const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
@@ -2756,7 +2761,7 @@ function zmHUD() {
   let top;
   const curK = (ZM.pts[ZM.stage] || {}).kind;
   if (ZM.finEnd && curK === 'heli') top = `<b style="color:#ff8a5a">直升機還有 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒抵達 — 守住撤離點!</b>`;
-  else if (ZM.finEnd && curK === 'boat') top = `<b style="color:#ff8a5a">引擎暖機中 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒 — 守住碼頭!</b>`;
+  else if (ZM.finEnd && curK === 'boat') top = `<b style="color:#ff8a5a">${zmBoatTxt().hold.replace('{s}', Math.max(0, Math.ceil(ZM.finEnd - t)))}</b>`;
   else if (ZM.finEnd && curK === 'truck') top = `<b style="color:#ff8a5a">軍方車隊還有 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒抵達 — 守住檢查站!</b>`;
   else if (ZM.heli && curK === 'truck') { const al = zmSv().filter(zmUp); top = zmHeliLanded() ? `<b style="color:#9fe86a">卡車到了!所有活著的隊友快上車 (${al.filter(a => zmStanding(a) && zmHeliIn(a)).length}/${al.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後出發</b>` : '<b style="color:#ffd27a">軍方卡車開過來了…</b>'; }
   else if (ZM.finEnd && curK === 'train') top = `<b style="color:#ff8a5a">列車還有 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒進站 — 守住月台!</b>`;
@@ -2764,8 +2769,8 @@ function zmHUD() {
   else if (ZM.heli && curK === 'boat') { const al = zmSv().filter(zmUp); top = `<b style="color:#9fe86a">快上船!(${al.filter(a => zmStanding(a) && zmHeliIn(a)).length}/${al.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後開船</b>`; }
   else if (ZM.heli) { const st = zmSv().filter(zmUp); top = zmHeliLanded() ? `<b style="color:#9fe86a">直升機降落了!所有活著的隊友快到直升機旁 (${st.filter(a => zmStanding(a) && zmHeliIn(a)).length}/${st.length}) — ${Math.max(0, Math.ceil(ZM.heli.leave - t))} 秒後起飛</b>` : '<b style="color:#ffd27a">直升機正在降落…</b>'; }
   else if (ZM.puz) top = zmPuzTop();
-  else if (ZM.blast) top = '<b style="color:#ffb06a">退到 12 公尺外，開槍引爆管架前的油桶！</b>';
-  else if (ZM.fuel && ZM.fuel.P.kind === 'blast') top = `<b style="color:#ffb06a">把油桶搬到坍塌管架 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 雷達上的紅點是油桶`;
+  else if (ZM.blast) top = '<b style="color:#ffb06a">退到 12 公尺外，開槍引爆' + zmBlastN() + '前的油桶！</b>';
+  else if (ZM.fuel && ZM.fuel.P.kind === 'blast') top = `<b style="color:#ffb06a">把油桶搬到${zmBlastN()} (${ZM.fuel.got}/${ZM.fuel.need})</b> · 雷達上的紅點是油桶`;
   else if (ZM.fuel) top = ZM.fuel.P.kind === 'fuse' ? `<b style="color:#ffd24a">找保險絲裝進配電箱 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 黃色保險絲在附近` : `<b style="color:#ffb06a">找油桶加進發電機 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 紅色油桶在附近`;
   else if (ZM.finEnd) top = `<b style="color:#ff8a5a">警報響起!撐住 ${Math.max(0, Math.ceil(ZM.finEnd - t))} 秒</b>`;
   else if (ZM.stage >= ZM.pts.length - 1 && ZM.room) {
@@ -2787,7 +2792,7 @@ function zmHUD() {
       const bits = [];
       if (brReviveCand(p)) bits.push('<b style="color:#9fe8b0">按住 E 救起隊友</b>');
       const fz = ZM.fuel && ZM.fuel.P.kind === 'fuse';
-      if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : `<b style="color:#ffd27a">按 E ${ZM.fuel.P.kind === 'blast' ? '把油桶堆在管架前' : '把油倒進發電機'}</b>`) : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
+      if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : `<b style="color:#ffd27a">按 E ${ZM.fuel.P.kind === 'blast' ? '把油桶堆在' + zmBlastN() + '前' : '把油倒進發電機'}</b>`) : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
       else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按 E 撿起油桶</b>');
       { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${CAMPAIGN_TRIALS[ZM.puz.k] ? campaignLabel(ZM.puz,pz) : pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? '合上斷路器' : '查看紙條'}</b>`); }
       if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
@@ -2861,7 +2866,7 @@ function zmFuelStart(P) {
   ZM.hordeT = t + 6;
   zmFuelFx();
 }
-function zmFuelFx() { const K = ZM.fuel && ZM.fuel.P.kind; if (K === 'fuse') HUD.center('配電箱的保險絲被拆光了!', '附近散落著 3 個保險絲 (黃色) — 撿起來 (E) 拿到配電箱裝上去', 6, '#ffd24a'); else if (K === 'blast') HUD.center('路被管架壓住了', '油槽區還有 3 桶沒用完的油 — 分頭搬 (E) 到管架前堆好，搬的人不能開槍，其他人要掩護', 6, '#ffb06a'); else HUD.center('發電機沒油了!', '附近散落著 4 桶油 (紅色) — 撿起來 (E) 拿到發電機倒進去,搬油桶時不能開槍', 6, '#ffb06a'); Snd.play('zScream', { vol: 0.6, rev: 0.4 }); }
+function zmFuelFx() { const K = ZM.fuel && ZM.fuel.P.kind; if (K === 'fuse') HUD.center('配電箱的保險絲被拆光了!', '附近散落著 3 個保險絲 (黃色) — 撿起來 (E) 拿到配電箱裝上去', 6, '#ffd24a'); else if (K === 'blast') HUD.center(...((MAPDEFS[CUR_MAP] || {}).zmBlastIntro || ['路被管架壓住了', '油槽區還有 3 桶沒用完的油 — 分頭搬 (E) 到管架前堆好，搬的人不能開槍，其他人要掩護']), 6, '#ffb06a'); else HUD.center('發電機沒油了!', '附近散落著 4 桶油 (紅色) — 撿起來 (E) 拿到發電機倒進去,搬油桶時不能開槍', 6, '#ffb06a'); Snd.play('zScream', { vol: 0.6, rev: 0.4 }); }
 function zmCanFree(c) { return ZM.cans.includes(c) && !c.carrier; }
 function zmCanNear(a) {
   if (!ZM.fuel || !a.alive || a.downed) return null;
@@ -2887,7 +2892,7 @@ function zmCanUse(a) {
   }
   const c = zmCanNear(a); if (!c) return false;
   c.carrier = a; a.zCan = c; a.reloading = false; a.zoom = 0;
-  hintA(a, F.P.kind === 'fuse' ? '撿起保險絲 — 拿到配電箱按 E 裝上去' : F.P.kind === 'blast' ? '搬起油桶 — 拿到坍塌的管架前按 E 堆好 (E 也可以放下)' : '撿起油桶 — 拿到發電機按 E 倒進去 (E 也可以放下)', 2);
+  hintA(a, F.P.kind === 'fuse' ? '撿起保險絲 — 拿到配電箱按 E 裝上去' : F.P.kind === 'blast' ? '搬起油桶 — 拿到' + zmBlastN() + '前按 E 堆好 (E 也可以放下)' : '撿起油桶 — 拿到發電機按 E 倒進去 (E 也可以放下)', 2);
   if (a === player) Snd.play('pickup', { vol: 0.6 });
   return true;
 }
@@ -2943,11 +2948,13 @@ function zmHeliHost() {
   const H = ZM.heli, t = game.time; if (!H) return;
   if (t >= H.leave && !H.gone) H.gone = true;
 }
+// 搭船撤離的字幕 (章節可以換成自己的船與台詞)
+const zmBoatTxt = () => Object.assign({ name: '巡邏艇', on: ['引擎發動了!', '巡邏艇要暖機 {s} 秒 — 引擎聲把屍群全引過來了,守住碼頭!'], hold: '引擎暖機中 {s} 秒 — 守住碼頭!', ready: ['引擎暖機完成!', '所有活著的隊友快上船 (站到巡邏艇旁的碼頭邊) — 30 秒後就開船'], outro: '巡邏艇駛出港口,身後的城市燒成一片火海…' }, zmCh().boatTxt);
 const zmEvK = () => (ZM.pts[ZM.pts.length - 1] || {}).kind;
 const zmLandT = () => zmEvK() === 'boat' ? 1 : zmEvK() === 'train' ? 8.6 : 8;
 function zmHeliFx() {
   const t = game.time; if (!ZM.heli) ZM.heli = { t0: t, leave: t + zmLandT() + 30 };
-  if (zmEvK() === 'boat') { HUD.center('引擎暖機完成!', '所有活著的隊友快上船 (站到巡邏艇旁的碼頭邊) — 30 秒後就開船', 5, '#9fe86a'); Snd.play('zRotor', { vol: 0.6, rate: 0.5 }); return; }
+  if (zmEvK() === 'boat') { HUD.center(...zmBoatTxt().ready, 5, '#9fe86a'); Snd.play('zRotor', { vol: 0.6, rate: 0.5 }); return; }
   if (zmEvK() === 'truck') { HUD.center('軍方卡車來了!', '等卡車停好,所有活著的隊友跑到卡車旁邊 (黃圈) — 30 秒後就出發', 5, '#9fe86a'); return; }
   if (zmEvK() === 'train') { HUD.center('列車來了!', '聽到隧道裡的聲音了 — 車門一開,所有活著的隊友快進車廂 — 30 秒後就發車', 5, '#9fe86a'); return; }
   HUD.center('直升機來了!', '等它降落後,所有活著的隊友跑到直升機旁邊 — 降落 30 秒後就會起飛', 5, '#9fe86a');
@@ -2973,6 +2980,8 @@ function zmHeliVis(dt) {
     if (!P.boat) { zmMats(); P.boat = zmBoatMesh(); }
     const t = game.time, g = P.boat, bz = (MAP.minZ || -72) - 3.2; let z = bz, x = P.x;
     if (ZM.outro) { const u = Math.max(0, t - ZM.outro.t0 - 0.8); z = bz - u * u * 2.2; }
+    else if (zmCh().launch && !H) { g.visible = !!ZM.finEnd && ZM.stage === ZM.pts.length - 1; const u = ZM.finEnd ? clamp((t - ZM.finT0) / Math.max(1, ZM.finEnd - ZM.finT0), 0, 1) : 0; z = bz - 150 * Math.pow(1 - u, 1.6); x = P.x + 30 * Math.pow(1 - u, 2); }
+    else g.visible = true;
     g.position.set(x, 0.15 + Math.sin(t * 1.3) * 0.08, z); g.rotation.set(Math.sin(t * 0.9) * 0.02, Math.PI, Math.sin(t * 1.1) * 0.03);
     if (H && Math.random() < 0.5) PS.soft.spawn(new V3(x + rand(-0.3, 0.3), 0.6, z + 4.8), new V3(rand(-0.3, 0.3), rand(0.5, 1), 0.5), [0.25, 0.25, 0.27], rand(0.5, 1), 0.6, 1.8, 0.4, -0.05, 0.3);
     if (H && t > (H.sndT || 0) && nearCam(g.position, 80)) { H.sndT = t + 1.1; Snd.play('zRotor', { pos: g.position.clone(), vol: 0.8, rate: 0.45, range: 30, curve: 1.2 }); }
