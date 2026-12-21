@@ -273,6 +273,10 @@ function shootOnce(a, w) {
       if (vel && hop === 0) { const D = res.end.distanceTo(seg0); if (D > 45) { dir.y -= ww2Drop(D, vel); dir.normalize(); res = traceShot(a, seg0, dir, RNG); } }
       if (res.hit) {
         const h = res.hit, dmg = d.dmg * mul * Math.pow(d.rm, (travelled + h.t) / 12.7);
+        if (h.actor.zkind && !NET.client && !hitSnd.has(h.actor)) {
+          InfectedDamage.spray(res.end, dir, h.part);
+          if (NET.host) NET.ev({ t:'zspray', p:res.end.toArray().map(r2n), d:dir.toArray().map(r2n), h:h.part==='head' });
+        }
         applyDamage(h.actor, a, dmg, h.part, d.id, d.pen, dir, hitSnd.has(h.actor)); hitSnd.add(h.actor);
         fxBlood(res.end, dir); h.actor.hitAt = game.time; h.actor.hitPart = h.part; h.actor.hitSide = Math.random() < 0.5 ? -1 : 1;
         if (k < 2) { const behind = rayWorld(res.end, dir, 2.4); if (behind && Math.random() < 0.7) addDecal(res.end.clone().addScaledVector(dir, behind.t), behind.n, 'blood', rand(0.45, 0.85)); }
@@ -361,7 +365,12 @@ function meleeHit(a, stab, k, d) {
   const list = hits.slice(0, stab ? d.cleave2 || 1 : d.cleave || 3);
   list.forEach(({ v, c }, i) => {
     const dir = new V3(c.x - o.x, 0, c.z - o.z).normalize();
-    applyDamage(v, a, stab ? d.dmg2 : d.dmg * (i ? 0.8 : 1), 'chest', d.id, 0.85, dir, true);
+    const sever = v.zkind && InfectedDamage.blade(v, o, f);
+    if (sever && !v.zCrawl) {
+      const h = sever === 'head' ? 1.57 : sever === 'waist' ? 1.04 : sever.startsWith('leg') ? .51 : 1.31;
+      c.y = v.pos.y + h * (v.zScale || 1);
+    }
+    applyDamage(v, a, stab ? d.dmg2 : d.dmg * (i ? 0.8 : 1), 'chest', d.id, 0.85, dir, true, sever);
     const cut = stab ? new V3(0, -1, 0) : new V3(-f.z, 0, f.x).normalize().multiplyScalar(a.knifeDir > 0 ? -1 : 1), dd = Math.hypot(c.x - o.x, c.z - o.z);
     fxBlood(c, dir); fxSlashBlood(c, dir, cut, stab || !v.alive ? 2 : 1, isP ? dd : 9);
     if (v.zkind && v.alive && v.zkind !== 'brute') { const kb = stab ? 2 : d.id === 'axe' ? 6 : 5; v.vel.x += dir.x * kb; v.vel.z += dir.z * kb; v.stunT = Math.max(v.stunT || 0, game.time + (stab ? 0.5 : 0.35)); }
@@ -390,7 +399,11 @@ function knifeHit(a, stab, k) {
   if (res.hit) {
     let dmg = stab ? d.dmg2 : d.dmg;
     const v = res.hit.actor; if (Math.abs(angDiff(v.yaw, a.yaw)) < 0.9) dmg *= stab ? 3 : 1.5;
-    applyDamage(v, a, dmg, 'chest', 'knife', 0.85, f); fxBlood(res.end, f); fxBlood(res.end, f);
+    const sever = v.zkind && !stab && InfectedDamage.blade(v, o, f, {y:res.end.y, part:res.hit.part});
+    applyDamage(v, a, dmg, 'chest', 'knife', 0.85, f, false, sever);
+    fxBlood(res.end, f);
+    if (sever) fxSlashBlood(res.end, f, new V3(-f.z,0,f.x).normalize(), 1, res.hit.t);
+    else fxBlood(res.end, f);
     Snd.play('stab', Object.assign({ vol: 0.9 }, sp));
     if (isP) { VM.knifeImpact(stab); shake = Math.max(shake, stab ? 0.32 : 0.2); }
   } else if (res.wall && res.wall.t < d.range) { addDecal(res.end, res.wall.n, 'hole', 0.06); Snd.play('knifeWall', Object.assign({ vol: 0.7 }, sp)); }
@@ -401,7 +414,7 @@ function knifeHit(a, stab, k) {
 // ======================================================================
 //  傷害與死亡
 // ======================================================================
-function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
+function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
   if (!v.alive || game.state === 'over' || v.zCaged) return;
   if (att && att !== v && !isEnemy(att, v)) return;
@@ -435,11 +448,12 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd) {
   if (v.hp <= 0) {
     if (game.mode === 'zm' && v.team === 'CT') { if (zmTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
     if (game.mode === 'br' || game.mode === 'war') { if (game.mode === 'br' ? brTryDown(v, att, wid, part === 'head') : warTryDown(v, att, wid, part === 'head')) return; if (v.downed && (!att || att === v)) { att = v.downBy; wid = v.downW || wid; } }
-    killActor(v, att, wid, part === 'head', dir);
+    if (v.zkind && !sever) sever = InfectedDamage.shot(part, wid);
+    killActor(v, att, wid, part === 'head', dir, sever);
   }
 }
 function addMoney(a, n) { if (a && !a.isHostage) a.money = clamp(a.money + n, 0, MAX_MONEY); }
-function killActor(v, k, wid, hs, dir) {
+function killActor(v, k, wid, hs, dir, sever) {
   if (v.isHostage) {
     v.alive = false; v.hp = 0; v.leader = null; v.deathT = 0; v.vel.set(0, 0, 0); v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5);
     if (k) { addMoney(k, -1500); popA(k, '殺死人質 -$1500'); }
@@ -450,6 +464,7 @@ function killActor(v, k, wid, hs, dir) {
   v.alive = false; v.hp = 0; v.deaths++; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.sched = []; v.planting = null;
   if (bomb.defuser === v) cancelDefuse();
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
+  if (v.zkind && sever) InfectedDamage.finish(v, sever, dir);
   if (hs && !v.isHostage) headBurst(v, dir);
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {
@@ -457,7 +472,7 @@ function killActor(v, k, wid, hs, dir) {
     if (game.mode === 'zm') { if (v.zkind && v.zkind !== 'common') popA(k, '擊殺 ' + v.name); } else if (game.mode === 'br') popA(k, '淘汰 ' + v.name); else { k.money = Math.min(MAX_MONEY, k.money + rew); popA(k, '+$' + rew); }
     if (k.isBot && game.mode !== 'zm' && Math.random() < (game.mode === 'war' ? 0.05 : 0.35)) radioSay(k, 'Enemy down.', true, 0.5);
   } else if (!k && wid === 'fall') v.kills--;
-  NET.ev({ t: 'k', v: v.nid, k: k ? k.nid : -1, w: wid, hs: hs ? 1 : 0, dd: v.deathDir, dr: Math.round(v.deathRoll * 100) / 100 });
+  NET.ev({ t: 'k', v: v.nid, k: k ? k.nid : -1, w: wid, hs: hs ? 1 : 0, cut: sever || undefined, dd: v.deathDir, dr: Math.round(v.deathRoll * 100) / 100 });
   if (v.zkind !== 'common') HUD.killfeed(k, v, wid, hs);
   Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
   // 死亡掉落:主武器、手槍、所有投擲物、拆彈器、C4

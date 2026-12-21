@@ -114,11 +114,15 @@ function bodyGeometry(team, si) {
   const key = team + si; if (BODY_GEO[key]) return BODY_GEO[key];
   const sk = SKINS[team][si], faceOpen = sk.face === 'skin' || sk.face === 'beard' || sk.face === 'zombie', P = [], B = BONE;
   const add = (g, r) => P.push([g, r]);
+  const sick = !!sk.zkind, variant = sk.stainSeed || 0;
+  const gaunt = sick && !['brute', 'bloater'].includes(sk.zkind);
+  const bell = (x, w) => Math.exp(-((x/w)**2));
   // 小配件只需少量圓角切面，把頂點留給關節、輪廓與手指。
   const detail = (w, h, d, p, ws = 8, hs = 4) => superEll(w, h, d, p, ws, hs);
   const trim = (bone, r, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) =>
-    add(rigid(new THREE.BoxGeometry(w, h, d), bone, x, y, z, rx, ry, rz), r);
+    add(rigid(detail(w/2,h/2,d/2,4.1), bone, x, y, z, rx, ry, rz), r);
   const brute = sk.zkind === 'brute', heavy = sk.zkind === 'bloater', riot = sk.zvar === 'riot';
+  const tucked = !sick || riot || sk.zkind === "shocker" || sk.tucked;
   const field = !sk.noVest || sk.ww2;
   // ---- 骨盆 (褲子) ----
   const pelvisW = y => blendW(B.hips, B.spine, (y - 0.94) / 0.1);
@@ -128,11 +132,13 @@ function bodyGeometry(team, si) {
   const topUV = pelvis.attributes.uv;
   for (let i = 0; i < topUV.count; i++) topUV.setY(i, 0.86 + topUV.getY(i) * 0.14);
   add(pelvis, 'pants');
-  add(vLoft([[0.965, 0.17, 0.104, 0.112], [0.975, 0.176, 0.11, 0.118], [1.02, 0.168, 0.108, 0.108], [1.03, 0.162, 0.102, 0.102]], 0, pelvisW, 2.3, 20), 'dark'); // 腰帶
-  add(rigid(detail(0.032, 0.024, 0.01, 5), B.spine, 0, 0.997, -0.112), 'gear'); // 扣環
-  for (const side of [-1, 1]) {
-    trim(B.spine, 'pants', 0.018, 0.063, 0.022, side * 0.084, 0.998, -0.096, 0, -side * 0.34);
-    trim(B.spine, 'pants', 0.02, 0.063, 0.022, side * 0.074, 0.998, 0.104, 0, side * 0.32);
+  if (tucked) {
+    add(vLoft([[0.965, 0.17, 0.104, 0.112], [0.975, 0.176, 0.11, 0.118], [1.02, 0.168, 0.108, 0.108], [1.03, 0.162, 0.102, 0.102]], 0, pelvisW, 2.3, 20), 'dark'); // 腰帶
+    add(rigid(detail(0.032, 0.024, 0.01, 5), B.spine, 0, 0.997, -0.112), 'gear'); // 扣環
+    for (const side of [-1, 1]) {
+      trim(B.spine, 'pants', 0.018, 0.063, 0.022, side * 0.084, 0.998, -0.096, 0, -side * 0.34);
+      trim(B.spine, 'pants', 0.02, 0.063, 0.022, side * 0.074, 0.998, 0.104, 0, side * 0.32);
+    }
   }
   // ---- 胸腔 (上衣) 與肩膀斜方肌 ----
   const chestW = y => y < 1.5 ? blendW(B.hips, B.spine, (y - 0.94) / 0.1) : blendW(B.spine, B.head, (y - 1.5) / 0.1);
@@ -143,16 +149,65 @@ function bodyGeometry(team, si) {
   if (sk.zkind) {
     for (const row of chest) {
       const belly = Math.exp(-(((row[0] - 1.185) / 0.146) ** 2));
-      if (heavy) { row[1] += 0.045 * belly; row[2] += 0.124 * belly; }
-      else if (brute) {
+      if (heavy) continue;
+      if (brute) {
         const mass = sst(1.02, 1.32, row[0]);
         row[1] *= 1 + 0.18 * mass; row[2] *= 1 + 0.28 * mass; row[3] *= 1 + 0.25 * mass;
       } else { row[1] *= 1 - 0.084 * belly; row[2] *= 1 - 0.12 * belly; }
     }
   }
-  add(vLoft(chest, 0, chestW, 2.3, 20, { wrap: true }), 'shirt');
+  // 胸廓、鎖骨和肩胛共用連續表面。加密胸肩與腹部，讓衣料有斜向拉力。
+  const torso = [];
+  chest.forEach((row,i) => {
+    const prev = chest[i-1];
+    if (prev && row[0]-prev[0] > .037) {
+      for (const f of [1/3,2/3]) torso.push(Array.from({length:6},(_,n)=>(prev[n]||0)*(1-f)+(row[n]||0)*f));
+    }
+    torso.push(row);
+  });
+  if (!tucked) torso.unshift([.914,.195,.123,.146],[.957,.187,.121,.134],[.982,.182,.117,.126]);
+  const build = gaunt ? .90 + .06*Math.cos(variant) : 1;
+  for (const row of torso) {
+    const y=row[0], waist=bell(y-1.18,.14);
+    row[1]*=1+(build-1)*waist;
+    if (!tucked && y<1.21) {
+      const drape = 1-sst(.94,1.21,y);
+      row[1]=Math.max(row[1],.144+.043*drape);
+      row[2]=Math.max(row[2],.097+.022*drape);
+      row[3]=Math.max(row[3],.093+.035*drape);
+    }
+    if (heavy && y < 1.38) {
+      const sag=bell(y-1.16,.18);
+      row[1]=.184+.026*sag;
+      row[2]=.096+.146*sag;
+      row[3]=.114+.021*sag;
+      row[5]=0;
+    }
+    if (brute) {
+      row[1]+=.024*bell(y-1.39,.09);
+      row[3]+=.048*bell(y-1.44,.09);
+      row[2]+=.024*bell(y-1.35,.075);
+    }
+    row[1]+=.026*bell(y-1.455,.041);
+    row[3]+=.016*bell(y-1.39,.088);
+  }
+  const shirtShape=(p,i,j)=>{
+    const x=Math.abs(p.x), y=p.y, a=TAU*j/32;
+    const front=sst(.01,.08,-p.z), back=sst(.01,.08,p.z);
+    const tension=(y-.39*x)*83+2*Math.sin(3*a+variant)+.6*Math.cos(7*a);
+    const wrinkle=.006*Math.sin(tension)*bell(y-1.117,.09)+.003*Math.sin(8*a+y*17)*bell(y-1.29,.22);
+    const clavicle=.009*bell(y-1.423-.18*x,.018)*bell(x-.099,.074);
+    if (brute) p.y+=.058*bell(y-1.468,.087)*bell(x-.108,.072);
+    if (heavy) p.y-=front*.038*bell(y-1.186,.118);
+    const ribs=gaunt ? .004*Math.sin((y+x*.4)*126)*bell(y-1.275,.087):0;
+    p.z-=front*(clavicle+.012*bell(x-.087,.061)*bell(y-1.346,.051)+wrinkle+ribs);
+    p.z+=back*(.011*bell(x-.103,.056)*bell(y-1.384,.105)+wrinkle);
+    p.x+=Math.sign(p.x)*wrinkle*sst(.06,.15,x);
+    if (!tucked && i<2) p.y-=(i ? .005:.018)*(1+Math.sin(3*a+variant)+.65*Math.sin(11*a));
+  };
+  add(vLoft(torso,0,chestW,2.06,32,{wrap:true,shape:shirtShape}), 'shirt');
   // 襯衫門襟、口袋、翻領。沿胸口曲線分段，所有縫線隨胸腔移動。
-  if (sk.noVest && !sk.zkind) {
+  if (sk.noVest && (!sick || sk.collar)) {
     for (let i = 5; i < 12; i++) {
       const a = chest[i], b = chest[i + 1], z0 = (a[4] || 0) - a[2], z1 = (b[4] || 0) - b[2];
       trim(B.spine, 'shirt', 0.024, Math.hypot(b[0] - a[0], z1 - z0) + 0.003, 0.009,
@@ -166,6 +221,19 @@ function bodyGeometry(team, si) {
         trim(B.spine, 'shirt', 0.091, 0.027, 0.012, side * 0.086, 1.337, -0.13, -0.06, -side * 0.27);
       }
     }
+  }
+  if (sk.tie) {
+    // 歪斜領帶沿胸口垂下，尖端跟隨軀幹。
+    add(vLoft([[1.111,.003,.004,.004,-.121],[1.145,.032,.006,.006,-.124],
+      [1.31,.024,.006,.006,-.138],[1.39,.016,.006,.006,-.131],
+      [1.462,.011,.008,.008,-.099],[1.487,.021,.011,.01,-.085]],
+      0,chestW,2.4,10,{capStart:0,capEnd:0,shape:p=>{p.x+=(1.48-p.y)*.15;}}),'dark');
+  }
+  // 頸部兩側的筋從鎖骨斜向耳後。
+  if (faceOpen && sick) for (const side of [-1,1]) {
+    add(vLoft([[1.51,.012,.014,.01,-.039],[1.548,.014,.014,.012,-.032],
+      [1.594,.011,.012,.012,-.016],[1.635,.009,.01,.009,.003]],0,chestW,2,8,
+      {shape:p=>{p.x+=side*(.018+.26*(p.y-1.51));}}),'skin');
   }
   // 脖子
   add(vLoft([[1.51, 0.064, 0.054, 0.06, 0.01], [1.57, 0.056, 0.05, 0.056, 0.012], [1.61, 0.054, 0.048, 0.054, 0.012], [1.645, 0.05, 0.04, 0.05, 0.014]], 0, chestW, 2, 14, { capEnd: 0.005 }), faceOpen ? 'skin' : 'hat');
@@ -194,13 +262,13 @@ function bodyGeometry(team, si) {
     const vr = chest.filter(r => r[0] >= 1.08 && r[0] <= 1.42), g = 0.03;
     const rows = [[vr[0][0] - 0.005, ...vr[0].slice(1)], ...vr.map(r => [r[0], r[1] + g * 0.7, r[2] + g, r[3] + g, r[4] || 0]), [vr[vr.length - 1][0] + 0.012, ...vr[vr.length - 1].slice(1)]];
     rows[1][0] += 0.006; rows[rows.length - 2][0] -= 0.006;
-    add(vLoft(rows, 0, () => [[B.spine, 1]], 3, 20, { wrap: true }), 'vest');
+    add(vLoft(rows, 0, () => [[B.spine, 1]], 2.46, 26, { wrap: true }), 'vest');
     for (const side of [-1, 1]) {
       // 前後肩帶越過肩峰，扣具壓在帶上。
       const x = side * 0.114;
       add(rigid(detail(0.036, 0.021, 0.082, 4), B.spine, x, 1.482, 0.003, 0, 0, -side * 0.32), 'vest');
       for (const z of [-1, 1]) {
-        trim(B.spine, 'vest', 0.063, 0.134, 0.031, x, 1.435, z * 0.102, -z * 0.61);
+        trim(B.spine, 'vest', 0.061, 0.135, 0.033, x, 1.435, z * 0.102, -z * 0.61);
         trim(B.spine, 'gear', 0.067, 0.023, 0.034, x, 1.432, z * 0.108, -z * 0.61);
       }
       add(rigid(detail(0.026, 0.054, 0.061, 5), B.spine, side * 0.181, 1.15, 0), 'gear');
@@ -208,7 +276,7 @@ function bodyGeometry(team, si) {
     }
     for (const x of [-0.097, 0, 0.097]) {
       const z = x ? -0.149 : -0.159, turn = -x * 2.1;
-      add(rigid(detail(0.044, 0.062, 0.03, 5), B.spine, x, 1.173, z, -0.08, turn), 'gear');
+      add(rigid(detail(0.044, 0.062, 0.03, 3.5), B.spine, x, 1.173, z, -0.08, turn), 'gear');
       trim(B.spine, 'dark', 0.063, 0.035, 0.024, x, 1.239, z, 0, turn);
       trim(B.spine, 'vest', 0.086, 0.032, 0.018, x * 1.06, 1.21, z - 0.029, 0, turn);
       trim(B.spine, 'vest', 0.022, 0.084, 0.011, x * 1.07, 1.164, z - 0.03, -0.08, turn);
@@ -219,6 +287,15 @@ function bodyGeometry(team, si) {
       for (const x of [-0.075, 0, 0.075]) trim(B.spine, 'vest', 0.012, 0.023, 0.006, x, y, -0.163);
     }
     add(rigid(detail(0.061, 0.021, 0.013, 5), B.spine, 0, 1.39, -0.146, 0.34), 'dark');
+    // 插板背心上的織帶沿胸廓弧面貼合。
+    for (let i=0;i<3;i++) {
+      const y=1.278+i*.038;
+      for (const side of [-1,1]) {
+        const x=side*.064;
+        trim(B.spine,'vest',.128,.022,.012,x,y,-.154+i*.001,-.06,-side*.21);
+        for(const dx of [.032,.087])trim(B.spine,'gear',.007,.024,.01,side*dx,y,-.171+.22*dx,0,-side*.22);
+      }
+    }
     // 無線電 (左肩) + 天線
     add(rigid(detail(0.03, 0.055, 0.022, 5), B.spine, -0.15, 1.3, 0.12), 'dark');
     add(rigid(new THREE.CylinderGeometry(0.0035, 0.005, 0.3, 6), B.spine, -0.16, 1.5, 0.13, 0.08, 0, -0.07), 'dark');
@@ -242,7 +319,7 @@ function bodyGeometry(team, si) {
   }
   if (sk.pack) {
     const back = sk.ww2 ? 0.153 : 0.184;
-    add(rigid(detail(0.13, 0.16, 0.073, 6, 12, 6), B.spine, 0, 1.25, back), 'gear');
+    add(rigid(detail(0.128, 0.16, 0.073, 3.4, 16, 10), B.spine, 0, 1.25, back), 'gear');
     add(rigid(detail(0.11, 0.04, 0.05, 6), B.spine, 0, 1.11, back), 'gear');
     if (sk.ww2) for (const side of [-1, 1]) {
       trim(B.spine, 'gear', 0.039, 0.142, 0.028, side * 0.108, 1.432, 0.099, -0.53);
@@ -287,9 +364,18 @@ function bodyGeometry(team, si) {
         row[1] *= k; row[2] *= k; row[3] *= k;
       }
     }
+    for (const row of leg) {
+      const y=row[0], calf=bell(y-.34,.055);
+      row[1] *= 1 + (build-1)*bell(y-.55,.19);
+      row[3] += .008*calf;
+      row[4] = (row[4]||0) + .007*calf - .009*bell(y-.456,.068);
+    }
     const trouser = vLoft(leg, x, legW, 2.1, 16, { shape: inseam, wrap: true, reverse: true });
     const legUV = trouser.attributes.uv;
-    for (let i = 0; i < legUV.count; i++) legUV.setY(i, legUV.getY(i) * 0.86);
+    for (let i = 0; i < legUV.count; i++) {
+      if (sick) legUV.setX(i, (s>0 ? .5 : 0)+.5*legUV.getX(i));
+      legUV.setY(i, legUV.getY(i) * .86);
+    }
     add(trouser, 'pants');
     if (field) {
       const region = s < 0 && !sk.noVest ? 'dark' : 'pants';
@@ -326,27 +412,41 @@ function bodyGeometry(team, si) {
     const mass = brute ? 1.32 : heavy ? 1.09 : sk.zkind === 'screamer' ? 0.84 : sk.zkind === 'leaper' ? 0.91 : 1;
     const ring = (t, hw, fd, bd, tilt = 0) => {
       const k = 1 + (mass - 1) * (1 - sst(0.32, 0.51, t));
-      return { c: S.clone().addScaledVector(d, t), X, Z, hw: hw * k, fd: fd * k, bd: bd * k,
-        fold: tilt ? d.clone().multiplyScalar(s * tilt) : null, w: blendW(up, fo, (t - ARM_L1 + 0.055) / 0.11) };
+      const axis = S.clone().addScaledVector(d,t);
+      axis.x += s*(.008*bell(t-.045,.08)-.009*bell(t-.28,.06));
+      const muscle = k*(1+(build-1)*sst(.015,.135,t));
+      const bicep = bell(t-.16,.054), extensor = bell(t-.352,.047);
+      return { c: axis, X, Z, hw: hw * muscle, fd: (fd+.009*bicep+.006*extensor)*muscle, bd:(bd+.008*bicep)*muscle,
+        fold: tilt ? d.clone().multiplyScalar(s * tilt) : null, w: t < .092 ? blendW(B.spine, up, (t+.077)/.169) : blendW(up, fo, (t - ARM_L1 + 0.055) / 0.11) };
     };
-    add(rigid(detail(0.077 * mass, 0.069 * mass, 0.076 * mass, 2, 12, 6), B.spine, s * 0.168, 1.419, 0), 'shirt');
-    const sleeve = [ring(-0.061, 0.036, 0.038, 0.038), ring(-0.035, 0.062, 0.064, 0.062),
-      ring(0.012, 0.075, 0.075, 0.074), ring(0.065, 0.074, 0.071, 0.073), ring(0.116, 0.062, 0.063, 0.064),
+    // 袖山內緣固定於鎖骨。左右袖分別取樣，避開重複的胸前汙漬。
+    const sleeveMesh = rows => {
+      const g=loft(rows,16,{capStart:.012,wrap:true,reverse:true,shape:(p,i,j)=>{
+        const a=j*TAU/16;
+        if (i<3) p.x-=s*[.053,.032,.012][i];
+        if (i>3 && i<rows.length-1) p.y+=.006*Math.sin(a*2+i*.7+s);
+      }});
+      const uv=g.attributes.uv;
+      for(let i=0;i<uv.count;i++)uv.setXY(i, (s>0 ? .55:.04)+uv.getX(i)*.4,.1+.81*uv.getY(i));
+      return g;
+    };
+    const sleeve = [ring(-.065,.052,.057,.055), ring(-.036,.076,.071,.07),
+      ring(.012,.082,.081,.08), ring(0.065, 0.074, 0.071, 0.073), ring(0.116, 0.062, 0.063, 0.064),
       ring(0.166, 0.061, 0.068, 0.065), ring(0.208, 0.054, 0.055, 0.06, 0.01),
       ring(0.229, 0.06, 0.056, 0.062, 0.008), ring(0.249, 0.051, 0.044, 0.057),
       ring(ARM_L1, 0.052, 0.042, 0.071), ring(0.311, 0.051, 0.05, 0.056),
       ring(0.345, 0.055, 0.055, 0.053), ring(0.394, 0.046, 0.047, 0.046, -0.011),
       ring(0.417, 0.052, 0.052, 0.051, -0.01), ring(0.431, 0.043, 0.044, 0.043),
       ring(0.448, 0.047, 0.046, 0.048, 0.006), ring(0.461, 0.041, 0.04, 0.041)];
-    const bare = brute || sk.zkind === 'spitter';
+    const bare = brute || sk.zkind === 'spitter' || sk.shortSleeve || sk.zkind === 'screamer';
     if (bare) {
       // 短袖與裸臂共用袖口的頂點和權重。
-      const cut = brute ? 4 : 7;
-      add(loft(sleeve.slice(0, cut + 1), 14, { capStart: 0.011, wrap: true, reverse: true }), 'shirt');
+      const cut = brute ? 4 : (s > 0 && gaunt ? 5 : 7);
+      add(sleeveMesh(sleeve.slice(0,cut+1)), 'shirt');
       add(loft(sleeve.slice(cut, 13).concat(ring(0.445, 0.035, 0.036, 0.035), ring(0.467, 0.03, 0.033, 0.033)),
-        14, { wrap: true, reverse: true }), 'glove');
+        16, { wrap: true, reverse: true }), 'glove');
     } else {
-      add(loft(sleeve, 14, { capStart: 0.011, wrap: true, reverse: true }), 'shirt');
+      add(sleeveMesh(sleeve), 'shirt');
       add(loft([ring(0.449, 0.044, 0.046, 0.046), ring(0.458, 0.047, 0.047, 0.047),
         ring(0.482, 0.044, 0.043, 0.043), ring(0.486, 0.033, 0.033, 0.033)], 12, { capEnd: 0 }), field && !sk.ww2 ? 'vest' : 'shirt');
     }
@@ -374,7 +474,22 @@ function bodyGeometry(team, si) {
     hand(detail(0.014, 0.031, 0.016, 2.3), s * 0.018, 0.288, -0.032, -0.55, 0, -s * 0.5);
     hand(detail(0.011, 0.024, 0.012, 2.3), s * 0.037, 0.321, -0.044, sk.zkind ? -0.29 : 0.65, 0, -s * 0.42);
   }
-  BODY_GEO[key] = mergeSkin(P);
+  // 在綁定姿勢烘焙腋下、下頷、腰帶與關節接觸陰影，跟隨蒙皮移動。
+  const merged = mergeSkin(P), pos = merged.attributes.position;
+  const color = new Float32Array(pos.count*3);
+  for(let i=0;i<pos.count;i++){
+    const x=Math.abs(pos.getX(i)), y=pos.getY(i), z=pos.getZ(i);
+    let ao=1-.41*bell(y-1.55,.063)*bell(x,.092);
+    ao-=.34*bell(y-1.334,.096)*bell(x-.179,.046);
+    ao-=.23*bell(y-.964,.034)*bell(x,.18);
+    ao-=.28*bell(x,.068)*bell(y-.795,.137);
+    ao-=.18*bell(y-.448,.044)*sst(.01,.06,z);
+    if(!sk.noVest)ao-=.26*bell(y-1.074,.04);
+    ao*=.7+.3*sst(0,.16,y);
+    color.fill(Math.max(.27,ao),i*3,i*3+3);
+  }
+  merged.setAttribute('color',new THREE.BufferAttribute(color,3));
+  BODY_GEO[key] = merged;
   return BODY_GEO[key];
 }
 // 骨架 (與動畫程式使用的節點同名)
@@ -397,6 +512,6 @@ function buildSkeleton(root) {
 }
 const CHAR_SK = { CT: [], T: [], H: [] };
 function skinMat(team, si) {
-  if (!CHAR_SK[team][si]) { const m = charMat(team, si).clone(); m.skinning = true; m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'clothSk'; CHAR_SK[team][si] = m; }
+  if (!CHAR_SK[team][si]) { const m = charMat(team, si).clone(); m.skinning = true; m.vertexColors = true; m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'clothSk'; CHAR_SK[team][si] = m; }
   return CHAR_SK[team][si];
 }

@@ -54,14 +54,14 @@ const zmStanding = s => s.alive && !s.downed && !s.zmPin && !s.zCaged;
   const zs = (o) => { const sk = o.skin || PALE; return Object.assign({ zkind: 'common', face: 'zombie', head: 'none', noVest: true, gore: true, vest: [0.3, 0.3, 0.3], gear: [0.2, 0.18, 0.15], hair: [0.1, 0.09, 0.08], boots: [0.12, 0.1, 0.08], skin: sk }, o, { glove: sk, hat: o.hat || sk }); };
   const pl = c => ({ color: c, plain: true });
   const list = [
-    zs({ name: '殭屍 (上班族)', shirt: pl([0.62, 0.6, 0.52]), pants: pl([0.17, 0.17, 0.2]) }),
+    zs({ name: '殭屍 (上班族)', collar: true, tie: true, tucked: true, shirt: pl([0.62, 0.6, 0.52]), pants: pl([0.17, 0.17, 0.2]) }),
     zs({ name: '殭屍 (工人)', shirt: pl([0.22, 0.3, 0.42]), pants: pl([0.26, 0.3, 0.38]), skin: GRAY, hair: [0.3, 0.22, 0.12] }),
-    zs({ name: '殭屍 (路人)', shirt: pl([0.48, 0.34, 0.24]), pants: pl([0.3, 0.27, 0.2]), skin: BLUE }),
-    zs({ name: '殭屍 (醫護)', shirt: pl([0.42, 0.6, 0.58]), pants: pl([0.4, 0.58, 0.56]), skin: PALE, hair: [0.25, 0.18, 0.1] }),
+    zs({ name: '殭屍 (路人)', shortSleeve: true, shirt: pl([0.48, 0.34, 0.24]), pants: pl([0.3, 0.27, 0.2]), skin: BLUE }),
+    zs({ name: '殭屍 (醫護)', shortSleeve: true, shirt: pl([0.42, 0.6, 0.58]), pants: pl([0.4, 0.58, 0.56]), skin: PALE, hair: [0.25, 0.18, 0.1] }),
     zs({ name: '殭屍 (囚犯)', shirt: pl([0.78, 0.4, 0.12]), pants: pl([0.74, 0.38, 0.12]), skin: GRAY, hair: [0.02, 0.02, 0.02] }),
     zs({ name: '殭屍 (病患)', shirt: pl([0.7, 0.74, 0.76]), pants: pl([0.62, 0.66, 0.68]), skin: BLUE, hair: [0.35, 0.33, 0.3] }),
-    zs({ name: '殭屍 (警察)', shirt: pl([0.13, 0.16, 0.27]), pants: pl([0.1, 0.11, 0.16]), skin: PALE, boots: [0.04, 0.04, 0.04] }),
-    zs({ name: '殭屍 (西裝)', shirt: pl([0.09, 0.09, 0.1]), pants: pl([0.08, 0.08, 0.09]), skin: GRAY, hair: [0.2, 0.2, 0.2] }),
+    zs({ name: '殭屍 (警察)', collar: true, tucked: true, shortSleeve: true, shirt: pl([0.13, 0.16, 0.27]), pants: pl([0.1, 0.11, 0.16]), skin: PALE, boots: [0.04, 0.04, 0.04] }),
+    zs({ name: '殭屍 (西裝)', collar: true, tucked: true, tie: true, shirt: pl([0.09, 0.09, 0.1]), pants: pl([0.08, 0.08, 0.09]), skin: GRAY, hair: [0.2, 0.2, 0.2] }),
     zs({ name: '防暴屍', zvar: 'riot', shirt: pl([0.1, 0.12, 0.17]), pants: pl([0.09, 0.1, 0.13]), noVest: false, vest: [0.1, 0.1, 0.11], gear: [0.08, 0.08, 0.09], head: 'helmet', hat: [0.1, 0.1, 0.12], skin: BLUE, boots: [0.04, 0.04, 0.04] }),
     zs({ zkind: 'leaper', name: '撲咬者', shirt: pl([0.16, 0.17, 0.19]), pants: pl([0.12, 0.12, 0.14]), skin: [0.42, 0.42, 0.4], head: 'hood', hat: [0.15, 0.16, 0.18], eye: 0xff5030 }),
     zs({ zkind: 'bloater', name: '爆裂者', shirt: pl([0.5, 0.48, 0.32]), pants: pl([0.3, 0.26, 0.2]), skin: [0.52, 0.52, 0.36], scale: [1.38, 1.0, 1.42] }),
@@ -96,25 +96,27 @@ function zVoice(sr, dur, f0, f1, o = {}) {
   const src = DSP.arr(sr, dur), n = src.length, mouth = new Float32Array(n);
   const rough = o.rough ?? 0.65, lead = o.att || 0.07, crest = rand(0.23, 0.48);
   const seed = rand(0, TAU), breakAt = rand(0.48, 0.78), vib = o.vib || rand(4, 7);
-  let phase = 0, jitter = 1, strength = 1, odd = false, air = 0;
+  let phase = 0, jitter = 1, strength = 1, odd = false, air = 0, breath = 0, rasp = 0;
   for (let i = 0; i < n; i++) {
     const t = i / sr, k = i / n, rise = Math.min(1, k / crest);
     const arc = rise * (1 - k), choke = Math.exp(-(((k - breakAt) * 12) ** 2));
     const wobble = Math.sin(t * TAU * vib + seed + 3 * arc);
     const f = (f0 + (f1 - f0) * k) * (1 + 0.52 * arc - 0.16 * choke + 0.046 * wobble);
-    phase += f * jitter / sr;
+    // 不規則氣流與破音共用聲道共鳴，避免穩定的鋸齒音高。
+    breath += .0025 * (DSP.wn() - breath);
+    phase += f * jitter * (1 + clamp(breath * 2.6,-.18,.18)) / sr;
     if (phase >= 1) {
       phase -= 1; odd = !odd;
-      jitter = 1 + DSP.wn() * rough * 0.17;
+      jitter = 1 + DSP.wn() * rough * 0.35;
       strength = (odd ? 1 - rough * 0.72 : 1) * rand(0.58, 1.18);
     }
-    const pulse = phase < 0.42 ? 0.24 * Math.sin(Math.PI * phase / 0.42)
-      : phase < 0.52 ? -Math.sin(Math.PI * (phase - 0.42) / 0.1) : 0;
+    const pulse = phase < .65 ? Math.sin(TAU * phase / .65) * (1-Math.cos(TAU * phase / .65)) * .48 : 0;
     const env = Math.min(1, t / lead, (dur - t) / (o.rel || dur * 0.38));
     const open = mouth[i] = Math.min(1, 0.1 + arc * 1.45 + wobble * 0.09) * (1 - choke * 0.64);
-    air += 0.45 * (DSP.wn() - air);
-    src[i] = env * (0.52 + open * 0.48) * (pulse * strength * Math.min(1, t / (1.6 * lead))
-      + air * rough * (0.48 + Math.abs(pulse) + 0.65 * (1 - env)));
+    air += 0.38 * (DSP.wn() - air);
+    rasp += .063 * (air - rasp);
+    src[i] = env * (0.52 + open * 0.48) * (pulse * strength * Math.min(1, t / (1.8 * lead)) * (.5+.45*open)
+      + (air * .78 + rasp * 1.5) * rough * (.86 + Math.abs(pulse) + .74 * (1 - env)));
   }
   const out = zBP(src, sr, Math.max(100, f0), 1.1);
   for (const [f, q, g] of o.form || [[570, 4, 1], [1230, 5, 0.54], [2500, 5, 0.24]]) {
@@ -137,7 +139,7 @@ SFX.zBite = [4, sr => {
   return DSP.norm(a, 0.9);
 }];
 SFX.zScream = [2, sr => { const o = DSP.arr(sr, 3.4); for (let k = 0; k < 4; k++) DSP.mix(o, zVoice(sr, rand(1.6, 2.6), rand(105, 295), rand(70, 145), { rough: 0.8, att: 0.12, rel: 0.8, drive: 3, form: [[rand(700, 900), 3, 1], [rand(1500, 1900), 4, 0.7], [3000, 5, 0.3]] }), rand(0, 0.6) * sr, rand(0.5, 1)); return DSP.norm(o, 0.9); }];
-SFX.zLeap = [2, sr => zVoice(sr, 0.72, 205, 405, { rough: 0.6, att: 0.03, rel: 0.25, drive: 3, form: [[900, 3, 1], [2000, 4, 0.8], [3200, 5, 0.4]] })];
+SFX.zLeap = [2, sr => zVoice(sr, 0.72, 174, 69, { rough: 0.94, att: 0.03, rel: 0.25, drive: 3, form: [[900, 3, 1], [2000, 4, 0.8], [3200, 5, 0.4]] })];
 SFX.zRoar = [1, sr => { const o = DSP.arr(sr, 2.8); DSP.mix(o, zVoice(sr, 2.5, 58, 38, { rough: 0.9, vib: 9, att: 0.15, rel: 0.9, drive: 4, form: [[300, 2, 1], [650, 3, 0.7], [1400, 4, 0.3]] }), 0, 1); DSP.mix(o, sN(sr, 2.4, { type: 'lp', f0: 180, decay: 1.2, attack: 0.2 }), 0, 0.6); return DSP.norm(o, 0.95); }];
 SFX.zSplat = [2, sr => { const o = DSP.arr(sr, 0.9); DSP.mix(o, sN(sr, 0.6, { type: 'lp', f0: 900, f1: 200, decay: 0.25, attack: 0.005 }), 0, 1); DSP.mix(o, sGR(sr, 0.6, { count: 30, spread: 0.4, glen: 0.03, f0: 300, f1: 1500 }), 0.02 * sr, 0.5); return DSP.norm(o, 0.9); }];
 SFX.zSpit = [2, sr => { const o = DSP.arr(sr, 0.5); DSP.mix(o, sN(sr, 0.35, { type: 'bp', f0: 1400, f1: 500, q: 1.2, decay: 0.12, attack: 0.01 }), 0, 1); return DSP.norm(o, 0.8); }];
@@ -151,12 +153,89 @@ SFX.zShriek = [2, sr => {
 SFX.zFar = [4, sr => { const o = DSP.arr(sr, 3.5); const v = zVoice(sr, rand(1.5, 2.6), rand(200, 380), rand(100, 160), { rough: 0.7, att: 0.2, rel: 1, drive: 3, form: [[rand(600, 900), 3, 1], [rand(1300, 1800), 4, 0.6]] }); DSP.mix(o, v, 0, 1); DSP.mix(o, v, 0.18 * sr, 0.35); DSP.mix(o, v, 0.41 * sr, 0.15); return DSP.norm(o, 0.8); }];
 SFX.zAlarm = [1, sr => { const a = DSP.arr(sr, 2.4); let ph = 0; for (let i = 0; i < a.length; i++) { const t = i / sr, f = 640 + 380 * (0.5 - 0.5 * Math.cos(t * TAU / 1.2)); ph += f / sr; a[i] = (Math.sin(ph * TAU) + 0.21 * Math.sin(ph * TAU * 2) + 0.08 * Math.sin(ph * TAU * 3)) * Math.min(1, t / 0.05, (2.4 - t) / 0.1); } return DSP.norm(a, 0.6); }];
 SFX.zDoor = [1, sr => { const o = DSP.arr(sr, 1.2); DSP.mix(o, sM(sr, 1.1, [[92, 0.35, 1], [180, 0.25, 0.6], [410, 0.12, 0.4], [1230, 0.05, 0.2]]), 0, 1); DSP.mix(o, sN(sr, 0.3, { type: 'lp', f0: 700, decay: 0.08, attack: 0.002 }), 0, 0.8); return DSP.norm(o, 0.95); }];
+// 依角色存活狀態觸發，連線客人與主機共用，不額外傳送音訊事件。
+// 每格 2.5 秒。左聲道是非定位樂句，右聲道是可獨立定位的叫聲。
+const InfectedAudio = {
+  kinds: ['leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute'],
+  fallback: ['zLeap','zSplat','zSpit','zShriek','zZap','zRoar'],
+  clips: new Map(), live: new Set(), queue: [], sources: new Set(),
+  next: 0, retry: 0, loading: false,
+  async prepare() {
+    if (!Snd.ready || this.loading || this.clips.size || Date.now() < this.retry) return;
+    this.loading = true;
+    try {
+      const res = await fetch('assets/infected-v2.mp3');
+      if (!res.ok) throw Error(res.status);
+      const bank = await Snd.ctx.decodeAudioData(await res.arrayBuffer());
+      const size = Math.round(bank.sampleRate * 2.5);
+      if (bank.numberOfChannels !== 2 || bank.duration < 14.95) throw Error('感染者音訊不完整');
+      const split = (channel, i) => {
+        const clip = Snd.ctx.createBuffer(1, size, bank.sampleRate);
+        bank.copyFromChannel(clip.getChannelData(0), channel, size * i);
+        return clip;
+      };
+      this.kinds.forEach((k, i) => this.clips.set(k, { music: split(0,i), call: split(1,i) }));
+    } catch (err) {
+      this.clips.clear(); this.retry = Date.now() + 15000;
+      console.warn('感染者配樂載入失敗', err);
+    } finally { this.loading = false; }
+  },
+  play(clip, options) {
+    const source = Snd.playBuf(clip, options);
+    if (source) {
+      this.sources.add(source);
+      source.addEventListener('ended', () => this.sources.delete(source), { once: true });
+    }
+  },
+  clear() {
+    this.live.clear(); this.queue.length = 0; this.next = 0;
+    for (const source of this.sources) source.stop();
+    this.sources.clear();
+  },
+  tick() {
+    if (game.state !== 'live') { this.clear(); return; }
+    for (const a of actors) {
+      if (!a.zkind || a.zkind === 'common' || !this.kinds.includes(a.zkind)) continue;
+      if (!a.alive) {
+        if (this.live.delete(a)) this.queue = this.queue.filter(z => z !== a);
+        continue;
+      }
+      if (this.live.has(a)) continue;
+      this.live.add(a);
+      this.queue.push(a);
+    }
+    if (!this.queue.length || !Snd.ready || Snd.ctx.state !== 'running') return;
+    this.prepare();
+    if (this.loading || Snd.ctx.currentTime < this.next) return;
+    // 避免多隻同時生成蓋過彼此。已擊殺的敵人不再補播。
+    const a = this.queue.shift();
+    if (!a) return;
+    const clip = this.clips.get(a.zkind);
+    if (!clip) {
+      Snd.play(this.fallback[this.kinds.indexOf(a.zkind)], {vol: .85});
+    } else {
+      this.play(clip.music, {vol: .53, jitter: 0, rev: .16});
+      const pos = a.pos.clone(); pos.y += 1.45 * a.zScale;
+      this.play(clip.call, {pos, vol: 1.06, delay: .34, range: 70, curve: 1, air: 95,
+        jitter: .015, occ: false, sos: false, rev: .22});
+    }
+    this.next = Snd.ctx.currentTime + 1.95;
+    a.zCallAt = game.time + 4;
+  }
+};
 function zmSnd(a, name, vol = 0.8, range = 9) {
   if (!nearCam(a.pos, range * 6)) return;
   const chatter = name === 'zGroan' || name === 'zAlert', close = nearCam(a.pos, 7);
   const group = chatter ? 'groans' : name === 'zAttack' || name === 'zSweep' ? name : null;
   const rate = a.zkind === 'brute' ? 0.71 : a.zkind === 'leaper' ? 1.12 : 0.91 + 0.18 * ((a.zSeed || 0) % 1);
   const pos = a.pos.clone(); pos.y += a.zCrawl ? 0.45 : a.zkind === 'brute' ? 2 : 1.5;
+  if (chatter && InfectedAudio.clips.has(a.zkind)) {
+    if (game.time < a.zCallAt || InfectedAudio.queue.includes(a)) return;
+    a.zCallAt = game.time + 5;
+    InfectedAudio.play(InfectedAudio.clips.get(a.zkind).call, {pos, vol: vol * .76,
+      range: 16, air: 28, jitter: .055, group: 'infectedCalls', limit: 2});
+    return;
+  }
   Snd.play(name, { pos, vol, range, curve: 1.5, air: 18, rev: close ? 0.07 : 0.19,
     rate: group ? rate : 1, group, limit: close ? 5 : 3 });
 }
@@ -888,15 +967,17 @@ function zmPuzProp(P) {
 // ---------------------------------------------------------------------
 //  電擊者 (第五章):被隧道高壓電軌電過的感染者,靠近會蓄電放出範圍電擊,死掉時也會放電
 // ---------------------------------------------------------------------
+// 蓄力是一口逐漸撕裂的吸氣，放電保留短促的電弧劈啪聲。
 SFX.zZap = [3, sr => {
-  const n = (sr * 0.7) | 0, o = new Float32Array(n); let ph = 0;
-  for (let i = 0; i < n; i++) { const t = i / sr, env = Math.exp(-t * 6) * Math.min(1, t * 400); ph += (90 + Math.random() * 60) / sr; o[i] = (DSP.wn() * 0.55 + (ph % 1 < 0.5 ? 0.35 : -0.35) + (Math.random() < 0.015 ? DSP.wn() * 2.2 : 0)) * env; }
-  return DSP.norm(o, 0.9);
+  const a = sN(sr,.62,{type:'lp',f0:2350,f1:170,decay:.075,attack:.002});
+  DSP.mix(a,sGR(sr,.43,{count:23,spread:.29,glen:.009,f0:1000,f1:5100,q:1.2,tail:.12}),0,.81);
+  DSP.mix(a,sN(sr,.38,{type:'lp',f0:310,f1:98,decay:.105}),sr*.017,.88);
+  return DSP.fade(DSP.norm(a,.87),sr,.05);
 }];
 SFX.zZapC = [2, sr => {
-  const n = (sr * 1.0) | 0, o = new Float32Array(n); let ph = 0;
-  for (let i = 0; i < n; i++) { const t = i / sr, k = t / 1.0; ph += (70 + 380 * k * k) / sr; o[i] = ((ph % 1 < 0.5 ? 1 : -1) * 0.4 + DSP.wn() * 0.25 * k + (Math.random() < 0.01 * k ? DSP.wn() * 1.5 : 0)) * Math.min(1, k * 3) * (0.4 + 0.6 * k); }
-  return DSP.norm(o, 0.8);
+  const a = zVoice(sr,1.02,91,149,{rough:.97,att:.48,rel:.12,form:[[420,3,1],[1090,4,.58],[2130,4,.25]]});
+  DSP.mix(a,sGR(sr,.74,{count:19,spread:.64,glen:.013,f0:1300,f1:4800,q:1.2}),sr*.28,.32);
+  return DSP.fade(DSP.norm(a,.79),sr,.06);
 }];
 function zmShocker(z, tg, d, dy, dt) {
   const t = game.time;
@@ -1216,6 +1297,7 @@ function zmContact(w) {
   shadow.instanceMatrix.needsUpdate = true;
 }
 function zmWeatherStart() {
+  InfectedAudio.prepare();
   // 只在屍潮求生模式預備音樂，不延長主選單載入。
   if(!HordeMusic.buffer)setTimeout(()=>{if(isZm() && inGame())HordeMusic.prepare();},350);
   const storm = zmCh().atmos === 'storm';
@@ -1281,6 +1363,8 @@ function zmWeatherClear() {
   ZM.weather = null;
 }
 function zmClear() {
+  InfectedDamage.clear();
+  InfectedAudio.clear();
   ZM.hordeOn=false;
   HordeMusic.set(false);
   Snd.setRain(false);
@@ -1488,12 +1572,13 @@ function zmHiddenSpot(minD, maxD, ahead) {
 }
 function zmSpawnAt(z, P, rush) {
   if (!P || z.alive) return false;
+  InfectedDamage.restore(z);
   const K = ZK[z.zkind], t = game.time;
   let x = P.x + rand(-1.5, 1.5), zz = P.z + rand(-1.5, 1.5), y = groundAt(x, zz, P.y + 1.5);
   if (Math.abs(y - P.y) > 0.6 || !boxFree(x, zz, PR, y + 0.05, y + STAND_H)) { x = P.x; zz = P.z; y = P.y; }
   z.pos.set(x, y, zz); z.vel.set(0, 0, 0); z.tp = (z.tp | 0) + 1; z.inp = null; z.yaw = rand(0, TAU); z.pitch = 0;
   z.model.userData.pace = 0; z.model.userData.stepPhase = z.zSeed % 1;
-  z.zAtkAt = -10; z.zBite = false; z.zHand = z.nid % 2 ? 1 : -1;
+  z.zSwing = z.nid % 3; z.zAtkAt = -10; z.zBite = false; z.zHand = z.nid % 2 ? 1 : -1;
   z.zCrawl = z.zBornVar === 'crawler';
   const V = ZV[z.zBornVar || z.zVar];
   z.hp = V ? V.hp : Math.round(K.hp * (z.zkind === 'brute' ? zmD().bruteHp : 1)); z.alive = true; z.downed = false; z.crouch = false; z.height = STAND_H; z.eyeH = STAND_EYE; z.onGround = true;
@@ -1612,8 +1697,9 @@ function zmZombie(z, dt) {
         z.atkT = t + K.rate * rand(0.85, 1.15);
         z.zAtkAt = t; z.zHitAt = t + 0.22; z.zHitV = tg;
         z.zHand = -(z.zHand || 1);
+        z.zSwing = (z.zSwing + 1) % 3;
         z.zBite = !z.zCrawl && z.zkind === 'common' && d < 1.13 && z.zHand > 0;
-        NET.ev({ t: 'za', i: z.nid, hand: z.zHand, bite: z.zBite });
+        NET.ev({ t: 'za', i: z.nid, hand: z.zHand, swing: z.zSwing, bite: z.zBite });
         zmAttackSound(z);
       }
       if (d > 0.9) { wx = dx / d; wz = dz / d; spd = 1.5; }
@@ -1834,7 +1920,7 @@ function zmHordeFx() {
 }
 function zmBruteFx() {
   HUD.center('巨屍出現了!', '血很厚、拳頭會把人打飛 — 集中火力,邊打邊退', 4, '#ff5a3a');
-  Snd.play('zRoar', { vol: 1, rev: 0.4 }); shake = Math.max(shake, 0.35);
+  shake = Math.max(shake, 0.35);
 }
 
 // ---------------------------------------------------------------------
@@ -2026,6 +2112,7 @@ function zmGameOver() {
   zmShowOver(ZM.win);
 }
 function zmShowOver(win) {
+  InfectedAudio.clear();
   HordeMusic.set(false);
   game.state = 'over';
   $('overTitle').textContent = win ? zmCh().tag + ' ' + zmCh().name + ' — ' + zmCh().win : '全員陣亡';
@@ -2375,6 +2462,7 @@ function zmHordeActive(){
 }
 function zmTick(dt) {
   if (!isZm() || !inGame()) return;
+  InfectedDamage.tick(dt);
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
@@ -2386,12 +2474,13 @@ function zmTick(dt) {
     ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine(); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
     ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
   }
-  if (game.state !== 'live') { HordeMusic.set(false); return; }
-  if (NET.client) { HordeMusic.set(ZM.hordeOn); return; }
+  if (game.state !== 'live') { InfectedAudio.clear(); HordeMusic.set(false); return; }
+  if (NET.client) { InfectedAudio.tick(); HordeMusic.set(ZM.hordeOn); return; }
   if (!zmCine()) zmDirector(dt);
   zmSurvivors(dt); zmCageTick();
   brReviveTick();
   zmCheckEnd();
+  InfectedAudio.tick();
   ZM.hordeOn=game.state==='live' && zmHordeActive();
   HordeMusic.set(ZM.hordeOn);
 }
@@ -2498,7 +2587,7 @@ function zmCineTick(dt) {
     S.g.position.z = z; S.g.position.y = u < 1 ? Math.sin(k * 31) * 0.01 : 0;
     if (u < 1 && u > 0.3) for (let i = 0; i < 3; i++) PS.soft.spawn(new V3(S.x + rand(-1.6, 1.6), 0.15, z + S.L / 2 - rand(0, 4)), new V3(rand(-1.5, 1.5), rand(0.5, 2), rand(-3, -1)), [1, 0.62, 0.25], rand(0.08, 0.18), 0.35, 0.5, 0.9, 0.4, 0);
     if (k > (C.sndT || 0) && u < 1) { C.sndT = k + 0.6; Snd.play('zRotor', { pos: S.g.position.clone(), vol: 1, rate: 0.26, range: 50, curve: 0.9 }); }
-    if (u > 0.35 && !C.brk) { C.brk = 1; Snd.play('zScream', { vol: 0.5, rate: 2.4, rev: 0.6 }); }
+    if (u > 0.35 && !C.brk) { C.brk = 1; Snd.play('zScream', { vol: 0.5, rate: 1.12, rev: 0.6 }); }
   }
   if (C.boat) {
     const [A, B] = C.dock, u = clamp(k / 4.6, 0, 1), e = 1 - Math.pow(1 - u, 3), x = A.x + (B.x - A.x) * e, z = A.z + (B.z - A.z) * e, g = C.boat, vx = (B.x - A.x), vz = (B.z - A.z);
@@ -2662,6 +2751,13 @@ function zmGait(a, u, dt, speed, crouch) {
   u.spine.rotation.z += sway * limp * 0.18 * weight * blend;
   if (!a.zkind) {
     const breath = Math.sin(game.time * 1.72 + (a.nid || 0) * 2.1);
+    const sinceShot = game.time - (a.animShot ?? -10);
+    const recoil = sinceShot >= 0 && sinceShot < .22 && !a.reloading && sinceShot < game.time - (a.knifeAt ?? -10)
+      ? Math.sin(Math.min(1, sinceShot / .066)*1.57) * (1-sst(.05,.22,sinceShot)) : 0;
+    const scan = Math.sin(game.time*.83+(a.nid||0)*1.7);
+    u.head.rotation.y += .23 * scan ** 5 * (1-weight) * sst(.35,1.25,sinceShot);
+    u.spine.rotation.x += .048 * recoil - .074 * run * blend;
+    u.arms.rotation.x += .056 * recoil;
     u.head.rotation.x += (0.11 * run - 0.015 * breath) * blend;
     u.head.rotation.y += sway * 0.065 * weight;
     u.arms.rotation.z += weight * Math.sin(phase * TAU + 0.45) * 0.036;
@@ -2681,13 +2777,28 @@ function zmHands(a, u, phase, run, wind, reach, follow, bite, pin, scream) {
     if (a.zCrawl) {
       y = 0.23 + 0.18 * wave; z = 0.32 - 0.095 * Math.cos(phase) * side;
     }
-    const active = bite || side === a.zHand || a.zkind === 'brute';
+    if (!a.zCrawl) {
+      if (a.zkind === 'bloater') { x=side*.33; y=-.36+.05*wave; z=-.31; }
+      if (a.zkind === 'leaper') { x=side*.42; y=-.31+.12*wave; z=-.33+.14*wave; }
+      if (a.zkind === 'brute') { x=side*.36; y=-.44+.08*wave; z=-.21+.2*wave; }
+    }
+    const active = bite || a.zSwing === 2 || side === a.zHand || a.zkind === 'brute';
     const prep = active ? wind : wind * 0.3, k = active ? reach : reach * 0.40;
     x += side * prep * 0.19;
     y += prep * (0.26 - y); z += prep * (-0.19 - z);
     x += (side * (bite ? 0.17 : 0.065) - x) * k - side * follow * (bite ? 0 : 0.21);
     y += ((a.zCrawl ? 0.49 : 0.12) - y) * k - follow * 0.24;
     z += ((a.zCrawl ? 0.08 : -0.56) - z) * k;
+    // 三條軌跡都在同一個傷害判定時間伸到目標。
+    if (active && !bite && !a.zCrawl) {
+      if (a.zSwing === 0) {
+        x -= side*.21*wind; y += .28*wind+.09*reach-.15*follow;
+      } else if (a.zSwing === 1) {
+        x += side*(.18*wind-.19*follow); y += .22*follow-.25*wind;
+      } else if (a.zSwing === 2) {
+        x += side*(.1*reach+.25*follow); y -= .52*wind+.19*reach;
+      }
+    }
     if (pin) { x = side * 0.205; y = -0.11 + wave * 0.04; z = -0.40; }
     y += scream * (0.38 - y); x += side * scream * 0.13;
     solveArm(i ? u.armM.u1 : u.armM['u-1'], i ? u.armM.f1 : u.armM['f-1'], ZM_SHOULDERS[i], ZM_HAND.set(x, y, z), side);
@@ -2709,7 +2820,11 @@ function zmAnim(a, u) {
   const open = pin ? Math.sin(beat * Math.PI / 0.45) ** 2 : sst(0, 0.135, at) * (1 - sst(0.15, 0.235, at));
   const twitch = sst(0.89, 0.99, Math.sin(t * 0.83 + sd)) * Math.sin(t * 21 + sd);
   const sway = Math.sin(phase) * stride, tilt = (sd % 1 - 0.5) * 0.24;
-  if (u.face) u.face.morphTargetInfluences[0] = clamp(0.09 + 0.055 * Math.sin(t * 3 + sd) + open * (bite ? 0.91 : 0.36) + scream * 0.83, 0, 1);
+  if (u.face) {
+    const morph = u.face.morphTargetInfluences;
+    morph[0] = clamp(0.09 + 0.055 * Math.sin(t * 3 + sd) + open * (bite ? 0.91 : 0.36) + scream * 0.83, 0, 1);
+    if (morph.length > 1) morph[1] = Math.min(1-morph[0], .18+.13*Math.sin(t*2+sd)+.58*wind+.46*reach+.23*Math.abs(twitch));
+  }
   if (a.zCrawl) {
     u.arms.rotation.set(0, 0, 0);
     u.head.rotation.x += 1.12 + 0.14 * reach;
@@ -2717,10 +2832,11 @@ function zmAnim(a, u) {
     u.spine.position.y += reach * 0.11;
     u.legs.L.thigh.rotation.x *= 0.16; u.legs.R.thigh.rotation.x *= 0.16;
   } else {
-    const hunch = 0.16 + 0.08 * run + 0.09 * (sd % 1) + 0.032 * sway;
-    const lunge = reach * (bite ? 0.43 : 0.19);
+    const lean = a.zkind === 'leaper' ? .24 : a.zkind === 'bloater' ? -.1 : a.zkind === 'brute' ? .1 : 0;
+    const hunch = 0.16 + lean + 0.08 * run + 0.09 * (sd % 1) + 0.032 * sway;
+    const lunge = reach * (bite ? 0.43 : a.zSwing === 2 ? .31 : .19);
     u.spine.rotation.x += -hunch + wind * 0.13 - lunge + scream * 0.26;
-    u.spine.rotation.y += (a.zHand || 1) * (wind * 0.30 - reach * 0.22 - follow * 0.17);
+    u.spine.rotation.y += (a.zHand || 1) * (bite ? .6 : a.zSwing === 1 ? 1.36 : a.zSwing === 2 ? .16 : 1) * (wind * 0.30 - reach * 0.22 - follow * 0.17);
     u.spine.rotation.z += 0.54 * tilt + 0.035 * Math.sin(t * 1.6 + sd);
     // 讓骨盆一同前移，避免彎腰時把上衣從腰帶拉開。
     u.hips.position.z = -reach * (bite ? 0.132 : 0.057) + wind * 0.025;
@@ -3107,7 +3223,11 @@ function zmNetIn(a, d) {
 // 客人收到主機的事件
 function zmNetEv(d) {
   const A = i => actors[i] || null;
-  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; z.zBite = !!d.bite; z.zHand = d.hand || 1; if (z.alive) zmAttackSound(z); } return true; }
+  if (d.t === 'zspray') {
+    InfectedDamage.spray(new V3().fromArray(d.p), new V3().fromArray(d.d), d.h ? 'head' : 'body');
+    return true;
+  }
+  if (d.t === 'za') { const z = A(d.i); if (z) { z.zAtkAt = game.time; z.zBite = !!d.bite; z.zHand = d.hand || 1; z.zSwing = d.swing || 0; if (z.alive) zmAttackSound(z); } return true; }
   if (d.t === 'zal') { const z = A(d.i); if (z && z.alive) zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); return true; }
   if (d.t === 'zsh') { const z = A(d.i); if (z) zmShockFx(z, d.d); return true; }
   if (d.t === 'zpz') { zmPuzFromNet(d); return true; }

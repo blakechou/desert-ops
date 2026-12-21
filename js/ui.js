@@ -521,7 +521,11 @@ function headBurst(v, dir) {
 }
 function animateModel(a, dt) {
   const m = a.model, u = m.userData;
-  if (a.headGone && a.alive) { a.headGone = false; if (u.head) u.head.scale.setScalar(1); }
+  if (a.headGone && a.alive && u.head) {
+    a.headGone = false;
+    if (a.zkind === 'bloater') u.head.scale.set(.81,1,.8);
+    else u.head.scale.setScalar(1);
+  }
   const low = (a.downed || a.zCrawl) && a.alive;
   m.position.set(a.pos.x, a.pos.y + (low ? 0.3 : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
@@ -611,7 +615,7 @@ function animDeath(a, u, m, dt) {
   u.legs.L.ankle.rotation.x *= relax; u.legs.R.ankle.rotation.x *= relax;
   if (a.zkind) {
     u.hips.position.z *= relax; u.spine.position.z *= relax;
-    if (u.face) u.face.morphTargetInfluences[0] *= relax;
+    if (u.face) u.face.morphTargetInfluences.forEach((v,i,m) => { m[i] = v * relax; });
   }
   const up = 1 - fall, lim = 1 - Math.min(1, T / 1.2);
   u.hips.position.y = u.spine.position.y = 0.92 - 0.4 * buck * up * (hs ? 1.2 : 0.85);

@@ -565,13 +565,15 @@ function mergeParts(parts) {
 const CHAR_GEO = {};
 // 將經線集中在眼鼻區，後腦保留較寬的間距。嘴唇上下各保留一列供下顎變形。
 function faceGrid(lip) {
-  const angles = [0, 0.062, 0.124, 0.19, 0.26, 0.33, 0.4, 0.48, 0.58, 0.71, 0.87, 1.06, 1.29, Math.PI / 2];
+  const angles = [0, 0.045, 0.09, 0.132, 0.17, 0.21, 0.26, 0.31, 0.35, 0.39, 0.43, 0.47, 0.52, 0.58, 0.65, 0.73, 0.83, 0.95, 1.09, 1.24, 1.41, Math.PI / 2];
   const u = Array.from({ length: 11 }, (_, i) => i * 0.5 / 11);
   for (let i = 1 - angles.length; i < angles.length; i++) u.push(0.75 + Math.sign(i) * angles[Math.abs(i)] / TAU);
   const v = [0, 0.07, 0.14, 0.21, 0.28, 0.34, 0.383, 0.412, 0.43, 0.452, 0.47, 0.489,
     0.513, 0.54, 0.561, 0.579, 0.596, lip - 0.014, lip + 0.014, 0.767, 0.82, 0.87, 0.93, 1];
-  if (lip > 0.68) v.splice(17, 0, 0.645);
-  else v.splice(19, 0, 0.712);
+  v.push(.365,.398,.442,.461,.48,.501,.523,.552,.588,lip-.025,lip,lip+.026,.789);
+  v.push(lip > .68 ? .645 : .712);
+  v.sort((x,y)=>x-y);
+  for(let i=v.length-1;i>0;i--)if(v[i]-v[i-1]<.002)v.splice(i,1);
   const g = sphG(0.102, u.length - 1, v.length - 1), { position, uv } = g.attributes;
   for (let i = 0; i < position.count; i++) {
     const a = u[i % u.length], b = v[Math.floor(i / u.length)], r = 0.102 * Math.sin(b * Math.PI);
@@ -580,7 +582,11 @@ function faceGrid(lip) {
   }
   return g;
 }
-function sculptHead(geo, r) {
+function sculptHead(geo, r, sk, lip) {
+  // 固定外觀種子控制骨架比例，口鼻和眼窩仍落在臉部圖集的對應區域。
+  const id=sk.stainSeed ?? (sk.name || 'X').charCodeAt(0);
+  const cheekWidth=.045*Math.sin(id*1.33), chin=.10*Math.cos(id*.81);
+  const nose=.036*Math.sin(id*.73), brow=.021*Math.cos(id*.31);
   const P = geo.attributes.position, uv = geo.attributes.uv, bell = (d, s) => Math.exp(-0.5 * (d / s) ** 2);
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
@@ -596,8 +602,27 @@ function sculptHead(geo, r) {
     depth += 0.078 * bell(a, 0.29) * bell(v - 0.652, 0.048);
     depth += 0.31 * jaw * (1 - sst(0.82, 1, v)) * bell(a, 0.63);
     depth += 0.075 * bell(a - Math.PI, 0.82) * bell(v - 0.39, 0.15);
-    const width = 0.932 - 0.152 * jaw + 0.044 * bell(v - 0.537, 0.065);
-    P.setXYZ(i, x * width, y, z * (1 - 0.055 * front) + r * depth * clamp(z / (r * 0.2), -1, 1));
+    // 鼻唇溝、唇緣和下頷角隨頭骨轉動。顴骨下方保留軟組織凹陷。
+    const gaunt=sk.zkind && !['bloater','brute'].includes(sk.zkind);
+    const cheek=bell(a-.76,.26)*bell(v-.615,.049);
+    depth-=cheek*(gaunt ? .102 : .034);
+    depth+=.048*bell(a-.42,.19)*bell(v-.428,.017);
+    depth-=.036*bell(a-.39-(v-.62)*2,.055)*bell(v-.614,.04);
+    depth+=.044*bell(a,.27)*bell(Math.abs(v-lip)-.018,.011);
+    depth+=.047*bell(a,.31)*bell(v-.757,.042);
+    const lid=bell(a-.374,.132), orbit=v-.47+.022*(a-.37);
+    depth+=lid*(.036*bell(orbit,.012)-.027*bell(orbit+.028,.006)+.021*bell(orbit-.029,.009));
+    depth+=brow*lid*bell(orbit+.049,.028);
+    depth+=nose*bell(a,.095)*bell(v-.55,.043);
+    depth-=.045*bell(a-.116,.032)*bell(v-.582,.007);
+    depth-=.028*bell(a,.032)*bell(v-.607,.016);
+    depth-=.049*bell(a,.27)*bell(v-lip,.007);
+    depth-=.033*bell(a-.38,.063)*bell(v-lip,.014);
+    depth+=.082*bell(a,.33)*bell(v-.794,.052);
+    const width = cheekWidth*bell(v-.546,.082)+chin*bell(v-.717,.084)+.912-.118*jaw+.057*bell(v-.532,.052)+.035*bell(v-.68,.04)-(gaunt ? .067:.019)*cheek;
+    const sag = sk.zkind ? .004*Math.sin(id+5*a)*Math.sign(x)*bell(v-.63,.092)*front : 0;
+    const jawline = .012*jaw*bell(a-1.38,.65)*Math.sin(v*Math.PI);
+    P.setXYZ(i, x * width, y + sag + jawline, z * (1 - 0.055 * front) + r * depth * clamp(z / (r * 0.2), -1, 1));
   }
   geo.computeVertexNormals();
   return geo;
@@ -616,15 +641,18 @@ function smoothCranium(g) {
 }
 // 每種外觀共用一組下顎頂點。權重只作用在下唇、下巴和臉頰，不拉動頭盔或眼睛。
 function jawShape(geo, count, lip) {
-  const pos = geo.attributes.position, uv = geo.attributes.uv, open = pos.clone();
+  const pos = geo.attributes.position, uv = geo.attributes.uv, open = pos.clone(), snarl = pos.clone();
   for (let i = 0; i < count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const v = ((1 - uv.getY(i)) * ATL_S - ATL.head[1] - 6) / (ATL.head[3] - 12);
     const front = sst(0.006, 0.064, -z) * (1 - sst(0.035, 0.082, Math.abs(x)));
     const k = sst(lip - 0.012, lip + 0.016, v) * front;
     open.setXYZ(i, x * (1 - 0.045 * k), y - 0.036 * k, z + 0.016 * k);
+    const curl = front * Math.exp(-(((v-lip+.023)/.035)**2)) * (x>0 ? 1 : .53);
+    const brow = front * Math.exp(-(((v-.421)/.033)**2));
+    snarl.setXYZ(i,x*(1+.058*curl),y+.008*curl-.004*brow,z-.003*(brow+curl));
   }
-  geo.morphAttributes.position = [open];
+  geo.morphAttributes.position = [open,snarl];
 }
 function charGeometry(team, si) {
   const key = team + si; if (CHAR_GEO[key]) return CHAR_GEO[key];
@@ -655,14 +683,14 @@ function charGeometry(team, si) {
   if (sk.pack) sp.push(PART(boxG(0.26, 0.32, 0.11), 'gear', 0, 0.34, 0.2));
   G.spine = mergeParts(sp);
   const lip = sk.zkind ? (photoFace ? sk.lip : 0.625) : photoFace ? 0.655 : 0.615;
-  const head = sk.face === 'gasmask' ? sphG(0.102, 16, 12) : sculptHead(faceGrid(lip), 0.102);
+  const head = sk.face === 'gasmask' ? sphG(0.102, 16, 12) : sculptHead(faceGrid(lip), 0.102, sk, lip);
   if (sk.zkind) {
     const p = head.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const cheek = Math.exp(-(((Math.abs(x) - 0.055) / 0.021) ** 2 + ((y + 0.029) / 0.023) ** 2));
       const narrow = sk.zkind === 'bloater' ? 1.07 : sk.zkind === 'brute' ? 1.05 : 0.96;
-      p.setXYZ(i, x * narrow, y, z + 0.012 * cheek * sst(0, 0.05, -z));
+      p.setXYZ(i, x * narrow, y, z + 0.007 * cheek * sst(0, 0.05, -z));
     }
     head.computeVertexNormals();
   }
@@ -680,16 +708,28 @@ function charGeometry(team, si) {
     hd.push(PART(sphG(0.094, 16, 10), 'dark', 0, 0.109, 0.036, 0, 0, 0, 1, 1.43, 1));
     for (const s of [-1, 1]) hd.push(PART(sphG(0.034, 8, 6), 'dark', s * 0.075, 0.108, -0.012, 0.21, 0, s * 0.11, 0.61, s > 0 ? 3.6 : 2.85, 1.32));
   }
+  if(sk.zkind==='screamer'){
+    // 不等長的髮束貼近面頰，末梢收尖。
+    for(const side of [-1,1])for(let i=0;i<5;i++){
+      const length=.078+.021*Math.sin(i*8+side);
+      hd.push(PART(new THREE.CylinderGeometry(.012,.001,length*2,6),'dark',
+        side*(.07+i*.005),.17-length,-.065+i*.013,.13,.1,side*(.04*i-.08)));
+    }
+  }
   const helmet = () => {
     hd.push(PART(sphG(0.115, 20, 9, 0, TAU, 0, Math.PI * 0.53), 'hat', 0, 0.174, 0.005, 0, 0, 0, 1, 0.78, 1.1)); hd.push(PART(cylG(0.115, 0.119, 0.013, 20), 'hat', 0, 0.166, 0.005, 0, 0, 0, 1, 1, 1.12));
     for (const s of [-1, 1]) hd.push(PART(boxG(0.011, 0.125, 0.015), 'dark', s * 0.075, 0.089, -0.043, 0.38, 0, -s * 0.48));
+    for(const s of [-1,1]){
+      hd.push(PART(superEll(.012,.048,.037,3), 'gear', s*.124,.104,.004,0,0,.12*s));
+      hd.push(PART(sphG(.007,8,6), 'gear', s*.098,.166,-.058));
+    }
     // 戰術耳機 (耳罩 + 麥克風) 與頭盔側軌、後方配重袋
     for (const s of [-1, 1]) { hd.push(PART(cylG(0.042, 0.046, 0.04, 18), 'dark', s * 0.108, 0.1, 0.004, 0, 0, Math.PI / 2)); hd.push(PART(boxG(0.012, 0.03, 0.09), 'dark', s * 0.114, 0.15, 0.0)); }
     hd.push(PART(cylG(0.005, 0.005, 0.07, 6), 'dark', -0.1, 0.07, -0.05, 1.2, 0, 0)); hd.push(PART(sphG(0.011, 8, 6), 'dark', -0.085, 0.055, -0.085));
     hd.push(PART(boxG(0.08, 0.05, 0.03), 'gear', 0, 0.17, 0.13, -0.4, 0, 0));
   };
   switch (sk.head) {
-    case 'helmet': helmet(); hd.push(PART(boxG(0.154, 0.035, 0.022), 'dark', 0, 0.2, -0.117)); glass.push(PART(boxG(0.15, 0.028, 0.012), 'dark', 0, 0.2, -0.129)); break;
+    case 'helmet': helmet(); hd.push(PART(superEll(.079,.022,.014,3.8), 'dark', 0, .2, -.117)); glass.push(PART(superEll(.074,.015,.009,3.6), 'dark', 0, .2, -.127)); break;
     case 'helmetNV': helmet(); hd.push(PART(boxG(0.045, 0.05, 0.05), 'dark', 0, 0.229, -0.113)); break;
     case 'visor': helmet(); glass.push(PART(new THREE.CylinderGeometry(0.138, 0.138, 0.11, 18, 1, true, Math.PI * 0.68, Math.PI * 0.64), 'dark', 0, 0.115, 0.005)); break;
     case 'gasmask':
@@ -734,7 +774,18 @@ function charGeometry(team, si) {
   G.fore = mergeParts([PART(cylG(0.05, 0.06, 0.25, 14), 'shirt', 0, 0.125, 0), PART(cylG(0.052, 0.052, 0.04, 14), 'glove', 0, 0.245, 0), PART(boxG(0.075, 0.1, 0.06), 'glove', 0, 0.3, 0), PART(boxG(0.024, 0.055, 0.032), 'glove', 0.038, 0.28, -0.026)]);
   CHAR_GEO[key] = G; return G;
 }
-const ZEYE_MAT = {}; let ZEYE_GEO = null;
+const ZEYE_MAT = {}; let ZEYE_GEO = null, ZEYE_TEX = null;
+function infectedIris() {
+  if (ZEYE_TEX) return ZEYE_TEX;
+  const c=makeCanvas(128,64),g=c.getContext('2d');
+  g.fillStyle='#64584e';g.fillRect(0,0,128,64);
+  const pupil=g.createRadialGradient(96,32,0,96,32,19);
+  for(const [at,col] of [[0,'#131316'],[.23,'#201b1a'],[.29,'#968b72'],[.57,'#dfd7be'],[.72,'#524a40'],[1,'#837365']])pupil.addColorStop(at,col);
+  g.fillStyle=pupil;g.fillRect(76,12,40,40);
+  g.fillStyle='#fff';g.beginPath();g.arc(91,26,2.4,0,TAU);g.fill();
+  ZEYE_TEX=canvasTex(c,{srgb:true,repeat:false});
+  return ZEYE_TEX;
+}
 function buildActorModel(team, si) {
   const zsk = SKINS[team] && SKINS[team][si];
   if (GOLD.ready && !(zsk && zsk.zkind)) { const gm = goldActorModel(team, si); if (gm) return gm; }
@@ -751,18 +802,23 @@ function buildActorModel(team, si) {
   }
   const hm = mesh(G.head, sk.head, G.faceMat || mat); hm.scale.setScalar(1.07); hm.position.y = -0.006;
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
+  // 爆裂者橫向增重主要集中在腰腹，保持頭顱和眼距的比例。
+  if (zsk.zkind==='bloater') sk.head.scale.set(.81,1,.8);
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
   root.userData = { face: zsk.zkind ? hm : null, hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
   // 眼睛位置對齊照片眼窩，遠處隨霧色淡出。
   if (zsk && zsk.zkind) {
-    const c = zsk.eye || 0x918771, em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false, fog: true }));
-    if (!ZEYE_GEO) ZEYE_GEO = new THREE.SphereGeometry(0.012, 8, 6);
-    const size = zsk.eye ? 0.77 : 0.51;
+    const c = zsk.eye || 0x84776a;
+    const em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshStandardMaterial({
+      map:infectedIris(),emissiveMap:infectedIris(),color:new THREE.Color(c).multiplyScalar(.49), emissive:c, emissiveIntensity:zsk.eye ? .29 : .052, roughness:.36
+    }));
+    if (!ZEYE_GEO) ZEYE_GEO = new THREE.SphereGeometry(0.012, 14, 9);
+    const size = zsk.eye ? .73 : .64;
     const wide = zsk.zkind === 'bloater' || zsk.zkind === 'brute';
     for (const sx of [-1, 1]) {
       const e = new THREE.Mesh(ZEYE_GEO, em);
       e.position.set(sx * (wide ? 0.038 : 0.034), 0.141, -0.094);
-      e.scale.set(size, size * 0.62, 0.44); sk.head.add(e);
+      e.scale.set(size, size * .59, .34); sk.head.add(e);
     }
   }
   if (zsk && zsk.scale) { if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }

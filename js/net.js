@@ -508,6 +508,7 @@ const NET = {
     const v = actors[d.v], k = d.k >= 0 ? actors[d.k] : null; if (!v) return;
     v.alive = false; v.hp = 0; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.planting = null; v.sched = [];
     v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs; v.deathBlast = WW2_BOOM.has(d.w); v._bd = null;
+    if (d.cut && v.zkind) InfectedDamage.finish(v, d.cut);
     if (d.hs && !v.isHostage) headBurst(v, null);
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
     if (game.mode === 'war' && !v.isHostage) ww2OnKill(v, d.w, d.hs, null);
@@ -555,7 +556,7 @@ const NET = {
         if (!alive && p.alive) { p.alive = false; p.hp = 0; onPlayerDeath(null); }
         return;
       }
-      if (alive && !a.alive) { if (game.mode === 'war') ww2Corpse(a); a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
+      if (alive && !a.alive) { if (a.zDamage) InfectedDamage.restore(a); if (game.mode === 'war') ww2Corpse(a); a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
       else if (!alive && a.alive) { a.alive = false; a.deathT = 0; }
       if (tp !== a.tp) { a.tp = tp; a.netBuf = []; }
       a.netBuf.push({ t: now, x, y, z, yw, pt }); if (a.netBuf.length > 12) a.netBuf.shift();

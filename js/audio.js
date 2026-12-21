@@ -396,6 +396,7 @@ const Snd = {
     src.start(c.currentTime + delay); this.voices++;
     if (group) this.groups[group] = (this.groups[group] || 0) + 1;
     src.onended = () => { this.voices--; if (group) this.groups[group]--; };
+    return src;
   },
   gun(kind, pos, quiet) {
     if (quiet) this.play('gun_' + kind, pos ? { pos, vol: 0.9, range: 5, curve: 1.8, rev: 0.08 } : { vol: 0.75, rev: 0.06, jitter: 0.02 });

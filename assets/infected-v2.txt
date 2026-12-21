@@ -1,0 +1,21 @@
+Special infected — six original entrance cues and synthesized voices for Desert Ops
+Instrument recordings from Versilian Studios Chamber Orchestra 2 Community Edition
+https://github.com/sgossner/VSCO-2-CE
+CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+Left channel music, right channel creature calls. Leaper, bloater, spitter, screamer, shocker, brute.
+Percussion/BDrumNewhit_v5_rr1_Sum.wav
+Strings/Cello Section/spic/spic_A2_v2_RR1.wav
+Strings/Cello Section/spic/spic_B1_v2_RR1.wav
+Strings/Cello Section/spic/spic_B1_v2_RR2.wav
+Strings/Solo Contrabass/Trem/BKCtbss_Trem_E1_v2_rr1.wav
+Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr1.wav
+Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr2.wav
+Strings/Violin Section/Trem/VlnEns_Trem_A2_v2.wav
+VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav
+VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_2.wav
+VSCO 1 Percussion/drums/tenor/tenor_lower/tenor_ff_1.wav
+VSCO 1 Percussion/drums/tenor/tenor_lower/tenor_ff_2.wav
+VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_hardmall_fff.wav
+VSCO 1 Percussion/varMetal/Cymbals/susp/susp_FX_scrape_2.wav
+Brass/OldTrombone/Fall/Trombone_Fall_A#1_1.wav
+Strings/Violin Section/Trem/VlnEns_Trem_A3_v2.wav
