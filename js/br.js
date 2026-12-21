@@ -13,7 +13,7 @@ const BR_WAIT = [100, 65, 50, 38, 28];            // 每階段縮圈前的等待
 const BR_SHRINK = [60, 45, 34, 26, 20];           // 縮圈時間
 const BR_REVIVE = 5, BR_BLEED = 3;                // 救援秒數、倒地每秒流血
 const BR_DPS = [1.5, 3, 5, 8, 12];                // 圈外每秒扣血
-const BR_KINDS = { armor: 1, med: 1, ammo: 1 };
+const BR_KINDS = { armor: 1, med: 1, ammo: 1, adren: 1 };
 const BR = {
   plane: null, zone: null, planeMesh: null, zoneMesh: null, nextRing: null, spots: [], res: [], chutes: new Map(),
   winner: null, gasT: 0, mapOpen: false, startT: 0, total: 0, snapN: 0,
@@ -34,6 +34,7 @@ const BR_MATS = {};
 const BR_GEO = {};   // 戰利品幾何體共用,撿走 / 重開不會累積
 function brItemMesh(kind, id) {
   if (!BR_KINDS[kind]) return null;
+  if (kind === 'adren') return zxAdrMesh();
   if (!BR_MATS.vest) {
     BR_MATS.vest = std({ color: 0x3d4a2c, roughness: 0.9 }); BR_MATS.helm = std({ color: 0x2f3a26, roughness: 0.6, metalness: 0.2 });
     BR_MATS.med = std({ color: 0xe8e6e0, roughness: 0.5 }); BR_MATS.red = std({ color: 0xc8221c, roughness: 0.6 });
@@ -47,8 +48,9 @@ function brItemMesh(kind, id) {
   else { box(0.34, 0.2, 0.18, BR_MATS.ammo, 0, 0.1, 0); box(0.12, 0.03, 0.05, BR_MATS.brass, 0, 0.215, 0); }
   return g;
 }
-function brItemLabel(it) { if (game.mode === 'zm' && it.kind === 'med') return '急救包'; if (game.mode === 'zm' && it.kind === 'ammo') return '彈藥'; return it.kind === 'armor' ? (it.id === 'helm' ? '防彈衣 + 頭盔' : '防彈衣') : it.kind === 'med' ? '醫療包 (+60 血)' : '彈藥箱'; }
+function brItemLabel(it) { if (it.kind === 'adren') return '腎上腺素 (T 使用)'; if (game.mode === 'zm' && it.kind === 'med') return '急救包'; if (game.mode === 'zm' && it.kind === 'ammo') return '彈藥'; return it.kind === 'armor' ? (it.id === 'helm' ? '防彈衣 + 頭盔' : '防彈衣') : it.kind === 'med' ? '醫療包 (+60 血)' : '彈藥箱'; }
 function brCanTake(a, it) {
+  if (it.kind === 'adren') return game.mode === 'zm' && a.team === 'CT' && (a.zAdr | 0) < ZX_ADR_MAX;
   if (it.kind === 'armor') return a.armor < 100 || (it.id === 'helm' && !a.helmet);
   if (game.mode === 'zm' && it.kind === 'med') return a.team === 'CT' && (a.zKits | 0) < ZM_KITMAX;
   if (game.mode === 'zm' && it.kind === 'ammo') return a.team === 'CT' && [0, 1].some(s => a.weapons[s] && a.weapons[s].def.mag && a.weapons[s].res < zmFullRes(a.weapons[s], s));
@@ -57,6 +59,7 @@ function brCanTake(a, it) {
   return false;
 }
 function brTake(a, it) {
+  if (it.kind === 'adren') { a.zAdr = (a.zAdr | 0) + 1; return; }
   if (it.kind === 'armor') { a.armor = 100; if (it.id === 'helm') a.helmet = true; }
   else if (game.mode === 'zm' && it.kind === 'med') a.zKits = (a.zKits | 0) + 1;
   else if (game.mode === 'zm' && it.kind === 'ammo') { for (const s of [0, 1]) { const w = a.weapons[s]; if (w && w.def.mag) w.res = Math.min(zmFullRes(w, s), w.res + w.def.mag * (s ? 2 : 3)); } }

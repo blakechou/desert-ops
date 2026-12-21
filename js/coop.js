@@ -364,5 +364,6 @@ function zmGatesTick() {
 const zmZoneOpen = () => (ZM.gates || []).filter(G => G.open).length;
 function zmBlocked(n, pad = 0) {
   if (metroBlocked(n, pad)) return true;
-  const D = MAPDEFS[CUR_MAP]; return !!(D && D.zmZone && D.zmZone(n.x, n.z) > zmZoneOpen());
+  const D = MAPDEFS[CUR_MAP]; if (D && D.zmSpawnBlock && D.zmSpawnBlock(n)) return true;
+  return !!(D && D.zmZone && D.zmZone(n.x, n.z) > zmZoneOpen());
 }

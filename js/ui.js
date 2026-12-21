@@ -367,6 +367,7 @@ function updatePlayer(dt) {
   if (p.drop && game.mode === 'br') { brPlayerAir(p, dt); mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   if (p.veh && vehPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   if (p.gun && warGunPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
+  if (game.mode === 'zm' && p.zTur >= 0 && zxGunPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   const inVeh = !!p.veh;
   const frozen = game.state === 'freeze';
   // 拆彈 (按住 E)
@@ -390,7 +391,7 @@ function updatePlayer(dt) {
   const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
   let wx = -sy * fw + cy * st, wz = -cy * fw - sy * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   const walking = keys.ShiftLeft || keys.ShiftRight || (TOUCH.walk && (TOUCH.mx || TOUCH.my));
-  const maxSpd = (d0 ? d0.speed || 6.3 : 6.3) * (walking ? 0.52 : 1) * (p.crouch ? 0.34 : 1) * (down ? 0.5 : 1) * (p.zoom && d0 && d0.zoom === 'scope' ? 0.72 : 1);
+  const maxSpd = (d0 ? d0.speed || 6.3 : 6.3) * (walking ? 0.52 : 1) * (p.crouch ? 0.34 : 1) * (down ? 0.5 : 1) * (p.zoom && d0 && d0.zoom === 'scope' ? 0.72 : 1) * zxSpd(p);
   if (p.onGround) {
     const spd = Math.hypot(p.vel.x, p.vel.z);
     if (spd > 0) { const drop = Math.max(spd, 2.54) * 4 * dt, ns = Math.max(0, spd - drop) / spd; p.vel.x *= ns; p.vel.z *= ns; }
@@ -463,6 +464,7 @@ function updatePlayer(dt) {
   if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
   if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmPuzNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zpu' }); else zmPuzUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zxGunNear(p)) { eEdge = false; zxGunUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
@@ -659,6 +661,7 @@ function updateCamera(dt) {
   if (game.mode === 'br' && brCamera(p, dt)) return;
   if (game.mode === 'war' && p.alive && p.veh) { vehCamera(p); return; }
   if (game.mode === 'war' && p.alive && p.gun) { warGunCamera(p); return; }
+  if (game.mode === 'zm' && p.alive && p.zTur >= 0 && zxGunCamera(p)) return;
   if (p.alive) {
     // 落地時視角下沉、跑動時輕微起伏
     if (!camWasG && p.onGround) camDipV = clamp(-camAirVy * 0.13, 0, 1.3);
@@ -811,10 +814,10 @@ function render() {
   if (isZm() && inGame()) zmWeatherView();
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {

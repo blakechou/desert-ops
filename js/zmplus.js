@@ -1,0 +1,581 @@
+'use strict';
+// ======================================================================
+//  屍潮求生追加機制 (第十章起):
+//   腎上腺素 (T 使用,加速 + 補 30 血,畫面四周淡黃)、倒地時畫面四周淡紅
+//   定點格林機槍、開合橋升橋倒數、修軍卡 (零件搬運)、停好的軍卡撤離、會丟石塊的變種巨屍
+// ======================================================================
+const ZX_ADR_T = 12, ZX_ADR_MAX = 2, ZX_ADR_HP = 30, ZX_ADR_SPD = 1.3;
+const ZX_GUN_RATE = 0.055, ZX_GUN_DMG = 30, ZX_GUN_ARC = 1.75, ZX_ROCK_G = 16;
+const zxAdrOn = a => !!a && (a.zAdrT || 0) > game.time;
+const zxSpd = a => zxAdrOn(a) && game.mode === 'zm' ? ZX_ADR_SPD : 1;
+const zxDef = () => MAPDEFS[CUR_MAP] || {};
+const zxCurK = () => (ZM.pts[ZM.stage] || {}).kind;
+const zxNextK = () => (ZM.pts[ZM.stage + 1] || {}).kind;
+
+function zxClear() {
+  if (ZM.bridgeBox) { const i = boxes.indexOf(ZM.bridgeBox); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); } }
+  for (const R of ZM.rocks || []) if (R.m) scene.remove(R.m);
+  for (const a of actors) { a.zTur = -1; a.zAdrT = 0; a.zAdr = 0; a.rkWind = 0; }
+  Object.assign(ZM, { bridge: { raised: false, t0: 0, horn: 0 }, bridgeBox: null, guns: [], rocks: [], holds: new Map(), mutDone: false, hotDone: false, truckVis: null, leaves: null });
+}
+
+// ---------------------------------------------------------------------
+//  腎上腺素
+// ---------------------------------------------------------------------
+function zxAdrMesh() {
+  const g = new THREE.Group(), M = BR_MATS;
+  if (!M.adr) { M.adr = std({ color: 0xf0d040, roughness: 0.35, metalness: 0.2 }); M.adrB = std({ color: 0x2a6ad0, roughness: 0.4 }); M.adrC = std({ color: 0xe8e8e0, roughness: 0.5 }); }
+  const cyl = (r, h, m, y) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12).rotateZ(Math.PI / 2), m); o.position.y = y; o.castShadow = true; g.add(o); return o; };
+  cyl(0.045, 0.26, M.adr, 0.05); const c = cyl(0.05, 0.06, M.adrB, 0.05); c.position.x = 0.15; const t = cyl(0.03, 0.05, M.adrC, 0.05); t.position.x = -0.15;
+  const band = cyl(0.047, 0.04, M.adrB, 0.05); band.position.x = -0.03;
+  return g;
+}
+function zxAdrUse(a) {
+  if (!a || !a.alive || a.downed || a.zmPin || !(a.zAdr > 0)) return false;
+  a.zAdr--; a.hp = Math.min(100, a.hp + ZX_ADR_HP); a.zAdrT = game.time + ZX_ADR_T;
+  hintA(a, `打了一針腎上腺素 — +${ZX_ADR_HP} 血,${ZX_ADR_T} 秒內跑得更快`, 2);
+  if (a === player) { Snd.play('ammoLoad', { vol: 0.7, rate: 1.6 }); Snd.play('pickup', { vol: 0.6, rate: 0.7 }); }
+  else Snd.play('ammoLoad', { pos: a.pos.clone(), vol: 0.5, rate: 1.6, range: 5 });
+  return true;
+}
+function zxAdrKey() {
+  const p = player;
+  if (!(p.zAdr > 0)) { HUD.hint('沒有腎上腺素 — 偶爾可以在路上或殭屍身上撿到', 1.5); return; }
+  if (p.downed) { HUD.hint('倒地時不能打腎上腺素', 1.2); return; }
+  if (NET.client) { NET.send({ t: 'zad' }); p.zAdrT = game.time + ZX_ADR_T; } else zxAdrUse(p);
+}
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyT' || e.repeat || !isZm() || !inGame() || !player || !player.alive) return;
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  e.preventDefault(); zxAdrKey();
+}, true);
+// 畫面四周:腎上腺素 = 淡黃、倒地 = 淡紅 (像眼睛充血)
+function zxScreenFx() {
+  const mk = (id, col) => zmEl(id, `position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 38%,${col} 100%)`);
+  const Y = mk('zxAdrFx', 'rgba(255,226,110,.62)'), R = mk('zxDownFx', 'rgba(200,16,10,.7)');
+  const p = player, live = isZm() && inGame() && p && p.alive && !zmCine(), t = game.time;
+  const ad = live && zxAdrOn(p), dn = live && p.downed;
+  Y.style.opacity = ad ? (0.62 + 0.22 * Math.sin(t * 7)) * Math.min(1, (p.zAdrT - t) / 1.5) : 0;
+  R.style.opacity = dn ? 0.55 + 0.25 * Math.sin(t * 2.6) + (p.hp < 120 ? 0.2 : 0) : 0;
+}
+
+// ---------------------------------------------------------------------
+//  格林機槍 (MAPDEFS.zmGuns)
+// ---------------------------------------------------------------------
+function zxGunScene(root) {
+  const L = zxDef().zmGuns || []; ZM.guns = [];
+  const M = zmMats();
+  if (!M.gunB) { M.gunB = std({ color: 0x2a2e2c, metalness: 0.7, roughness: 0.4 }); M.gunO = std({ color: 0x4a5236, metalness: 0.3, roughness: 0.6 }); M.gunH = new THREE.MeshBasicMaterial({ color: 0xff6a20, transparent: true, opacity: 0 }); }
+  L.forEach((D, i) => {
+    const g = new THREE.Group(); g.position.set(D.x, D.y, D.z); root.add(g);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 0.9, 12), M.gunO); base.position.y = 0.45; g.add(base);
+    const yawG = new THREE.Group(); yawG.position.y = 1.05; g.add(yawG);
+    const pitchG = new THREE.Group(); yawG.add(pitchG);
+    lb(pitchG, 0.5, 0.42, 0.7, M.gunO, 0, 0, 0.15); lb(pitchG, 0.9, 0.06, 0.6, M.gunO, 0, 0.32, 0.25);
+    for (const s of [-1, 1]) lb(pitchG, 0.05, 0.3, 0.3, M.gunB, s * 0.32, -0.05, 0.55);
+    const barrels = new THREE.Group(); barrels.position.set(0, 0, -0.2); pitchG.add(barrels);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6).rotateX(Math.PI / 2), M.gunB); b.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.75); barrels.add(b); }
+    for (const z of [-0.2, -1.3]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12).rotateX(Math.PI / 2), M.gunB); r.position.z = z; barrels.add(r); }
+    const heat = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 10, 1, true).rotateX(Math.PI / 2), M.gunH.clone()); heat.position.z = -0.8; barrels.add(heat);
+    const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.9); flash.position.set(0, 0, -1.65); flash.visible = false; barrels.add(flash);
+    ZM.guns.push({ i, D, x: D.x, y: D.y, z: D.z, yaw: D.yaw, pitch: 0, user: null, heat: 0, over: 0, firing: false, acc: 0, spin: 0, trT: 0, g, yawG, pitchG, barrels, heatM: heat.material, flash });
+  });
+}
+const zxGunPivot = G => new V3(G.x, G.y + 1.05, G.z);
+const zxGunSeat = G => { const f = fwd(G.D.yaw, 0); return new V3(G.x - f.x * 1.15, G.y, G.z - f.z * 1.15); };
+function zxGunMuzzle(G) { const d = fwd(G.yaw, G.pitch), o = zxGunPivot(G).addScaledVector(d, 1.75); return [o, d]; }
+function zxGunNear(a) {
+  if (!ZM.guns || !a.alive || a.downed) return null;
+  for (const G of ZM.guns) { const s = zxGunSeat(G); if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 1.6 && Math.abs(a.pos.y - s.y) < 0.9) return G; }
+  return null;
+}
+function zxGunMount(a, G) {
+  if (G.user && G.user !== a && G.user.alive) { if (G.user.isBot && !a.isBot) zxGunLeave(G.user); else { hintA(a, G.user.name + ' 正在操作這挺機槍', 1.5); return false; } }
+  if (a.zTur >= 0) zxGunLeave(a);
+  G.user = a; a.zTur = G.i; a.zoom = 0; a.reloading = false; a.yaw = G.yaw; a.pitch = G.pitch; a.vel.set(0, 0, 0); a.zTurF = false;
+  if (a === player) HUD.hint('格林機槍:滑鼠瞄準 · 按住左鍵掃射 · 槍管過熱要停一下 · E 離開', 4);
+  return true;
+}
+function zxGunLeave(a) { const G = ZM.guns && ZM.guns[a.zTur]; if (G && G.user === a) { G.user = null; G.firing = false; } a.zTur = -1; a.zTurF = false; }
+function zxGunUse(p) {
+  if (p.zTur >= 0) { zxGunLeave(p); if (NET.client) NET.send({ t: 'ztu', g: -1 }); return true; }
+  const G = zxGunNear(p); if (!G) return false;
+  if (NET.client) { if (G.user && G.user !== p && !G.user.isBot) { HUD.hint(G.user.name + ' 正在操作這挺機槍', 1.5); return true; } p.zTur = G.i; p.zTurLock = game.time + 1.2; G.user = p; p.yaw = G.yaw; p.pitch = 0; HUD.hint('格林機槍:滑鼠瞄準 · 按住左鍵掃射 · 槍管過熱要停一下 · E 離開', 4); NET.send({ t: 'ztu', g: G.i, y: r2n(p.yaw), p: 0, f: 0 }); return true; }
+  return zxGunMount(p, G);
+}
+// 玩家操作 (ui.js updatePlayer 裡呼叫;回傳 true 代表這格不做一般移動)
+function zxGunPlayer(p, dt) {
+  const G = ZM.guns && ZM.guns[p.zTur];
+  if (!G || !p.alive || p.downed || p.zmPin || zmCine()) { if (G || p.zTur >= 0) { zxGunLeave(p); if (NET.client) NET.send({ t: 'ztu', g: -1 }); } return false; }
+  if (eEdge) { eEdge = false; zxGunUse(p); return true; }
+  p.yaw = G.D.yaw + clamp(angDiff(G.D.yaw, p.yaw), -ZX_GUN_ARC, ZX_GUN_ARC); p.pitch = clamp(p.pitch, -0.55, 0.6);
+  G.yaw = p.yaw; G.pitch = p.pitch;
+  const s = zxGunSeat(G); p.pos.set(s.x, s.y, s.z); p.vel.set(0, 0, 0); p.onGround = true; setCrouch(p, false);
+  const want = !!mouse.left && game.state === 'live';
+  p.zTurF = want; if (!NET.client) G.firing = want && game.time >= G.over;
+  if (NET.client && game.time > (p.zTurSend || 0)) { p.zTurSend = game.time + 0.066; NET.send({ t: 'ztu', g: G.i, y: r2n(G.yaw), p: r2n(G.pitch), f: want ? 1 : 0 }); }
+  return true;
+}
+function zxGunCamera(p) {
+  const G = ZM.guns && ZM.guns[p.zTur]; if (!G) return false;
+  const P = zxGunPivot(G), d = fwd(G.yaw, G.pitch), f0 = fwd(G.yaw, 0);
+  camera.position.set(P.x - f0.x * 1.7, P.y + 1.35 - d.y * 0.5, P.z - f0.z * 1.7);
+  camera.lookAt(P.x + d.x * 60, P.y + d.y * 60 + 0.5, P.z + d.z * 60);
+  return true;
+}
+// 主機:開火 (所有使用者)
+function zxGunHost(dt) {
+  const t = game.time;
+  for (const G of ZM.guns || []) {
+    const u = G.user;
+    if (u && (!u.alive || u.downed || u.zmPin || u.zTur !== G.i)) { if (u.zTur === G.i) u.zTur = -1; G.user = null; }
+    if (G.user && G.user.isRemote) { G.firing = !!G.user.zTurF && t >= G.over; if (t - (G.user.zTurSeen || 0) > 1.2) G.firing = false; }
+    if (!G.user) G.firing = false;
+    if (G.firing && t < G.over) G.firing = false;
+    if (G.firing) {
+      G.acc += dt;
+      while (G.acc >= ZX_GUN_RATE) {
+        G.acc -= ZX_GUN_RATE; G.heat += 0.0115;
+        const [o, d] = zxGunMuzzle(G); d.x += rand(-0.018, 0.018); d.y += rand(-0.014, 0.014); d.z += rand(-0.018, 0.018); d.normalize();
+        const r = traceShot(G.user, o, d, 130);
+        if (r.hit && r.hit.actor.zkind) applyDamage(r.hit.actor, G.user, ZX_GUN_DMG * (r.hit.part === 'head' ? 1.6 : 1), r.hit.part, '格林機槍', 1, d, true);
+        else if (r.wall && Math.random() < 0.3) fxImpact(r.end.clone(), r.wall.n || new V3(0, 1, 0), r.wall.box && r.wall.box.mat);
+        if (Math.random() < 0.5) addTracer(o.clone(), r.end);
+        if (G.heat >= 1) { G.heat = 1; G.over = t + 2.6; G.firing = false; if (G.user) hintA(G.user, '槍管過熱了!等它冷卻…', 1.6); break; }
+      }
+    } else { G.acc = 0; }
+    if (!G.firing) G.heat = Math.max(0, G.heat - dt * (t < G.over ? 0.36 : 0.3));
+  }
+}
+// 畫面:轉向、槍管轉動、火光、聲音 (主機與客人都做)
+function zxGunVis(dt) {
+  const t = game.time;
+  for (const G of ZM.guns || []) {
+    const mine = G.user === player && player.zTur === G.i;
+    const fire = mine ? (NET.client ? player.zTurF && t >= G.over : G.firing) : G.firing;
+    if (!G.user && !fire) { G.yaw += angDiff(G.yaw, G.D.yaw) * Math.min(1, dt * 1.5); G.pitch *= 1 - Math.min(1, dt * 1.5); }
+    G.yawG.rotation.y = G.yaw - G.D.yaw + G.D.yaw; G.g.rotation.y = 0; G.pitchG.rotation.x = G.pitch;
+    G.spin = Math.min(1, Math.max(0, G.spin + (fire ? dt * 4 : -dt * 1.2)));
+    G.barrels.rotation.z += dt * 40 * G.spin;
+    G.heatM.opacity = Math.max(0, G.heat - 0.35) * 0.9;
+    G.flash.visible = fire && Math.random() < 0.7; if (G.flash.visible) { G.flash.material.rotation = Math.random() * TAU; G.flash.scale.setScalar(rand(0.6, 1.1)); }
+    if (fire && t > G.trT) {
+      G.trT = t + 0.075;
+      const [o] = zxGunMuzzle(G);
+      Snd.play('gun_m249', { pos: o.clone(), vol: mine ? 0.75 : 1, range: 30, curve: 1.1, rev: 0.25, rate: rand(1.1, 1.25), group: 'zxGun', limit: 4 });
+      if (NET.client || !mine) { const [oo, d] = zxGunMuzzle(G); d.x += rand(-0.02, 0.02); d.y += rand(-0.015, 0.015); d.normalize(); const w = rayWorld(oo, d, 130); addTracer(oo.clone(), oo.clone().addScaledVector(d, w ? w.t : 130)); }
+      if (mine) shake = Math.max(shake, 0.05);
+      if (Math.random() < 0.4) PS.soft.spawn(o.clone(), new V3(rand(-0.3, 0.3), rand(0.3, 0.8), rand(-0.3, 0.3)), [0.6, 0.58, 0.55], rand(0.3, 0.6), 0.25, 1.2, 0.5, -0.02, 0.6);
+    }
+  }
+}
+// 電腦操作機槍:瞄準最近、看得到的殭屍
+function zxBotGun(b, dt) {
+  const G = ZM.guns && ZM.guns[b.zTur];
+  if (!G || b.downed || b.zmPin || !b.alive) { zxGunLeave(b); return false; }
+  const cover = zxBridgeRun() && ZM.finEnd - game.time > 70;
+  if (!cover && (zxBridgeRun() || zxNextK() !== 'bridge')) { zxGunLeave(b); b.curGoal = null; b.path = null; return false; }
+  const s = zxGunSeat(G); b.pos.set(s.x, s.y, s.z); b.vel.set(0, 0, 0); b.onGround = true;
+  const t = game.time, P = zxGunPivot(G);
+  if (t > (b.zgScan || 0)) {
+    b.zgScan = t + 0.25; let best = null, bd = 75;
+    for (const z of actors) if (z.zkind && z.alive) {
+      const dx = z.pos.x - P.x, dz = z.pos.z - P.z, d = Math.hypot(dx, dz);
+      if (d < bd && Math.abs(angDiff(G.D.yaw, yawTo(dx, dz))) < ZX_GUN_ARC && los(P.x, P.y, P.z, z.pos.x, z.pos.y + 1.1, z.pos.z)) { bd = d; best = z; }
+    }
+    b.zgT = best;
+  }
+  const z = b.zgT;
+  if (z && z.alive) {
+    const dx = z.pos.x - P.x, dz = z.pos.z - P.z, d = Math.hypot(dx, dz), gy = yawTo(dx, dz), gp = Math.atan2(z.pos.y + 1.0 * (z.zScale || 1) - P.y, d);
+    G.yaw += clamp(angDiff(G.yaw, gy), -3.2 * dt, 3.2 * dt); G.pitch += clamp(gp - G.pitch, -2.5 * dt, 2.5 * dt);
+    G.firing = Math.abs(angDiff(G.yaw, gy)) < 0.12 && t >= G.over && G.heat < (G.cool ? 0.4 : 0.97);
+    if (G.heat > 0.9) G.cool = 1; else if (G.heat < 0.4) G.cool = 0;
+  } else G.firing = false;
+  b.yaw = G.yaw; b.pitch = G.pitch; b.target = null; b.targetVis = false;
+  moveActor(b, 0);
+  return true;
+}
+
+// ---------------------------------------------------------------------
+//  開合橋:按下升橋鈕後 2 分鐘升起;還在西岸的人會被關在那頭
+// ---------------------------------------------------------------------
+const zxBridgeRun = () => zxCurK() === 'bridge' && !!ZM.finEnd && !(ZM.bridge && ZM.bridge.raised);
+function zxBridgeScene(root) {
+  const B = zxDef().zmBridge; ZM.leaves = null; if (!B) return;
+  const [g0, g1] = B.gap, W = B.z[1] - B.z[0] + 1, half = (g1 - g0) / 2;
+  const M = MATS, deckM = MATS.stDeck || MATS.concrete;
+  const leaf = (x, s) => {
+    const p = new THREE.Group(); p.position.set(x, 0, 0); root.add(p);
+    const slabM = new THREE.Mesh(new THREE.BoxGeometry(half, 1.2, W), M.stConc || MATS.concrete); slabM.position.set(s * half / 2, -0.6, 0); slabM.castShadow = slabM.receiveShadow = true; p.add(slabM);
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(half, W - 1), deckM); top.rotation.x = -Math.PI / 2; top.position.set(s * half / 2, 0.012, 0); p.add(top);
+    for (const z of [B.z[0] + 0.1, B.z[1] - 0.1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(half, 1.0, 0.12), M.stSteel || MATS.metalCap); r.position.set(s * half / 2, 0.5, z); p.add(r); }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, W - 1), M.stYel || MATS.metalCap); stripe.position.set(s * (half - 0.2), 0.03, 0); p.add(stripe);
+    return p;
+  };
+  const lamps = [];
+  for (const x of [g0 - 1, g1 + 1]) for (const z of [B.z[0] - 0.4, B.z[1] + 0.4]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x401010 })); m.position.set(x, 1.6, z); root.add(m); lamps.push(m); }
+  ZM.leaves = { w: leaf(g0, 1), e: leaf(g1, -1), lamps };
+  if (ZM.bridge && ZM.bridge.raised) zxBridgeBlock();
+}
+function zxBridgeAnim(t) {
+  const L = ZM.leaves, B = ZM.bridge; if (!L || !B) return;
+  const k = B.raised ? clamp((t - B.t0) / 7, 0, 1) : 0, a = (1 - Math.cos(k * Math.PI)) / 2 * 1.2;
+  L.w.rotation.z = a; L.e.rotation.z = -a;
+  const run = zxBridgeRun(), on = (run || (B.raised && k < 1)) && Math.sin(t * 9) > 0;
+  for (const m of L.lamps) m.material.color.setHex(on ? 0xff3010 : 0x401010);
+  if (run && t > B.horn) { B.horn = t + (ZM.finEnd - t < 30 ? 2.2 : 6); Snd.play('zAlarm', { pos: new V3(0, 4, 0), vol: 1, range: 90, curve: 0.8, rate: 0.42, rev: 0.5 }); }
+  if (B.raised && k < 1 && t > (B.grind || 0)) { B.grind = t + 0.8; Snd.play('metroRumble', { pos: new V3(0, 2, 0), vol: 0.9, range: 90, curve: 0.8, rate: 0.6, rev: 0.4 }); }
+}
+function zxBridgeBlock() {
+  const B = zxDef().zmBridge; if (!B || ZM.bridgeBox) return;
+  ZM.bridgeBox = { min: { x: B.gap[0], y: 0, z: B.z[0] - 0.6 }, max: { x: B.gap[1], y: 14, z: B.z[1] + 0.6 }, mat: 'concrete' };
+  boxes.push(ZM.bridgeBox); buildCollisionGrid();
+}
+function zxBridgeFx(fin) {
+  ZM.finEnd = fin; ZM.finT0 = game.time; ZM.bridge.horn = 0;
+  HUD.center('升橋倒數開始!', `大橋 ${Math.round(fin - game.time)} 秒後升起 — 所有人衝過橋中段到東岸!留在西岸的人會跟屍群一起被關在那頭`, 6, '#ff6a4a');
+  Snd.play('zScream', { vol: 0.8, rev: 0.5 });
+}
+// 主機:時間到 (或大家都過橋了) 就升橋
+function zxBridgeHost() {
+  const B = ZM.bridge, D = zxDef().zmBridge; if (!B || !D || zxCurK() !== 'bridge' || B.raised) return;
+  const sv = zmSv().filter(s => s.alive), over = s => s.pos.x > D.gap[1] + 1.5;
+  const all = sv.length && sv.every(over);
+  if (ZM.finEnd && !all) return;
+  if (ZM.finEnd) { ZM.finEnd = 0; zmAlarmOff(); }
+  zxBridgeRaise();
+}
+function zxBridgeRaise() {
+  const B = ZM.bridge, D = zxDef().zmBridge; if (B.raised) return;
+  B.raised = true; B.t0 = game.time;
+  const lost = [];
+  for (const a of actors) {
+    if (!a.alive) continue;
+    if (a.pos.x > D.gap[0] - 0.5 && a.pos.x < D.gap[1] + 0.5 && Math.abs(a.pos.z) < 8) { a.pos.x = a.team === 'CT' ? D.gap[1] + 1.2 : D.gap[0] - 1.2; a.vel.set(0, 0, 0); a.tp = (a.tp | 0) + 1; }
+    if (a.team === 'CT' && a.pos.x < D.gap[0]) lost.push(a);
+  }
+  zxBridgeBlock();
+  for (const a of lost) { if (a.zTur >= 0) zxGunLeave(a); killActor(a, null, '被關在西岸'); }
+  const msg = lost.length ? `大橋升起了 — ${lost.map(a => a.name).join('、')} 被關在西岸的屍群裡…` : '大橋升起了!西岸的屍群被擋在斷開的橋面另一頭';
+  HUD.center('', msg, 5, lost.length ? '#ff7a5a' : '#9fe86a'); NET.ev({ t: 'hi', s: msg, d: 5 });
+  ZM.hordeLeft = 0; ZM.hordeT = game.time + 40;
+}
+function stSpawnBlock(n) {
+  const B = ZM.bridge, D = zxDef().zmBridge; if (!B || !D) return false;
+  if (!B.raised) return zxCurK() === 'bridge' || ZM.stage < 2 ? n.x > D.gap[0] : false;
+  if (n.x < D.gap[1] + 4) return true;
+  return stZone(n.x, n.z) === 3 && zmZoneOpen() < 1;
+}
+
+// ---------------------------------------------------------------------
+//  修軍卡:發動機、輪胎、兩桶汽油 (ZM_COLL.parts;位置固定在 MAPDEFS.zmParts)
+// ---------------------------------------------------------------------
+const ZX_PART = { engine: ['發動機', '裝上了發動機'], tire: ['輪胎', '換上了輪胎'], fuel: ['汽油桶', '加了一桶汽油'] };
+const zxPartName = c => (ZX_PART[c && c.type] || ZX_PART.fuel)[0];
+function zxPartsStart(P) {
+  const L = zxDef().zmParts; if (!L) return false;
+  ZM.cans = L.map(q => ({ x: q.p[0], y: topGround(q.p[0], q.p[1]), z: q.p[1], carrier: null, type: q.type }));
+  ZM.fuel = { P, need: ZM.cans.length, got: 0 }; ZM.hordeT = game.time + 8;
+  zmFuelFx(); return true;
+}
+function zxPartsLeft() { const n = {}; for (const c of ZM.cans || []) n[c.type] = (n[c.type] || 0) + 1; return n; }
+function zxPartMesh(type) {
+  const M = zmMats(), g = new THREE.Group();
+  if (!M.partE) { M.partE = std({ color: 0x5a6266, metalness: 0.7, roughness: 0.4 }); M.partE.emissive = new THREE.Color(0xffffff); M.partE.emissiveIntensity = 0; M.partT = std({ color: 0x1a1a1a, roughness: 0.9 }); M.partT.emissive = new THREE.Color(0xffffff); M.partT.emissiveIntensity = 0; }
+  let m;
+  if (type === 'engine') {
+    m = M.partE.clone();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.46), m); b.position.y = 0.24; b.castShadow = true; g.add(b);
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.34), m); h.position.y = 0.5; g.add(h);
+    for (const x of [-0.18, 0, 0.18]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8), M.canM); c.position.set(x, 0.62, 0); g.add(c); }
+  } else if (type === 'tire') {
+    m = M.partT.clone();
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.17, 10, 18), m); t.position.y = 0.57; t.castShadow = true; g.add(t);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 12).rotateX(Math.PI / 2), M.partE); hub.position.y = 0.57; g.add(hub);
+  } else return zmCanMesh('fuel');
+  g.userData.m = m; scene.add(g); return g;
+}
+// 軍卡:停在上車點北邊,缺的零件看得出來;引擎發動後震動冒煙
+function zxTruckScene(root) {
+  const E = (zxDef().zmTruck || {}).E; if (!E || !zmCh().parked) return;
+  const g = zmMilTruck(); ZM.truck = g; ZM.truckOff = 4.2;
+  g.position.set(E[0], topGround(E[0], E[1]), E[1] + ZM.truckOff);
+  const M = zmMats();
+  let wheel = null; for (const c of g.children) if (c.geometry && c.geometry.type === 'CylinderGeometry' && Math.abs(c.position.x + 2.8) < 0.01 && c.position.z > 1) wheel = c;
+  const hood = new THREE.Group(); hood.position.set(3.4, 1.8, 0); g.add(hood); lb(hood, 1.0, 0.06, 2.3, M.milB, 0.5, 0, 0);
+  const engine = lb(g, 0.9, 0.6, 1.4, M.partE || M.milK, 3.9, 1.25, 0);
+  const cans = new THREE.Group(); g.add(cans);
+  for (const z of [-0.5, 0.5]) { const c = zmCanMesh('fuel'); scene.remove(c); c.position.set(-3.85, 0.9, z); c.rotation.y = Math.PI / 2; cans.add(c); }
+  const jack = lb(g, 0.3, 0.5, 0.3, M.milK, -2.8, 0.25, 1.1);
+  ZM.truckVis = { g, wheel, hood, engine, cans, jack };
+  zxTruckParts();
+}
+function zxTruckParts() {
+  const V = ZM.truckVis; if (!V) return;
+  const P = ZM.pts.find(p => p.kind === 'parts'), done = !P || ZM.stage >= P.i;
+  const left = done ? {} : ZM.fuel && ZM.fuel.P.kind === 'parts' ? zxPartsLeft() : { engine: 1, tire: 1, fuel: 2 };
+  const ok = k => !left[k];
+  if (V.wheel) V.wheel.visible = ok('tire'); V.jack.visible = !ok('tire');
+  V.engine.visible = ok('engine'); V.hood.rotation.z = ok('engine') ? 0 : 1.1;
+  V.cans.children.forEach((c, i) => { c.visible = (2 - (left.fuel || 0)) > i; });
+}
+function zxTruckTick(dt) {
+  const P = ZM.pts[ZM.pts.length - 1], g = ZM.truck; if (!P || !g) return;
+  const t = game.time, run = ZM.stage >= ZM.pts.length - 1;
+  let x = P.x;
+  if (ZM.outro) { const q = Math.max(0, t - ZM.outro.t0 - 0.6); x = P.x + q * q * 3.5; }
+  g.visible = true; g.position.set(x, P.y + (run ? Math.sin(t * 31) * 0.012 : 0), P.z + (ZM.truckOff || 0)); g.rotation.y = 0;
+  zxTruckParts();
+  if (run && Math.random() < (ZM.outro ? 0.7 : 0.35)) PS.soft.spawn(new V3(x - 3.6, P.y + 0.4, P.z + (ZM.truckOff || 0) - 1), new V3(rand(-1, 0), rand(0.3, 0.9), rand(-0.3, 0.3)), [0.35, 0.34, 0.32], rand(0.5, 1.0), 0.45, 2.2, 0.5, 0, 0.6);
+  if (run && t > (ZM.truckSnd || 0) && nearCam(g.position, 90)) { ZM.truckSnd = t + 0.9; Snd.play('zRotor', { pos: g.position.clone(), vol: 1, rate: ZM.outro ? 0.5 : 0.33, range: 45, curve: 1 }); }
+}
+const zmTruckTxt = () => Object.assign({ on: null, hold: '軍方車隊還有 {s} 秒抵達 — 守住檢查站!', ready: ['軍方卡車來了!', '等卡車停好,所有活著的隊友跑到卡車旁邊 (黃圈) — 30 秒後就出發'], outro: '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' }, zmCh().truckTxt);
+
+// ---------------------------------------------------------------------
+//  變種巨屍:比巨屍大一圈,會舉起石塊往人丟
+// ---------------------------------------------------------------------
+function zxMakeMut() {
+  if (ZK.mutSkin == null) return null;
+  const a = makeActor('變種巨屍', 'T', true, ZK.mutSkin);
+  zmInitLook(a, ZK.mutSkin); a.zBornVar = ''; a.squad = 100; a.model.visible = false; a.weapons = [null, null, null, null, null];
+  actors.push(a); return a;
+}
+function zxMutSpawn() {
+  const z = actors.find(a => a.zMut); if (!z || z.alive) return true;
+  if (!zmSpawnAt(z, zmHiddenSpot(26, 48, true), true)) return false;
+  z.hp = Math.round(6400 * zmD().bruteHp); z.rkCD = game.time + 4; z.rkWind = 0;
+  zxMutFx(); NET.ev({ t: 'zmu' }); return true;
+}
+function zxMutFx() {
+  HUD.center('變種巨屍出現了!', '牠會舉起石塊砸人 — 看到牠舉起手就找掩護,集中火力打牠!', 5, '#ff4a2a');
+  Snd.play('zRoar', { vol: 1, rev: 0.5, rate: 0.7 }); shake = Math.max(shake, 0.5);
+}
+// 由 zmZombie 呼叫 (主機);回傳 true 代表這一格已經處理完
+function zxMutant(z, tg, d, dx, dz, dy, dt) {
+  const t = game.time;
+  if (z.rkWind) {
+    z.yaw += clamp(angDiff(z.yaw, yawTo(dx, dz)), -5 * dt, 5 * dt);
+    z.vel.x *= 0.7; z.vel.z *= 0.7; moveActor(z, dt);
+    if (t >= z.rkWind) { z.rkWind = 0; zxRockThrow(z, tg); }
+    return true;
+  }
+  if (z.see && d > 7 && d < 46 && t > (z.rkCD || 0) && t > (z.stunT || 0)) {
+    z.rkWind = t + 1.1; z.rkCD = t + rand(3.5, 5); z.zAtkAt = t; z.zHand = 1;
+    zxRockHold(z); NET.ev({ t: 'zrw', i: z.nid });
+    zmSnd(z, 'zAlert', 1, 14);
+    return true;
+  }
+  return false;
+}
+function zxRockMesh() {
+  const M = zmMats();
+  if (!M.rock) M.rock = std({ color: 0x6a6258, roughness: 0.95, flatShading: true });
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), M.rock); m.scale.set(1, 0.8, 0.9); m.castShadow = true; scene.add(m); return m;
+}
+const zxHand = z => new V3(z.pos.x, z.pos.y + 2.25 * (z.zScale || 1), z.pos.z);
+function zxRockHold(z) { if (!ZM.holds) ZM.holds = new Map(); if (ZM.holds.has(z)) return; ZM.holds.set(z, { m: zxRockMesh(), t0: game.time }); }
+function zxRockDrop(z) { const H = ZM.holds && ZM.holds.get(z); if (H) { scene.remove(H.m); ZM.holds.delete(z); } }
+function zxRockThrow(z, tg) {
+  zxRockDrop(z);
+  if (!tg || !tg.alive) return;
+  const o = zxHand(z), d = Math.hypot(tg.pos.x - o.x, tg.pos.z - o.z), T = clamp(d / 21, 0.65, 2.1);
+  const tx = tg.pos.x + tg.vel.x * T * 0.6, tz = tg.pos.z + tg.vel.z * T * 0.6, ty = tg.pos.y + 0.6;
+  const v = new V3((tx - o.x) / T, (ty - o.y + 0.5 * ZX_ROCK_G * T * T) / T, (tz - o.z) / T);
+  zxRockAdd(o, v, z, true);
+  NET.ev({ t: 'zrk', i: z.nid, p: [r2n(o.x), r2n(o.y), r2n(o.z)], v: [r2n(v.x), r2n(v.y), r2n(v.z)] });
+}
+function zxRockAdd(o, v, by, host) {
+  (ZM.rocks || (ZM.rocks = [])).push({ p: o.clone(), v: v.clone(), by, host, m: zxRockMesh(), t0: game.time });
+  Snd.play('zSweep', { pos: o.clone(), vol: 1, range: 12, rate: 0.5 });
+}
+function zxRockTick(dt) {
+  const L = ZM.rocks || [];
+  for (let i = L.length - 1; i >= 0; i--) {
+    const R = L[i], o = R.p.clone();
+    R.v.y -= ZX_ROCK_G * dt; R.p.addScaledVector(R.v, dt);
+    R.m.position.copy(R.p); R.m.rotation.x += dt * 6; R.m.rotation.z += dt * 4;
+    const seg = R.p.clone().sub(o), len = seg.length(); let hit = null;
+    if (len > 1e-4) { seg.divideScalar(len); const w = rayWorld(o, seg, len); if (w) hit = o.clone().addScaledVector(seg, Math.max(0, w.t - 0.2)); }
+    if (!hit && R.host) for (const s of zmSv()) if (s.alive && Math.hypot(s.pos.x - R.p.x, s.pos.z - R.p.z) < 0.9 && R.p.y > s.pos.y - 0.2 && R.p.y < s.pos.y + 2) { hit = R.p.clone(); break; }
+    if (!hit && (R.p.y < -20 || game.time - R.t0 > 6)) hit = R.p.clone();
+    if (hit) { L.splice(i, 1); scene.remove(R.m); zxRockBoom(hit, R); }
+  }
+  if (ZM.holds) for (const [z, H] of ZM.holds) {
+    if (!z.alive || game.time - H.t0 > 2.5) { scene.remove(H.m); ZM.holds.delete(z); continue; }
+    const k = Math.min(1, (game.time - H.t0) / 0.6), p = zxHand(z); p.y += 0.6 * k * (z.zScale || 1);
+    const f = fwd(z.yaw, 0); p.addScaledVector(f, -0.5 * k);
+    H.m.position.copy(p); H.m.rotation.y += 0.02;
+  }
+}
+function zxRockBoom(p, R) {
+  for (let i = 0; i < 14; i++) PS.soft.spawn(p.clone(), new V3(rand(-3, 3), rand(1, 4), rand(-3, 3)), [0.52, 0.48, 0.42], rand(0.8, 1.6), 0.6, rand(1, 2), 0.6, -0.02, 1.4, rand(-1, 1));
+  if (typeof fxImpact === 'function') for (let i = 0; i < 4; i++) fxImpact(p.clone(), new V3(rand(-1, 1), 1, rand(-1, 1)).normalize(), 'concrete');
+  Snd.play('explosion', { pos: p.clone(), vol: 0.75, rate: 0.62, range: 30, curve: 1, rev: 0.35 });
+  if (nearCam(p, 10)) shake = Math.max(shake, 0.45 * (1 - camera.position.distanceTo(p) / 12));
+  if (!R.host) return;
+  for (const s of zmSv()) {
+    if (!s.alive) continue;
+    const dx = s.pos.x - p.x, dz = s.pos.z - p.z, d = Math.hypot(dx, dz, (s.pos.y + 0.9 - p.y) * 0.7);
+    if (d > 3.3 || !los(p.x, p.y + 0.3, p.z, s.pos.x, s.pos.y + 1, s.pos.z, true)) continue;
+    const dir = new V3(dx, 0, dz); if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0); dir.normalize();
+    applyDamage(s, R.by && R.by.alive ? R.by : null, Math.round(34 * (1 - d / 3.3 * 0.55)), 'chest', '石塊', 1, dir);
+    if (s.alive && !s.downed) { s.vel.x += dir.x * 7; s.vel.z += dir.z * 7; s.vel.y = 3.6; s.onGround = false; }
+  }
+}
+
+// ---------------------------------------------------------------------
+//  每一格 (主機 + 客人)
+// ---------------------------------------------------------------------
+function zxVis(dt) {
+  zxScreenFx(); zxGunVis(dt); zxRockTick(dt);
+  if (ZM.bridge && ZM.bridge.raised && !ZM.bridgeBox) zxBridgeBlock();
+}
+function zxHost(dt) {
+  zxGunHost(dt); zxBridgeHost();
+  const t = game.time;
+  for (const s of zmSv()) if (s.zTur >= 0 && (!s.alive || s.downed)) zxGunLeave(s);
+}
+function zxDirector(dt) {
+  const C = zmCh(), D = zmD(), t = game.time;
+  if (C.hot && !ZM.hotDone && !zmCine()) {
+    ZM.hotDone = true; ZM.hordeLeft += Math.round(D.horde * 1.4); ZM.hordeSpot = null; ZM.hordeT = t + rand(45, 60);
+    zmHordeFx(); NET.ev({ t: 'zhd' });
+  }
+  if (C.parked && !ZM.mutDone && ZM.stage >= ZM.pts.length - 1 && ZM.finEnd && t > ZM.finT0 + 4) { if (zxMutSpawn()) ZM.mutDone = true; }
+}
+// 掉落與路上的腎上腺素 (所有章節)
+function zxOnKill(v, k) {
+  if (!k || k.team !== 'CT' || !v.zkind) return;
+  const p = v.zMut ? 1 : v.zkind === 'brute' ? 0.6 : v.zkind !== 'common' ? 0.1 : 0.01;
+  if (Math.random() < p) spawnItem('adren', 'adren', new V3(v.pos.x, v.pos.y + 0.8, v.pos.z), new V3(rand(-1.5, 1.5), 2.5, rand(-1.5, 1.5)), null);
+  if (v.zMut) { const m = '變種巨屍倒下了!'; HUD.center('', m, 3, '#ffd27a'); NET.ev({ t: 'hi', s: m, d: 3 }); }
+}
+function zxRouteLoot() {
+  for (let i = 1; i + 1 < ZM.pts.length; i++) if (Math.random() < 0.45) { const P = ZM.pts[i]; zmLoot(P, [['adren']], 2, 6); }
+}
+// 電腦:升橋倒數時衝過橋、打腎上腺素、上機槍掩護
+function zxBotThink(b) {
+  const t = game.time;
+  if (b.zAdr > 0 && !b.downed && !zxAdrOn(b) && (b.hp < 40 || (zxBridgeRun() && b.pos.x < 0 && ZM.finEnd - t < 40))) zxAdrUse(b);
+  if (b.downed || b.zmPin) return false;
+  const D = zxDef().zmBridge;
+  if (D && zxBridgeRun()) {
+    if (b.zTur >= 0) { if (ZM.finEnd - t > 70) return false; zxGunLeave(b); }
+    if (b.pos.x < D.gap[1] + 10) {
+      if (!b.curGoal || !b.curGoal.zxRun || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1.2; b.curGoal = { p: [64 + rand(0, 8), rand(-5, 5)], zxRun: 1 }; setBotGoal(b, b.curGoal.p[0], b.curGoal.p[1]); }
+      return true;
+    }
+    // 已經過橋的電腦守在東岸橋頭往西掃射,不再回頭
+    if (b.curGoal && b.curGoal.zxRun) { b.curGoal = null; b.path = null; }
+    b.holdUntil = t + 0.6; b.holdYaw = yawTo(-1, 0);
+    return true;
+  }
+  // 升橋前:最多兩台電腦上機槍 (至少留兩個人去按升橋鈕)
+  if (zxNextK() === 'bridge' && ZM.guns && ZM.guns.length && b.zTur < 0) {
+    const N = ZM.pts[ZM.stage + 1], near = Math.hypot(b.pos.x - N.x, b.pos.z - N.z) < 45;
+    const st = zmSv().filter(zmStanding), busy = ZM.guns.filter(G => G.user).length;
+    if (near && st.length - busy > 2 && !(b.curGoal && b.curGoal.revive)) {
+      let G = b.zxGunGoal;
+      if (!G || (G.user && G.user !== b)) {
+        G = null; let bd = 1e9;
+        for (const q of ZM.guns) if (!q.user && !zmSv().some(o => o !== b && o.zxGunGoal === q)) { const d = Math.hypot(q.x - b.pos.x, q.z - b.pos.z); if (d < bd) { bd = d; G = q; } }
+        // 已經有夠多人在路上了
+        if (G && zmSv().filter(o => o.zxGunGoal).length >= Math.min(2, st.length - 2)) G = null;
+        b.zxGunGoal = G;
+      }
+      if (G) {
+        const s = zxGunSeat(G);
+        if (Math.hypot(b.pos.x - s.x, b.pos.z - s.z) < 1.4 && Math.abs(b.pos.y - s.y) < 0.9) { zxGunMount(b, G); b.zxGunGoal = null; b.curGoal = null; b.path = null; return true; }
+        if (!b.curGoal || !b.curGoal.zxGun || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1.5; b.curGoal = { p: [s.x, s.z], zxGun: 1 }; setBotGoal(b, s.x, s.z); }
+        return true;
+      }
+    }
+  } else if (b.zxGunGoal) b.zxGunGoal = null;
+  // 沒有真人時:等機槍手就位再按升橋鈕 (最多等 25 秒)
+  if (zxNextK() === 'bridge' && b.zTur < 0 && !b.zxGunGoal && t < (ZM.cpT || 0) + 25 && zmSv().some(o => o.zxGunGoal && o.zTur < 0 && zmStanding(o))) {
+    const N = ZM.pts[ZM.stage + 1];
+    if (Math.hypot(b.pos.x - N.ox, b.pos.z - N.oz) < 7 && !zmSv().some(o => zmStanding(o) && !o.isBot)) { b.curGoal = null; b.path = null; b.holdUntil = t + 0.8; b.holdYaw = yawTo(-1, 0); return true; }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------
+//  HUD
+// ---------------------------------------------------------------------
+function zxHudTop(top, curK) {
+  const t = game.time;
+  if (zxBridgeRun()) {
+    const s = Math.max(0, Math.ceil(ZM.finEnd - t)), D = zxDef().zmBridge, al = zmSv().filter(zmUp), over = al.filter(a => a.pos.x > D.gap[1] + 1.5).length;
+    return `<b style="color:${s < 30 ? '#ff5a3a' : '#ff8a5a'}">大橋 ${s} 秒後升起 — 衝到東岸!</b> · 已過橋 ${over}/${al.length}` + (ZM.hordeOn ? ' · <b style="color:#ff8a5a">屍潮來襲!</b>' : '');
+  }
+  if (ZM.fuel && ZM.fuel.P.kind === 'parts') {
+    const L = zxPartsLeft(), miss = Object.keys(L).map(k => ZX_PART[k][0] + (L[k] > 1 ? ' ×' + L[k] : '')).join('、');
+    return `<b style="color:#ffd27a">修好軍用卡車 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 還缺:${miss} · 雷達紅點是零件`;
+  }
+  return top;
+}
+function zxHudBits(p, bits) {
+  const t = game.time;
+  if (p.zTur >= 0) { const G = ZM.guns[p.zTur]; if (G) { bits.length = 0; bits.push(t < G.over ? '<b style="color:#ff6a4a">槍管過熱!冷卻中…</b>' : `<b style="color:#ffd27a">格林機槍</b> 左鍵掃射 · 熱度 ${Math.round(G.heat * 100)}%`, 'E 離開'); return; } }
+  if (zxGunNear(p)) bits.push('<b style="color:#ffd27a">按 E 操作格林機槍</b>');
+  if (zxAdrOn(p)) bits.push(`<b style="color:#ffe27a">腎上腺素 ${Math.ceil(p.zAdrT - t)} 秒</b>`);
+  else if (p.zAdr > 0) bits.push(`<b style="color:#ffe27a">T</b> 腎上腺素 ×${p.zAdr}`);
+  if (zxBridgeRun() && p.zTur < 0 && p.pos.x < 0) bits.push('<span style="color:#ff8a6a">快過橋!</span>');
+}
+
+// ---------------------------------------------------------------------
+//  連線
+// ---------------------------------------------------------------------
+function zxNet() {
+  const B = ZM.bridge || {};
+  return [B.raised ? r2n(B.t0) : 0, (ZM.guns || []).map(G => [r2n(G.yaw), r2n(G.pitch), G.user ? G.user.nid : -1, G.firing ? 1 : 0, Math.round(G.heat * 100), G.over > game.time ? 1 : 0])];
+}
+function zxFromNet(X) {
+  if (!X) return;
+  const B = ZM.bridge;
+  if (B && X[0] && !B.raised) { B.raised = true; B.t0 = X[0]; zxBridgeBlock(); }
+  (X[1] || []).forEach((q, i) => {
+    const G = ZM.guns && ZM.guns[i]; if (!G) return;
+    const u = q[2] >= 0 ? actors[q[2]] || null : null, mine = u === player || (player.zTur === i && game.time < (player.zTurLock || 0));
+    if (!mine) { G.yaw = q[0]; G.pitch = q[1]; G.user = u; G.firing = !!q[3]; }
+    G.heat = q[4] / 100; G.over = q[5] ? Math.max(G.over, game.time + 0.2) : Math.min(G.over, game.time);
+  });
+}
+function zxRowOut(a) { return [a.zAdr | 0, zxAdrOn(a) ? r2n(a.zAdrT) : 0, a.zTur >= 0 ? a.zTur : -1]; }
+function zxRowIn(a, r) {
+  a.zAdr = r[11] | 0;
+  if (a !== player || !NET.client || r[12]) a.zAdrT = r[12] || 0;
+  if (a !== player || game.time > (a.zTurLock || 0)) { const g = r[13] == null ? -1 : r[13]; if (a === player && g < 0 && a.zTur >= 0) { const G = ZM.guns[a.zTur]; if (G && G.user && G.user !== player) HUD.hint(G.user.name + ' 正在操作這挺機槍', 1.5); } a.zTur = g; }
+}
+function zxNetIn(a, d) {
+  if (d.t === 'zad') { zxAdrUse(a); return true; }
+  if (d.t === 'ztu') {
+    const g = d.g | 0;
+    if (g < 0 || !ZM.guns || !ZM.guns[g]) { if (a.zTur >= 0) zxGunLeave(a); return true; }
+    const G = ZM.guns[g];
+    if (a.zTur !== g) { const s = zxGunSeat(G); if (!a.alive || a.downed || Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > 3 || !zxGunMount(a, G)) return true; }
+    G.yaw = G.D.yaw + clamp(angDiff(G.D.yaw, +d.y || 0), -ZX_GUN_ARC, ZX_GUN_ARC); G.pitch = clamp(+d.p || 0, -0.55, 0.6);
+    a.zTurF = !!d.f; a.zTurSeen = game.time;
+    return true;
+  }
+  return false;
+}
+function zxNetEv(d) {
+  const A = i => actors[i] || null;
+  if (d.t === 'zrw') { const z = A(d.i); if (z) { z.zAtkAt = game.time; zxRockHold(z); } return true; }
+  if (d.t === 'zrk') { const z = A(d.i); if (z) zxRockDrop(z); zxRockAdd(new V3(...d.p), new V3(...d.v), z, false); return true; }
+  if (d.t === 'zmu') { zxMutFx(); return true; }
+  return false;
+}
+// 任務物件:升橋鈕 (橋控室裡的紅色按鈕台)、停好的軍卡不用另外擺東西
+function zxActProp(P) {
+  if (P.kind === 'truck' && zmCh().parked) { P.prop = null; P.hot = null; return true; }
+  if (P.kind !== 'bridge') return false;
+  const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.PI / 2;
+  if (!M.btnR) { M.btnR = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }); M.btnP = std({ color: 0x3a4044, metalness: 0.5, roughness: 0.5 }); M.btnY = std({ color: 0xe0b020, roughness: 0.5 }); }
+  lb(g, 1.2, 1.0, 0.7, M.btnP, 0, 0.5, 0); lb(g, 1.3, 0.06, 0.8, M.btnY, 0, 1.03, 0);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 16), M.btnP); cap.position.set(0, 1.08, 0); g.add(cap);
+  const hot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 16), M.btnR); hot.position.set(0, 1.14, 0); g.add(hot);
+  zmAddMesh(g); P.prop = g; P.hot = hot; return true;
+}
