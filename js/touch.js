@@ -76,7 +76,7 @@ const TOUCH = {
       b.addEventListener('click', () => { this.assistOn = b.dataset.v === '1'; save(); });
     });
     // 選單上的觸控字體與畫質預設
-    const q = document.querySelector('.opt[data-k="quality"] button[data-v="low"]'); if (q) q.click();
+    const q = document.querySelector('.opt[data-k="quality"] button[data-v="low"]'); if (q) { let saved; try { saved=JSON.parse(localStorage.getItem('dust15')||'{}').quality; } catch {} if(!saved)q.click(); }
     addEventListener('resize', () => this.orient());
     const loop = () => { requestAnimationFrame(loop); this.sync(); };
     requestAnimationFrame(loop);

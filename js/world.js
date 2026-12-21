@@ -106,7 +106,7 @@ function buildSky() {
   for (const k of ['zen', 'hor', 'gnd', 'glow', 'cld', 'cldLit']) u[k] = { value: new V3() };
   sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
-  setSkyPalette(null);
+  // loadBuiltinMap 套用選定的天空，避免先烘焙一份未使用的預設環境。
   vmScene.environment = buildStudioEnv();
 }
 // 天空配色 (預設白天藍天;地圖主題可給 sky:{...} 改成黃昏等)

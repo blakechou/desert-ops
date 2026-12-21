@@ -8,11 +8,12 @@ const PHOTO = { img: {}, cache: {}, px: {} };
 PHOTO.has = k => !!PHOTO.img[k];
 PHOTO.load = () => {
   const src = typeof PHOTO_DATA !== 'undefined' ? PHOTO_DATA : {};
-  return Promise.all(Object.keys(src).map(k => new Promise(res => {
+  const keys=Object.keys(src).length?Object.keys(src):['face_a','face_b','fabric_ct','fabric_t','fabric_vest','fabric_vest_tan',...Object.keys(PHOTO_SURF)];
+  return Promise.all(keys.map(k => new Promise(res => {
     const im = new Image();
     im.onload = () => { PHOTO.img[k] = im; res(); };
     im.onerror = () => res();
-    im.src = src[k];
+    im.src = src[k] || 'assets/jpg/'+k+'.jpg';
   })));
 };
 // 取得縮放後的像素 (RGBA)

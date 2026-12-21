@@ -28,11 +28,12 @@ const NET = {
       this.status(`你在房間 <b style="color:#ffd36a;letter-spacing:2px">${this.code}</b> 裡 <button class="btn" id="netOpen" type="button" style="padding:3px 12px;font-size:13px">開啟房間視窗</button>`);
       $('netOpen').onclick = () => this.showLobby(true);
     }
-    if (this.host) { $('startBtn').textContent = '開始連線對戰'; $('startBtn').disabled = false; }
+    if (this.host) { $('startBtn').textContent = this.cooperative() ? '開始合作任務' : '開始連線對戰'; $('startBtn').disabled = false; }
     else if (this.client) { $('startBtn').textContent = '等待主機開始'; $('startBtn').disabled = true; }
     else { $('startBtn').textContent = '開始遊戲'; $('startBtn').disabled = false; }
     for (const k of ['mode', 'map', 'diff', 'size', 'wins']) { const g = document.querySelector(`.opt[data-k="${k}"]`); if (g) g.style.opacity = this.client ? 0.45 : ''; if (g) g.style.pointerEvents = this.client ? 'none' : ''; }
     $('mapBsp').style.display = on ? 'none' : '';
+    if (game.state==='boot') $('startBtn').disabled=true;
     this.renderLobby();
   },
 
@@ -47,11 +48,12 @@ const NET = {
   },
   hostList() {
     const ing = inGame();
-    return [{ name: this.name, team: ing && player ? player.team : optVal('team'), host: 1, me: 1, st: 1 }].concat(this.members.map(m => ({ name: m.name, team: ing && m.actor ? m.actor.team : m.team, st: ing && m.actor ? 1 : 0 })));
+    return [{ name: this.name, team: this.myTeam(), host: 1, me: 1, st: 1 }].concat(this.members.map(m => ({ name: m.name, team: this.cooperative() ? 'CT' : ing && m.actor ? m.actor.team : m.team, st: ing && m.actor ? 1 : 0 })));
   },
-  myTeam() { return this.host ? optVal('team') : (this.lobby.find(x => x.me) || {}).team || optVal('team'); },
+  cooperative() { return this.client ? !!this.set?.zm : (inGame() ? game.mode : optVal('mode')) === 'zm'; },
+  myTeam() { return this.cooperative() ? 'CT' : this.host ? optVal('team') : (this.lobby.find(x => x.me) || {}).team || optVal('team'); },
   pickTeam(team) {
-    if (!this.active) return;
+    if (!this.active || this.cooperative()) return;
     if (this.host && inGame()) return;
     if (this.client && this.started && game.state !== 'over') return;
     const b = document.querySelector(`.opt[data-k="team"] button[data-v="${team}"]`); if (b && !b.classList.contains('on')) b.click();
@@ -63,6 +65,26 @@ const NET = {
     const ing = this.host ? inGame() : !!this.ing, mine = this.myTeam();
     const fixed = this.host ? inGame() : (this.started && game.state !== 'over' && game.state !== 'menu');
     $('lobCode').textContent = this.code;
+    const coop = !!S.zm, squad = $('squad');
+    $('lobby').querySelector('.lobCols').classList.toggle('hide', coop);
+    squad.classList.toggle('hide', !coop);
+    if (coop) {
+      const bots = Math.max(0,4-list.length);
+      squad.innerHTML = '<div class="squadHead">倖存者小隊 <small>真人 '+list.length+' / 4</small></div><div class="squadGrid">' +
+        Array.from({length:4},(_,i)=>{
+          const x=list[i];
+          return '<div class="slot'+(!x?' bot':x.me?' self':'')+'"><i>0'+(i+1)+'</i><div><b>'+ (x?esc(x.name):'電腦隊友')+'</b><small>'+
+            (x?[x.host?'房主':'隊員',x.me?'你':'',ing&&!x.st?'待加入':''].filter(Boolean).join(' · '):'等待玩家加入')+'</small></div></div>';
+        }).join('')+'</div>';
+      $('lobSet').innerHTML = '<b>屍潮求生　'+esc(S.zm)+'</b>　難度 '+esc(S.diff||'')+'　'+(bots?'電腦補位 '+bots+' 人':'小隊已滿');
+      $('lobSub').textContent = ing ? '任務進行中，加入後會接手一名電腦隊友。' : this.host ? '分享邀請連結給隊友。人數不足時，電腦會自動補位。' : '已加入小隊，等待房主開始任務。';
+      const go=$('lobGo');
+      go.textContent=ing?(this.host||this.started?'返回任務':'加入任務'):this.host?'開始任務':'等待房主開始';
+      go.disabled=!ing&&!this.host;
+      $('lobMenu').classList.toggle('hide',!this.host||ing);
+      return;
+    }
+    squad.replaceChildren();
     for (const team of ['CT', 'T']) {
       const col = $('lob' + team), ppl = list.filter(x => x.team === team);
       col.classList.toggle('mine', mine === team);
@@ -130,7 +152,7 @@ const NET = {
         clearTimeout(to); this.role = 'client'; this.hostConn = c; this.code = code; this.lastRx = performance.now();
         this.hb = setInterval(() => { this.send({ t: 'pi', c: performance.now() }); if (performance.now() - this.lastRx > 15000) this.lost('主機沒有回應,連線中斷了'); }, 1000);
         c.send({ t: 'hello', v: this.VER, name: this.name, team: optVal('team'), skin: +optVal('skin') });
-        this.lobby = [{ name: this.name, team: optVal('team'), me: 1 }]; this.ui(); this.showLobby(true);
+        this.lobby = [{ name: this.name, team: optVal('team'), me: 1 }]; this.status('正在同步房間…');
       });
       c.on('data', d => { try { this.clientRecv(d); } catch (e) { console.error(e); } });
       c.on('close', () => this.lost('與主機的連線中斷了'));
@@ -141,7 +163,7 @@ const NET = {
   leave() {
     const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
     for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
-    this.members = []; this.lobby = [];
+    this.members = []; this.lobby = []; this.set = null; this.ing = false;
     if (p) try { p.destroy(); } catch (e) { /* 忽略 */ }
     if (this.worker) { this.worker.terminate(); this.worker = null; }
     clearInterval(this.hb); this.hb = 0;
@@ -225,19 +247,20 @@ const NET = {
     m.lastRx = performance.now();
     if (d.t === 'hello') {
       if (d.v !== this.VER) { this.sendTo(m.conn, { t: 'rej', s: '版本不同:請兩邊都重新整理網頁' }); setTimeout(() => m.conn.close(), 500); return; }
+      if (this.cooperative() && this.members.length >= 3) { this.sendTo(m.conn,{t:'rej',s:'倖存者小隊已滿（最多四人）'}); setTimeout(()=>m.conn.close(),500); return; }
       if (this.members.length >= 9) { this.sendTo(m.conn, { t: 'rej', s: '房間已滿 (最多 10 人)' }); setTimeout(() => m.conn.close(), 500); return; }
       let name = String(d.name || '玩家').slice(0, 12); while (name === this.name || this.members.some(x => x.name === name)) name += '2';
-      m.name = name; m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;
+      m.name = name; m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;
       this.members.push(m); this.lobbyCast();
       return;
     }
     if (!m.ok) return;
-    if (d.t === 'pref') { if (!(m.actor && inGame())) { m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; } this.lobbyCast(); return; }
+    if (d.t === 'pref') { if (!(m.actor && inGame())) { m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; } this.lobbyCast(); return; }
     if (d.t === 'join') {
       if (!inGame() || (m.actor && m.started)) return;
-      m.team = d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0;
+      m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0;
       this.assign(m); this.sendStart(m); this.ev({ t: 'ro', ro: this.roster() });
-      chat(`<span class="c${m.team}">${esc(m.name)}</span> 加入了${m.team === 'CT' ? '反恐小組' : '恐怖分子'}`); this.lobbyCast();
+      chat(`<span class="c${m.team}">${esc(m.name)}</span> 加入了${game.mode === 'zm' ? '倖存者小隊' : m.team === 'CT' ? '反恐小組' : '恐怖分子'}`); this.lobbyCast();
       return;
     }
     if (d.t === 'pi') { this.sendTo(m.conn, { t: 'po2', c: d.c }); return; }
@@ -346,7 +369,7 @@ const NET = {
     this.lastRx = performance.now();
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
-    if (t === 'lob') { this.lobby = d.list || []; this.set = d.set || {}; this.ing = !!d.ing; this.ui(); return; }
+    if (t === 'lob') { const first=!this.set; this.lobby = d.list || []; this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); return; }
     if (t === 'cm') { CHAT.show(String(d.n || '').slice(0, 24), d.tm, CHAT.clean(d.s), !!d.q); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
     if (t === 'st') { this.onStart(d); return; }
@@ -425,7 +448,7 @@ const NET = {
     $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide'); this.showLobby(false);
     game.mode = d.mode; game.map = d.map; game.wins = d.wins;
     game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
-    setQuality(game.quality); setPSScale();
+    prepareView();
     setWorld('builtin'); loadBuiltinMap(d.map); buildRadarImage();
     for (const a of actors) scene.remove(a.model);
     actors = []; this.makeActors(d.ro);

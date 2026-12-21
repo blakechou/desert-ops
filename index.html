@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>沙漠行動 1.5</title>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" as="script">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",Arial,sans-serif;user-select:none;-webkit-user-select:none}
@@ -272,6 +274,7 @@ input[type=range]{width:150px}
 #brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
 @media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
+<link rel="stylesheet" href="menu.css?v=1">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -314,17 +317,10 @@ input[type=range]{width:150px}
 <!-- 開始選單 -->
 <div id="menu" class="overlay">
   <div class="panel menuPanel">
-    <div class="mHead"><h1>沙漠行動 1.5</h1><span class="mTag">多地圖 · 連線對戰 · 吃雞模式</span></div>
+    <div class="mHead"><div><span class="mTag">DESERT OPS　/　1.5</span><h1>沙漠行動</h1></div></div>
     <div class="mGrid">
       <section class="mMain">
-        <div class="mLabel">遊戲模式</div>
-        <div class="opt cards" data-k="mode">
-          <button data-v="de" class="on"><b>炸彈拆除</b><small>T 到 A / B 包點裝 C4,CT 阻止或拆除</small></button>
-          <button data-v="cs"><b>人質救援</b><small>CT 找到人質並帶回重生區</small></button>
-          <button data-v="br"><b>吃雞模式</b><small>跳傘降落、搜刮裝備、毒圈縮小,活到最後</small></button>
-          <button data-v="war"><b>戰爭模式</b><small>大地圖搶據點、突破進攻、坦克 / 火箭筒 / 空襲</small></button>
-          <button data-v="zm"><b>屍潮求生</b><small>4 人合作劇情模式:熄燈令 → 空頻道 → 黑潮倒灌 → 無人退房 → 末班回音 → 閉館之後 → 最後一班渡輪 → 最後一次廣播 (地圖依章節固定)</small></button>
-        </div>
+        <div class="opt cards" data-k="mode"><button data-v="de" class="on"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6h12v15H6zM9 6V3h6v3M9 10h6v4H9zM10 17h4"/></svg><b>炸彈拆除</b><small>攻防拆彈</small></button><button data-v="cs"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11h8M12 7v8"/></svg><b>人質救援</b><small>護送人質</small></button><button data-v="br"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11a10 9 0 0 1 20 0Q17 8 12 11Q7 8 2 11ZM2 11l9 9h2l9-9M12 11v9M7 10q0-5 5-8 5 3 5 8"/></svg><b>吃雞模式</b><small>縮圈生存</small></button><button data-v="war"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 22V3m0 1q4-3 8 0t8 0v10q-4 3-8 0t-8 0"/></svg><b>戰爭模式</b><small>大型戰場</small></button><button data-v="zm"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 16a8 8 0 1 1 12 0l-1 5H7zM7 10l3 1-1 2H7zm10 0-3 1 1 2h2zm-7 9v2m4-2v2"/></svg><b>屍潮求生</b><small>四人合作</small></button></div>
         <div class="mLabel zmHide">地圖</div>
         <div class="opt cards maps zmHide" data-k="map">
           <button data-v="dust" class="on"><b>沙漠2</b><small>經典三路</small></button>
@@ -338,10 +334,10 @@ input[type=range]{width:150px}
           <button data-v="somme" class="brMap warMap"><b>索姆河 1916</b><small>一戰壕溝戰 400 × 600 m・擊殺敵方指揮官獲勝;鐵絲網、地雷、隨機空襲</small></button>
         </div>
         <span id="mapMsg"></span>
-        <div class="mLabel">對戰設定</div>
+        <div class="mLabel" id="matchLabel">對戰設定</div>
         <div class="row zmHide"><label class="k" id="teamLabel">選擇陣營</label><div class="opt" data-k="team"><button data-v="CT" class="on">反恐小組 (CT)</button><button data-v="T">恐怖分子 (T)</button></div></div>
         <div class="row zmOnly"><label class="k">章節</label><div class="opt" data-k="zmch"><button data-v="1" class="on">第一章 熄燈令</button><button data-v="2">第二章 空頻道</button><button data-v="3">第三章 黑潮倒灌</button><button data-v="4">第四章 無人退房</button><button data-v="5">第五章 末班回音</button><button data-v="6">第六章 閉館之後</button><button data-v="7">第七章 最後一班渡輪</button><button data-v="8">第八章 最後一次廣播</button></div></div>
-        <div class="row"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
+        <div class="row" id="skinRow"><label class="k">角色外觀</label><div class="opt" data-k="skin"></div></div>
         <div class="row"><label class="k">電腦難度</label><div class="opt" data-k="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="row noBr"><label class="k">每隊人數</label><div class="opt" data-k="size"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5" class="on">5</button><button data-v="6">6</button></div></div>
         <div class="row noBr"><label class="k">獲勝回合</label><div class="opt" data-k="wins"><button data-v="5">5</button><button data-v="8" class="on">8</button><button data-v="12">12</button></div></div>
@@ -353,20 +349,20 @@ input[type=range]{width:150px}
       </section>
       <aside class="mSide">
         <div class="mCard" id="netRow">
-          <div class="mCardH">連線對戰</div>
+          <div class="mCardH">多人連線</div>
           <div class="netLine"><input id="netName" maxlength="12" placeholder="你的名字"><button class="btn" id="netHost" type="button">建立房間</button></div>
           <div class="netLine"><input id="netCode" maxlength="6" placeholder="房間代碼"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button></div>
           <div id="netInfo"></div>
         </div>
-        <div class="mCard">
-          <div class="mCardH">畫面與操作</div>
+        <details class="mCard" id="displaySettings">
+          <summary>畫面與操作　<span id="qualityNote">高畫質</span></summary>
           <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高</button><button data-v="mid">中</button><button data-v="low">低 (手機)</button></div></div>
           <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
           <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
           <div class="row touchOnly"><label class="k">觸控瞄準靈敏度</label><input type="range" id="tsens" min="0.3" max="2.5" step="0.05" value="1"><span id="tsensV">1.00</span></div>
           <div class="row touchOnly"><label class="k">瞄準輔助</label><div class="opt" data-k="aimast"><button data-v="1" class="on">開 (準心壓到敵人會減速)</button><button data-v="0">關</button></div></div>
           <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
-        </div>
+        </details>
         <details class="mCard">
           <summary>原版素材 (進階)</summary>
           <div class="row"><button class="btn" id="goldBtn" type="button">選擇 CS 1.6 / Half-Life 資料夾</button><button class="btn" id="goldClr" type="button">清除</button><input type="file" id="goldDir" webkitdirectory directory multiple style="display:none"></div>
@@ -388,7 +384,7 @@ input[type=range]{width:150px}
         </details>
       </aside>
     </div>
-    <div class="mFoot"><div><span id="loadMsg">正在生成材質與音效…</span><div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div></div><button class="btn go" id="startBtn" disabled>開始遊戲</button></div>
+    <div class="mFoot"><div><div id="matchSummary"></div><span id="loadMsg" role="status">正在啟動遊戲…</span><div id="err">無法載入 3D 引擎 (Three.js),請確認網路連線後重新整理。</div></div><button class="btn go" id="startBtn" disabled>開始遊戲</button></div>
   </div>
 </div>
 <div id="pause" class="overlay hide"><div class="panel" style="text-align:center;max-width:460px">
@@ -402,6 +398,7 @@ input[type=range]{width:150px}
   <button class="lobX" id="lobClose" title="關閉">×</button>
   <h1 class="lobH">連線房間 <span id="lobCode"></span> <button class="btn" id="lobCopy" type="button">複製邀請連結</button></h1>
   <div class="sub" id="lobSub"></div>
+  <section id="squad" class="hide"></section>
   <div class="lobCols">
     <div class="lobCol" id="lobCT"><div class="lobTitle">反恐小組 <small>CT</small></div><div class="lobList"></div><div class="lobPick"></div></div>
     <div class="lobVs">VS</div>
@@ -418,20 +415,20 @@ input[type=range]{width:150px}
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="js/chat.js?v=1"></script>
 <script src="js/core.js?v=29"></script>
-<script src="js/textures.js?v=24"></script>
-<script src="js/assets.js?v=18"></script>
-<script src="js/photo.js?v=18"></script>
-<script src="js/audio.js?v=21"></script>
-<script src="js/world.js?v=36"></script>
+<script src="js/textures.js?v=25"></script>
+<script>if(location.protocol==='file:')document.write('<script src="js/assets.js?v=18"><\/script>')</script>
+<script src="js/photo.js?v=19"></script>
+<script src="js/audio.js?v=22"></script>
+<script src="js/world.js?v=37"></script>
 <script src="js/maps.js?v=33"></script>
 <script src="js/foliage.js?v=2"></script>
 <script src="js/terrain.js?v=5"></script>
 <script src="js/fx.js?v=22"></script>
 <script src="js/body.js?v=24"></script>
-<script src="js/models.js?v=34"></script>
+<script src="js/models.js?v=35"></script>
 <script src="js/gold.js?v=22"></script>
 <script src="js/game.js?v=45"></script>
 <script src="js/ai.js?v=29"></script>
@@ -457,9 +454,9 @@ input[type=range]{width:150px}
 <script src="js/zombie.js?v=23"></script>
 <script src="js/bsp.js?v=19"></script>
 <script src="js/hud15.js?v=23"></script>
-<script src="js/post.js?v=23"></script>
-<script src="js/net.js?v=56"></script>
-<script src="js/ui.js?v=59"></script>
-<script src="js/touch.js?v=26"></script>
+<script src="js/post.js?v=24"></script>
+<script src="js/net.js?v=57"></script>
+<script src="js/ui.js?v=60"></script>
+<script src="js/touch.js?v=27"></script>
 </body>
 </html>

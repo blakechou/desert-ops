@@ -72,7 +72,7 @@ vec3 aces(vec3 color){
 }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
-  vec2 d = vUv - 0.5; float ca = 0.00028 + hurt * 0.010;
+  vec2 d = vUv - 0.5; float ca = 0.00006 + hurt * 0.010;
   vec3 c = vec3(texture2D(tMain, vUv + d * ca).r, texture2D(tMain, vUv).g, texture2D(tMain, vUv - d * ca).b);
   vec3 b = texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.3 + texture2D(tB3, vUv).rgb * 0.25;
   c += b * bloom + texture2D(tB2, vUv).rgb * vec3(0.12, 0.03, 0.0) * bloom;   // 底片暈光 (亮部外圍泛紅)
@@ -91,7 +91,7 @@ void main(){
   c *= 1.0 - smoothstep(0.25, 0.95, dot(d, d) * 1.9) * 0.28;                 // 暗角
   c = mix(c, vec3(c.r * 1.2, c.g * 0.55, c.b * 0.5), hurt * smoothstep(0.08, 0.5, dot(d, d)) * 0.55);
   c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.011;
+  c += (hash(vUv * res + fract(time) * 91.7) - 0.5) * 0.005;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -171,6 +171,10 @@ void main(){
     vec3 B = A * 0.5 + 0.25 * (texture2D(tScene, vUv - dir * 0.5).rgb + texture2D(tScene, vUv + dir * 0.5).rgb);
     float lB = luma(B); c = (lB < lMin || lB > lMax) ? A : B;
   }
+  // 利用抗鋸齒已讀取的鄰點，僅在低反差區補回紋理，避免亮邊。
+  vec3 detail = rgbM - (rgbNW + rgbNE + rgbSW + rgbSE) * 0.25;
+  float mask = 1.0 - smoothstep(0.08, 0.32, (lMax-lMin) / (lMax + 0.05));
+  c = max(vec3(0.0), c + clamp(detail,-0.06,0.06)*mask*0.28);
   float ao = useAO > 0.5 ? texture2D(tAO, vUv).r : 1.0;
   // 避免接觸陰影把暗處的布料壓成純黑。
   c *= mix(0.34, 1.0, ao);
@@ -283,7 +287,7 @@ const POST = {
     const front = sp.z < 1 && Math.abs(sp.x) < 1.6 && Math.abs(sp.y) < 1.6;
     sp.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, front ? (playing ? ENV.sunVis : 1) : 0);
     U.tMain.value = this.rt.texture; U.tB1.value = this.lv[0].a.texture; U.tB2.value = this.lv[1].a.texture; U.tB3.value = this.lv[2].a.texture;
-    U.bloom.value = this.hi ? 0.55 : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
+    U.bloom.value = this.hi ? 0.42 : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
     U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h);
     U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
     this.pass(m.final, null);

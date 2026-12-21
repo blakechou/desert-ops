@@ -475,7 +475,16 @@ function buildGunTemplates() {
     colt: () => gunPistol('usp'), p38: () => gunPistol('p228'),
     lee: () => gunK98(false), gew98: () => gunK98(false), smles: () => gunK98(true), gew98s: () => gunK98(true), lewis: gunBAR, mg08: gunMG42, webley: () => gunPistol('deagle'), luger: () => gunPistol('p228'), bazooka: () => gunTube('bazooka'), pschreck: () => gunTube('pschreck'),
   };
-  for (const id in mk) { GUN_T[id] = mk[id](); for (const c of GUN_T[id].children) if (c.name === 'sil') c.visible = false; }
+  // 每把槍第一次出現在手中或地面時才建立，之後共用模板。
+  for (const id in mk) Object.defineProperty(GUN_T,id,{
+    configurable:true, enumerable:true,
+    get(){
+      const model=mk[id]();
+      for(const child of model.children)if(child.name==='sil')child.visible=false;
+      Object.defineProperty(GUN_T,id,{value:model,enumerable:true,configurable:true});
+      return model;
+    }
+  });
 }
 // 第三人稱 / 掉落物:把模板烘焙成單一網格 (頂點顏色),一把槍只需一次繪製
 function avgColor(m) {
@@ -525,7 +534,7 @@ function clothShader(sh) {
       reflectedLight.indirectDiffuse += diffuseColor.rgb * rim * vec3(0.5, 0.52, 0.56) * 0.55; }`);
 }
 function buildCharacterMaterials() {
-  for (const team of ['CT', 'T', 'H']) CHAR[team] = SKINS[team].map(sk => sk.zkind ? null : makeCharMat(sk, team));   // 殭屍外觀等第一次用到才產生
+  for (const team of ['CT', 'T', 'H']) CHAR[team] = new Array(SKINS[team].length);   // 出場時由 charMat 建立並快取
 }
 function makeCharMat(sk, team) {
   const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.81, envMapIntensity: 0.5 });

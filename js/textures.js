@@ -394,10 +394,7 @@ const TEX_JOBS = [
   ['barrelB', () => genBarrel(256, [0.12, 0.25, 0.45], 5)],
   ['burlap', () => genBurlap(256)],
   ['misc', () => {
-    TEX.camoCT = genCamo(256, [[0.23, 0.26, 0.32], [0.15, 0.17, 0.22], [0.33, 0.36, 0.42], [0.1, 0.11, 0.13]], 51);
-    TEX.camoT = genCamo(256, [[0.62, 0.53, 0.38], [0.45, 0.36, 0.24], [0.75, 0.67, 0.51], [0.33, 0.27, 0.19]], 55);
     TEX.gunWood = genGunWood(256);
-    TEX.faceCT = genFace('CT'); TEX.faceT = genFace('T');
     TEX.hole = genHole(false); TEX.holeWood = genHole(true); TEX.blood = genBlood();
     TEX.smoke = genSmoke(); TEX.flash = genFlash(); TEX.flashSide = genFlashSide();
     TEX.spark = canvasTex(radialTex(32, [[0, 'rgba(255,255,240,1)'], [0.3, 'rgba(255,210,120,.9)'], [1, 'rgba(255,140,30,0)']]), { repeat: false });

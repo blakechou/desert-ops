@@ -193,7 +193,7 @@ const SFX = {
 
 const Snd = {
   ctx: null, master: null, rev: null, buf: {}, vol: 0.7, voices: 0, ready: false, lp: new V3(), wind: null,
-  boot() {
+  async boot() {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.vol;
@@ -208,14 +208,35 @@ const Snd = {
     const ri = c.createConvolver(); ri.buffer = this.makeRoomIR(); this.gIn = c.createGain(); this.gIn.gain.value = 0; this.rev.connect(ri); ri.connect(this.gIn); this.gIn.connect(this.master);
     const sr = c.sampleRate;
     const mk = arr => { const b = c.createBuffer(1, arr.length, sr); b.getChannelData(0).set(arr); return b; };
+    // 優先生成每種聲音的第一個樣本。額外變化分散到空閒時間。
+    const extra=[];
+    const register=(name,n,make)=>{
+      const list=this.buf[name]=[make()];
+      for(let i=1;i<n;i++)extra.push(()=>list.push(make()));
+    };
+    let mark=performance.now();
+    const breathe=async()=>{if(performance.now()-mark>18){await new Promise(resolve=>setTimeout(resolve,0));mark=performance.now();}};
     for (const k in GUN_SND) {
-      this.buf['gun_' + k] = [0, 1, 2].map(() => {
-        const p = Object.assign({}, GUN_SND[k]);
-        for (const q of ['bf', 'of', 'yf', 'tf']) p[q] *= rand(0.94, 1.06);
+      await breathe();
+      register('gun_'+k,3,()=>{
+        const p=Object.assign({},GUN_SND[k]);
+        for(const q of ['bf','of','yf','tf'])p[q]*=rand(.94,1.06);
         return mk(gunRecipe(p)(sr));
       });
     }
-    for (const k in SFX) { const [n, fn] = SFX[k]; this.buf[k] = Array.from({ length: n }, () => mk(fn(sr))); }
+    for(const [key,[n,fn]] of Object.entries(SFX)){
+      await breathe();
+      register(key,n,()=>mk(fn(sr)));
+    }
+    const more=()=>{
+      const start=performance.now();
+      while(extra.length && performance.now()-start<5)extra.shift()();
+      if(extra.length){
+        if(window.requestIdleCallback)window.requestIdleCallback(more);
+        else setTimeout(more,60);
+      }
+    };
+    setTimeout(more,150);
     this.windBuf = this.makeWind();
     this.ready = true;
   },

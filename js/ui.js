@@ -815,6 +815,7 @@ function render() {
 let frameDt = 0.016;
 function frame(now) {
   requestAnimationFrame(frame);
+  if(game.state==='menu'){last=now;return;}
   fitView();
   const rawDt = (now - last) / 1000, dt = Math.min(0.05, rawDt); last = now; frameDt = dt;
   if (rawDt > 0 && rawDt < 0.25) PERF.ft += (rawDt - PERF.ft) * 0.04;
@@ -831,8 +832,7 @@ function frame(now) {
     if (!inGame()) lv = 0;
     perfApply(lv);
   }
-  if (game.state === 'menu') { const t = now / 1000 * 0.04; camera.position.set(Math.sin(t) * 70, 26, Math.cos(t) * 75); camera.lookAt(0, 2, -5); }
-  else if (game.state !== 'boot') {
+  if (game.state !== 'boot') {
     // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑
     try { if (!game.paused && game.state !== 'over') { const wd = now < HITSTOP.until && !NET.client ? dt * 0.12 : dt; game.time += wd; update(wd); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); brTags(); }
     catch (e) { if (!frame.errN || frame.errN < 5) console.error(e); frame.errN = (frame.errN || 0) + 1; }
@@ -843,23 +843,32 @@ function frame(now) {
 // ---------- 選單與啟動 ----------
 document.querySelectorAll('.opt').forEach(grp => grp.addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
+  if(grp.dataset.k==='mode' && btn.dataset.v==='zm' && NET.host && NET.members.length>3){
+    NET.status('屍潮求生最多四人，請先將房間人數減到四人。',true);return;
+  }
+  const previous=grp.querySelector('button.on');
   grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); btn.classList.add('on');
+  if (grp.dataset.k === 'quality' || grp.dataset.k === 'hud') {
+    try { localStorage.setItem('dust15',JSON.stringify({...JSON.parse(localStorage.getItem('dust15')||'{}'),[grp.dataset.k]:btn.dataset.v})); } catch {}
+  }
   if (grp.dataset.k === 'team') renderSkinOptions();
   if (grp.dataset.k === 'map' && btn.dataset.v === 'bsp' && !bspAvailable()) {
-    btn.classList.remove('on'); grp.querySelector('button[data-v="' + (CUR_MAP || 'dust') + '"]').classList.add('on');
+    btn.classList.remove('on'); (previous||grp.firstElementChild).classList.add('on');
     $('mapMsg').textContent = '尚未載入原版地圖:需要你電腦上安裝的 Counter-Strike 1.6。請按上方「選擇 CS 1.6 / Half-Life 資料夾」,選擇 Steam / steamapps / common / Half-Life。';
   } else if (grp.dataset.k === 'map') {
     $('mapMsg').textContent = '';
-    if (btn.dataset.v !== 'bsp' && game.state === 'menu' && btn.dataset.v !== CUR_MAP) {
-      $('mapMsg').textContent = '正在建立地圖…'; $('startBtn').disabled = true;
-      setTimeout(() => { loadBuiltinMap(btn.dataset.v); $('mapMsg').textContent = ''; $('startBtn').disabled = false; }, 30);
-    }
   }
-  if (grp.dataset.k === 'hud') HUD15.setOn(btn.dataset.v === 'orig');
+  updateMenuSummary();
+  if (grp.dataset.k === 'hud' && HUD15.cv) HUD15.setOn(btn.dataset.v === 'orig');
 }));
 const optVal = k => document.querySelector(`.opt[data-k="${k}"] button.on`).dataset.v;
+function updateMenuSummary(){
+  const label=k=>{const b=document.querySelector('.opt[data-k="'+k+'"] .on');return (b.querySelector('b')||b).textContent;};
+  $('matchSummary').textContent=label('mode')+'　/　'+label(optVal('mode')==='zm'?'zmch':'map');
+  $('qualityNote').textContent=label('quality').split(' ')[0]+'畫質';
+}
 function renderSkinOptions() {
-  const team = optVal('team'), grp = document.querySelector('.opt[data-k="skin"]'), cur = grp.querySelector('button.on'), sel = cur ? cur.dataset.v : '-1';
+  const team = optVal('mode')==='zm'?'CT':optVal('team'), grp = document.querySelector('.opt[data-k="skin"]'), cur = grp.querySelector('button.on'), sel = cur ? cur.dataset.v : '-1';
   grp.innerHTML = `<button data-v="-1">隨機</button>` + SKINS[team].map((s, i) => s.ww2 || s.zkind ? '' : `<button data-v="${i}">${s.name}</button>`).join('');
   (grp.querySelector(`button[data-v="${sel}"]`) || grp.firstChild).classList.add('on');
 }
@@ -869,6 +878,12 @@ function syncModeMenu() {
   const war = optVal('mode') === 'war', br = optVal('mode') === 'br' || war, map = optVal('map');
   document.documentElement.classList.toggle('brmode', br && !war); document.documentElement.classList.toggle('warmode', war);
   const zm = optVal('mode') === 'zm'; document.documentElement.classList.toggle('zmmode', zm);
+  $('matchLabel').textContent=zm?'合作戰役':'對戰設定';
+  if(zm)$('displaySettings').append($('skinRow'));
+  else document.querySelector('.opt[data-k="diff"]').parentElement.before($('skinRow'));
+  renderSkinOptions();
+  if(br)prepareTerrain();
+  updateMenuSummary();
   $('teamLabel').textContent = br && !war ? '外觀陣營' : '陣營';
   const mb = sel => document.querySelector('.opt[data-k="map"] button[data-v="' + sel + '"]');
   if (zm && !ZM_MAPS.includes(map)) mb('dust').click();
@@ -876,24 +891,30 @@ function syncModeMenu() {
   else if (br && !war && MAPDEFS[map]?.war) mb('island').click();
   else if (!br && MAPDEFS[map]?.br) mb('dust').click();
 }
-document.querySelector('.opt[data-k="mode"]').addEventListener('click', () => setTimeout(syncModeMenu, 0));
+document.querySelector('.opt[data-k="mode"]').addEventListener('click', syncModeMenu);
 syncModeMenu();
 $('sens').oninput = e => { $('sensV').textContent = e.target.value; };
 $('vol').oninput = e => { $('volV').textContent = Math.round(e.target.value * 100) + '%'; Snd.setVol(+e.target.value); };
 try {
   const s = JSON.parse(localStorage.getItem('dust15') || '{}');
+  for(const k of ['quality','hud']){
+    const b=Array.from(document.querySelectorAll('.opt[data-k="'+k+'"] button')).find(o=>o.dataset.v===s[k]);
+    if(b)b.click();
+  }
   if (s.sens) { $('sens').value = s.sens; $('sensV').textContent = s.sens; }
   if (s.vol != null) { $('vol').value = s.vol; $('volV').textContent = Math.round(s.vol * 100) + '%'; }
 } catch (e) { /* 忽略 */ }
 function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox', 'moneyBox', 'ammoBox', 'vignette']) $(id).classList.toggle('hide', !on); }
 $('startBtn').onclick = () => {
-  if (NET.client) return;
+  if (NET.client || game.state==='boot') return;
+  if(NET.host && optVal('mode')==='zm' && NET.members.length>3)return;
   if (NET.host && optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
   game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = optVal('zmch') || '1'; if (typeof ZMC !== 'undefined') { ZMC.carry = null; ZMC.room = null; } game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
-  try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value })); } catch (e) { /* 忽略 */ }
-  setQuality(game.quality); setPSScale();
+  try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value, quality:game.quality,hud:optVal('hud') })); } catch (e) { /* 忽略 */ }
+  prepareView();
+  if(game.map==='bsp'&&!CUR_MAP)loadBuiltinMap('dust');
   $('menu').classList.add('hide');
   camera.fov = 74; camera.updateProjectionMatrix();
   if (game.mode === 'zm') { game.team = 'CT'; if (!ZM_MAPS.includes(game.map)) game.map = 'dust'; }
@@ -936,29 +957,66 @@ $('roomBtn').onclick = () => NET.showLobby(true);
 document.querySelectorAll('.opt[data-k="team"], .opt[data-k="skin"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.client) NET.send({ t: 'pref', team: optVal('team'), skin: +optVal('skin') }); else if (NET.host) NET.lobbyCast(); }, 0)));
 { const rc = new URLSearchParams(location.search).get('room'); if (rc) { $('netCode').value = rc.toUpperCase(); NET.status('已帶入房間代碼 ' + esc(rc.toUpperCase()) + ',等載入完成後按「加入房間」'); } }
 
-function boot() {
-  const jobs = TEX_JOBS.slice(), total = jobs.length;
-  const step = () => {
-    if (!PHOTO.loaded) { PHOTO.loaded = true; $('loadMsg').textContent = '正在載入照片材質…'; PHOTO.load().then(() => setTimeout(step, 0)); return; }
-    if (!PH.loaded) { PH.loaded = true; $('loadMsg').textContent = '正在載入 Poly Haven 掃描材質…'; PH.load().then(() => setTimeout(step, 0)); return; }
-    if (jobs.length) {
-      const [k, fn] = jobs.shift(), r = fn(); if (r) TEX[k] = r;
-      $('loadMsg').textContent = `正在生成高解析度材質… ${Math.round((1 - jobs.length / total) * 100)}%`;
-      setTimeout(step, 0); return;
-    }
-    $('loadMsg').textContent = '正在建立地圖、角色與合成音效…';
-    setTimeout(() => {
-      POST.init(); if (POST.ok) $('vignette').style.opacity = 0;
-      buildMaterials(); buildSky(); loadBuiltinMap(optVal('map') === 'bsp' ? 'dust' : optVal('map'));
-      initFX(); buildModelMaterials(); buildCharacterMaterials(); buildGunTemplates(); Snd.boot();
-      game.state = 'menu';
-      $('startBtn').disabled = false; $('loadMsg').textContent = '準備完成';
-      HUD15.init(); HUD15.setOn(true);
-      GOLD.init().then(() => { goldStatus(); mapStatus(); HSPR.load(); });
-      requestAnimationFrame(frame);
-    }, 30);
+function prepareView(){
+  setQuality(game.quality);
+  if(!SKY_U){
+    POST.init();
+    if(POST.ok)$('vignette').style.opacity=0;
+    buildSky();
+  }
+  setPSScale();
+}
+function prepareTerrain(){
+  if(!PH.loading) PH.loading=PH.load();
+  return PH.loading;
+}
+async function boot(){
+  const jobs=TEX_JOBS.slice();
+  const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+  const progress=(txt,n)=>{
+    $('loadMsg').textContent=txt+'　'+n+'%';
+    $('menu').style.setProperty('--loaded',n+'%');
   };
-  setTimeout(step, 30);
+  try{
+    progress('載入角色與材質',5);
+    const images=PHOTO.load();
+    const surfaces=MAPDEFS.dust.theme.tex;
+    jobs.sort(([a],[b])=>Number(!!surfaces[a])-Number(!!surfaces[b]));
+    // 圖片解碼與備用材質生成同時進行。
+    for(let i=0;i<jobs.length;i++){
+      const [k,fn]=jobs[i];
+      // 有照片可用時，避免在啟動時再算一份用不到的程序材質。
+      if(surfaces[k])await images;
+      const image=PHOTO.img[surfaces[k]];
+      if(image){
+        const map=new THREE.Texture(image);
+        map.encoding=THREE.sRGBEncoding;map.needsUpdate=true;
+        TEX[k]={map};
+      }else{
+        const r=fn();if(r)TEX[k]=r;
+      }
+      progress('準備場景',10+Math.floor(42*(i+1)/jobs.length));
+      await pause();
+    }
+    await images;
+    progress('準備光影',56);
+    buildMaterials();initFX();
+    await pause();progress('準備人物',65);
+    buildModelMaterials();buildCharacterMaterials();
+    await pause();progress('準備裝備',75);
+    buildGunTemplates();
+    await pause();progress('準備音效',86);
+    await Snd.boot();
+    HUD15.init();HUD15.setOn(optVal('hud')==='orig');
+    game.state='menu';
+    $('startBtn').disabled=false;
+    $('loadMsg').textContent='準備完成';
+    $('menu').style.setProperty('--loaded','100%');
+    GOLD.init().then(()=>{goldStatus();mapStatus();HSPR.load();});
+    requestAnimationFrame(frame);
+  }catch(err){
+    console.error(err);$('loadMsg').textContent='載入失敗，請重新整理再試';
+  }
 }
 // ---------- 原版 CS 素材載入 ----------
 function goldStatus() {
@@ -968,7 +1026,7 @@ function goldStatus() {
 }
 function mapStatus() {
   const ok = bspAvailable(), b = $('mapBsp'); b.style.opacity = ok ? '' : '0.55'; b.title = ok ? '' : '需先載入含 de_dust2.bsp 的原版素材';
-  if (!ok && b.classList.contains('on')) { b.classList.remove('on'); document.querySelector('.opt[data-k="map"] button[data-v="' + (CUR_MAP || 'dust') + '"]').classList.add('on'); }
+  if (!ok && b.classList.contains('on')) { b.classList.remove('on'); document.querySelector('.opt[data-k="map"] button[data-v="dust"]').classList.add('on'); }
 }
 $('goldBtn').onclick = () => $('goldDir').click();
 $('goldDir').onchange = async e => {
