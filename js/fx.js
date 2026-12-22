@@ -154,7 +154,7 @@ function addDecal(p, n, kind, size) {
   const gore = kind === 'blood' && typeof GORETEX !== 'undefined' && GORETEX.ready, wall = Math.abs(n.y) < 0.5;
   const gi = gore ? (wall ? (Math.random() < 0.7 ? 3 : 4) : Math.random() < 0.72 ? 7 : 0) : 0, k = gore ? (gi === 0 ? 1.1 : 1.75) : 1;
   m.material = gore ? GORETEX.mat(gi) : DMAT[kind]; m.scale.set(size * k, size * k, 1);
-  m.position.copy(p).addScaledVector(n, 0.012 + (gore ? Math.random() * 0.006 : 0)); m.lookAt(_fv.copy(m.position).add(n)); if (!(gore && wall)) m.rotateZ(Math.random() * TAU);
+  m.position.copy(p).addScaledVector(n, 0.012 + facadeLift(p, n) + (gore ? Math.random() * 0.006 : 0)); m.lookAt(_fv.copy(m.position).add(n)); if (!(gore && wall)) m.rotateZ(Math.random() * TAU);
   decals.push(m);
 }
 function clearDecals() { for (const m of decals) scene.remove(m); decals.length = 0; }

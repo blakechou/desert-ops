@@ -839,6 +839,7 @@ function startMatch() {
   if (game.mode === 'zm') game.map = zmChOf(game.zmCh).map;   // 屍潮求生:地圖依章節固定
   setWorld(game.map === 'bsp' && game.mode !== 'cs' ? 'bsp' : 'builtin');
   if (!BSPW) loadBuiltinMap(game.map === 'bsp' ? (CUR_MAP || 'dust') : game.map);
+  cityDress();
   for (const a of actors) scene.remove(a.model);
   actors = [];
   game.time = 0; game.round = 0; game.score = { CT: 0, T: 0 }; game.lossStreak = { CT: 0, T: 0 };

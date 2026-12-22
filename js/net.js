@@ -454,7 +454,7 @@ const NET = {
     game.mode = d.mode; game.map = d.map; game.wins = d.wins;
     game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
     prepareView();
-    setWorld('builtin'); loadBuiltinMap(d.map); buildRadarImage();
+    setWorld('builtin'); loadBuiltinMap(d.map); cityDress(); buildRadarImage();
     for (const a of actors) scene.remove(a.model);
     actors = []; this.makeActors(d.ro);
     player = actors[d.you]; player.isBot = false; player.isRemote = false; player.tp = -1; game.team = player.team; player.model.visible = false;
