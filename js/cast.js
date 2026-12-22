@@ -4,7 +4,7 @@
 //  載入失敗時 buildActorModel 會退回程式產生的舊模型。
 // ======================================================================
 const CAST = {
-  V: 2, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3'],
+  V: 3, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3'],
   data: {}, mats: {}, job: null, corpses: null,
   // 一般感染者:八種服裝輪流套在四個體型上
   common: ['m1', 'm2', 'f1', 'f2', 'm2', 'f1', 'm1', 'f2'],
@@ -38,8 +38,43 @@ const CAST = {
     for (let i = 0; i < h.body.n; i++) { si[i * 4] = b[i * 2]; si[i * 4 + 1] = b[i * 2 + 1]; const s = w[i * 2] + w[i * 2 + 1] || 1; sw[i * 4] = w[i * 2] / s; sw[i * 4 + 1] = w[i * 2 + 1] / s; }
     body.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); body.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
     body.setAttribute('color', new THREE.BufferAttribute(new Float32Array(h.body.n * 3).fill(1), 3));   // 斷肢碎塊沿用同一組欄位
-    const tex = (im, srgb) => { const t = new THREE.Texture(im); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
-    this.data[n] = { head, body, map: tex(color, 1), normal: tex(normal), mask: tex(mask) };
+    // 手機把 2048 的貼圖縮成一半,省記憶體
+    const fit = im => { if (im.width <= 1024 || !matchMedia('(pointer: coarse)').matches) return im; const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 1024, 1024); return c; };
+    const tex = (im, srgb) => { const t = new THREE.Texture(fit(im)); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
+    this.data[n] = { head, body, map: tex(color, 1), normal: tex(normal), mask: tex(mask), span: [this.span(body), this.span(head)] };
+  },
+  // 近看才看得到的細節:RG 是皮膚毛孔與細紋、BA 是布料斜紋織法的法線 (可無縫拼貼)
+  detail() {
+    if (this.det) return this.det;
+    const N = 256, H = [new Float32Array(N * N), new Float32Array(N * N)], R = (i => () => (i = Math.imul(i ^ i >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0, ((i ^ i >>> 13) >>> 0) / 4294967296))(77);
+    const G = 26, cell = []; for (let i = 0; i < G * G; i++) cell.push([R(), R(), .5 + R() * .5]);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N * G, v = y / N * G; let a = 9, b = 9, k = 1;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+        const cx = Math.floor(u) + i, cy = Math.floor(v) + j, c = cell[(cx + G) % G + (cy + G) % G * G], d = Math.hypot(cx + c[0] - u, cy + c[1] - v);
+        if (d < a) { b = a; a = d; k = c[2]; } else if (d < b) b = d;
+      }
+      H[0][y * N + x] = Math.min(1, (b - a) * 3.2) * .55 - Math.exp(-a * a * 26) * .8 * k;             // 細紋之間的小島,中央一個毛孔
+      const p = x / N * 32, q = y / N * 32, w = ((Math.floor(p) - Math.floor(q)) % 4 + 4) % 4 < 2;       // 2/2 斜紋
+      H[1][y * N + x] = w ? Math.sin((p % 1) * Math.PI) : .75 * Math.sin((q % 1) * Math.PI);
+    }
+    const D = new Uint8Array(N * N * 4), at = (h, x, y) => h[(y & 255) * N + (x & 255)];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let k = 0; k < 2; k++) {
+      const h = H[k], s = k ? 60 : 100, o = (y * N + x) * 4 + k * 2;
+      D[o] = 128 + Math.max(-127, Math.min(127, (at(h, x - 1, y) - at(h, x + 1, y)) * s)); D[o + 1] = 128 + Math.max(-127, Math.min(127, (at(h, x, y - 1) - at(h, x, y + 1)) * s));
+    }
+    const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    return this.det = t;
+  },
+  // 貼圖座標走 1 單位等於幾公尺 (細節貼圖才能維持真實大小)
+  span(g) {
+    const p = g.attributes.position.array, u = g.attributes.uv.array, I = g.index.array; let A = 0, B = 0;
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i], b = I[i + 1], c = I[i + 2], e = [0, 1, 2].map(k => p[b * 3 + k] - p[a * 3 + k]), f = [0, 1, 2].map(k => p[c * 3 + k] - p[a * 3 + k]);
+      A += Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]);
+      B += Math.abs((u[b * 2] - u[a * 2]) * (u[c * 2 + 1] - u[a * 2 + 1]) - (u[c * 2] - u[a * 2]) * (u[b * 2 + 1] - u[a * 2 + 1]));
+    }
+    return Math.sqrt(A / Math.max(B, 1e-6));
   },
   nameOf(team, si) {
     const sk = SKINS[team] && SKINS[team][si]; if (!sk) return null;
@@ -57,11 +92,22 @@ const CAST = {
     Object.assign(m, o);
     const z = !!(sk && sk.zkind), sh = z ? tint(sk.shirt.color) : new THREE.Color(1, 1, 1), pa = z ? tint(sk.pants.color) : new THREE.Color(1, 1, 1);
     const eye = z ? new THREE.Color(sk.eye || 0x8a8a78).convertSRGBToLinear().multiplyScalar(sk.eye ? 1.5 : .35) : new THREE.Color(0, 0, 0);
-    const U = { uMask: { value: D.mask }, uShirt: { value: sh }, uPants: { value: pa }, uEye: { value: eye } };
+    const U = { uMask: { value: D.mask }, uShirt: { value: sh }, uPants: { value: pa }, uEye: { value: eye }, uDet: { value: this.detail() }, uSss: { value: z ? .5 : 1 }, uSpan: { value: D.span[o && o.morphTargets ? 1 : 0] } };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye;`)
+        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye; uniform sampler2D uDet; uniform float uSpan, uSss; float castSkin = 0.0;`)
+        // 皮下散射:明暗交界往暗面延伸,並透出血色
+        .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );', `float castNL = dot( geometry.normal, directLight.direction ); float dotNL = saturate( castNL );
+          { vec3 sss = max(vec3(0.0), saturate((castNL + vec3(.26, .10, .06)) / vec3(1.26, 1.10, 1.06)) - dotNL);
+            reflectedLight.directDiffuse += castSkin * uSss * sss * directLight.color * material.diffuseColor; }`))
+        .replace('#include <normal_fragment_maps>', `
+          vec3 castN = texture2D(normalMap, vUv).xyz, mapN = vec3((castN.xy * 2.0 - 1.0) * normalScale, 0.0);
+          castSkin = smoothstep(.68, .92, castN.z) * (1.0 - castE); float castCloth = smoothstep(.22, .40, castN.z) * (1.0 - smoothstep(.60, .78, castN.z)) * (1.0 - castE);
+          vec4 dt = texture2D(uDet, vUv * uSpan / mix(.052, .034, castSkin)) * 2.0 - 1.0;
+          mapN.xy += dt.rg * castSkin * .34 * (1.0 - castM.b * .5) + dt.ba * castCloth * .42;
+          mapN.z = sqrt(max(.05, 1.0 - min(.95, dot(mapN.xy, mapN.xy))));
+          normal = perturbNormal2Arb(-vViewPosition, normal, mapN, faceDirection);`)
         .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 castM = texture2D(uMask, vUv).rgb; float castE = smoothstep(.45, .8, min(castM.r, castM.g)); castM.rg = smoothstep(0.0, .45, castM.rg);
         diffuseColor.rgb *= mix(mix(mix(vec3(1.0), uShirt, castM.r), uPants, castM.g), vec3(1.0), castE);`)
@@ -69,9 +115,11 @@ const CAST = {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uEye * castE * dot(diffuseColor.rgb, vec3(1.2));')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { float nv = saturate(dot(normal, normalize(vViewPosition)));
-          reflectedLight.indirectDiffuse *= 1.25; reflectedLight.indirectDiffuse += diffuseColor.rgb * pow(1.0 - nv, 2.8) * vec3(.22, .24, .28); }`);
+          reflectedLight.indirectDiffuse *= 1.25;
+          float glint = pow(saturate(dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(-.28, .55, .78)))), 260.0);   // 眼球上的高光點
+          reflectedLight.directSpecular += castE * glint * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.03)) * 1.6 + .05); reflectedLight.indirectDiffuse += diffuseColor.rgb * pow(1.0 - nv, 2.8) * vec3(.22, .24, .28); }`);
     };
-    m.customProgramCacheKey = () => 'cast1' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
+    m.customProgramCacheKey = () => 'cast2' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
     m.clone = () => this.mat(n, sk, Object.assign({}, o, { skinning: false }));   // three 的 clone 不會帶走著色器修改
     return m;
   },
