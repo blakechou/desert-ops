@@ -748,7 +748,7 @@ function updateItems(dt) {
     it.mesh.position.copy(it.pos);
     if (BR_KINDS[it.kind] && it.rest) it.mesh.rotation.x = it.mesh.rotation.z = 0;
     for (const a of actors) {
-      if (!a.alive) continue;
+      if (!a.alive || (game.mode === 'zm' && !a.isBot)) continue;   // 屍潮:真人要按住 E 才撿
       if (it.from === a && game.time - it.t < 1.5) continue;
       if (Math.hypot(a.pos.x - it.pos.x, a.pos.z - it.pos.z) > 0.95 || Math.abs(a.pos.y - it.pos.y) > 1.4) continue;
       if (canTake(a, it)) { takeItem(a, it); break; }

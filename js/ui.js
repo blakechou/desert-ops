@@ -320,6 +320,7 @@ const HUD = {
     if (p.planting) { prog = (t - p.planting.t0) / PLANT_TIME; label = '安裝 C4 中…'; }
     else if (alive && p.nadeCh) { prog = (t - p.nadeCh) / 1.2; label = prog >= 1 ? '最大力道 — 放開投擲' : '蓄力中… 放開投擲'; }
     else if (bomb.defuser === p) { prog = (t - bomb.defuseStart) / (bomb.defuseEnd - bomb.defuseStart); label = p.hasKit ? '拆除中 (拆彈器)…' : '拆除中…'; }
+    else if (game.mode === 'zm') { const h = zmHoldBar(p); if (h) [prog, label] = h; }
     $('progress').classList.toggle('hide', prog < 0);
     if (prog >= 0) { $('progBar').style.width = (clamp(prog, 0, 1) * 100).toFixed(1) + '%'; this.set('progLabel', label); }
     // 準星:直接顯示真實子彈擴散範圍
@@ -445,6 +446,7 @@ function updatePlayer(dt) {
       if (dd > 1.9 || Math.abs(it.pos.y - p.pos.y) > 1.6) continue;
       const ang = Math.abs(angDiff(p.yaw, yawTo(dx, dz)));
       if (dd > 1.1 && ang > 0.9) continue;
+      if (game.mode === 'zm' && !zmWants(p, it)) continue;
       const sc = dd + ang; if (sc < bestS) { bestS = sc; useItem = it; }
     }
     useHost = null; let bh = 1e9;
@@ -456,20 +458,22 @@ function updatePlayer(dt) {
     let prompt = '';
     if (useHost && p.team === 'CT') prompt = useHost.leader === p ? '按 E 讓人質停下' : '按 E 帶領人質';
     else if (nearBomb && bomb.defuser !== p) prompt = '按住 E 拆除 C4' + (p.hasKit ? ' (有拆彈器 5 秒)' : ' (10 秒)');
-    else if (useItem) { const cur = useItem.kind === 'weapon' ? p.weapons[useItem.w.def.slot] : null; prompt = useItem.kind === 'c4' && p.team !== 'T' ? '' : `按 E 撿起 ${itemLabel(useItem)}` + (cur ? `(替換 ${cur.def.name})` : ''); }
+    else if (useItem) { const cur = useItem.kind === 'weapon' ? p.weapons[useItem.w.def.slot] : null; prompt = useItem.kind === 'c4' && p.team !== 'T' ? '' : `${game.mode === 'zm' ? '按住' : '按'} E 撿起 ${itemLabel(useItem)}` + (cur ? `(替換 ${cur.def.name})` : ''); }
     else if (bomb.carrier === p && inSite(p) && p.slot !== 4) prompt = '你在包點內 — 按 5 拿出 C4';
     else if (p.slot === 4 && inSite(p) && !p.planting) prompt = '按住左鍵安裝 C4';
     $('usePrompt').textContent = prompt;
   }
+  if (zGrab) { zmGrabTick(p); eEdge = false; }
   if (eEdge && (game.mode === 'br' || game.mode === 'war' || game.mode === 'zm') && (p.downed || brReviveCand(p))) eEdge = false;
-  if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
+  if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (!p.zCan) zmGrabStart(p, 'can', zmCanNear(p)); else if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmPuzNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zpu' }); else zmPuzUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zxGunNear(p)) { eEdge = false; zxGunUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
-  if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmDoorNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zd' }); else zmDoorToggle(p); }
   if (eEdge && game.mode === 'zm' && TOUCH.on && !useItem && p.zKits > 0 && (p.hp < 100 || zmHealTarget(p))) { eEdge = false; zmHealKey(); }   // 手機:沒東西可撿時,使用鍵 = 急救包
+  if (eEdge && game.mode === 'zm' && useItem && !p.downed) { eEdge = false; if (items.includes(useItem)) zmGrabStart(p, 'item', useItem); }   // 屍潮:按住才撿
   if (eEdge && game.mode === 'br' && p.veh) eEdge = false;
   if (eEdge && game.mode === 'war' && !p.veh && warGunUse(p)) eEdge = false;
   if (eEdge && game.mode === 'war' && p.veh) eEdge = false;

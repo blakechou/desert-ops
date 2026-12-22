@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 27, PREFIX: 'dust15-mp-',
+  VER: 28, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -308,10 +308,11 @@ const NET = {
     else if (t === 'sil') { const w = a.weapons[d.s]; if (w && w.def.silencer) w.sil = !!d.v; }
     else if (t === 'bu') { const w = curW(a); if (w && w.def.burst) w.burst = !!d.v; }
     else if (t === 'd') { const w = a.weapons[d.s]; if (w && w.def.type !== 'knife') dropWeapon(a, d.s); }
-    else if (t === 'u') this.useFor(a);
+    else if (t === 'u') this.useFor(a, d.i);
     else if (t === 'fa') applyDamage(a, null, Math.min(200, +d.d || 0), 'chest', 'fall', 1);
   },
-  useFor(a) {
+  useFor(a, nid) {
+    if (game.mode === 'zm') { const it = items.find(x => x.nid === nid); if (it && a.alive && !a.downed && !a.zmPin && Math.hypot(it.pos.x - a.pos.x, it.pos.z - a.pos.z) < 2.6 && Math.abs(it.pos.y - a.pos.y) < 1.8) swapPickup(a, it); return; }
     let host = null, bh = 1e9;
     if (a.team === 'CT') for (const h of actors) {
       if (!h.isHostage || !h.alive || h.rescued) continue;
@@ -655,7 +656,7 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined });
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, h: keys.KeyH || (TOUCH.on && keys.KeyE) ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined });
     }
   },
 

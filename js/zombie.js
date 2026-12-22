@@ -1109,6 +1109,7 @@ function zmActStart(a) {
 function zmActTick(s) {
   const N = ZM.pts[ZM.stage + 1];
   if (!N || !N.act || s.downed || s.zmPin || !s.alive || Math.hypot(s.pos.x - N.ox, s.pos.z - N.oz) > 2.6) { s.zAct = 0; return; }
+  if (!zmHeld(s, 'e', s.zAct)) { s.zAct = 0; hintA(s, '已取消 — 要一直按住才會完成', 1.2); return; }
   s.vel.x *= 0.5; s.vel.z *= 0.5;
   if (game.time - s.zAct >= ZM_ACT_T) { for (const o of zmSv()) o.zAct = 0; zmAdvance(N, s); }
 }
@@ -1508,7 +1509,7 @@ function zmStart() {
 // 章節片頭字卡
 function zmTitleCard(tag, name, intro) {
   const el = zmEl('zmTitle', ''); clearTimeout(el._t);
-  const keys = [['H', '急救包'], ['右鍵', '推開'], ['F', '手電筒'], ['按住 E', '救人'], ['T', '腎上腺素']];
+  const keys = [['按住 H', '急救包'], ['按住 E', '拿東西'], ['右鍵', '推開'], ['F', '手電筒'], ['按住 E', '救人'], ['T', '腎上腺素']];
   el.innerHTML = `<div class="t">${tag}</div><div class="n">${name}</div><div class="l"></div><div class="i">${intro}</div><div class="k">${keys.map(k => `<kbd>${k[0]}</kbd>${k[1]}`).join('')}</div>`;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
   el._t = setTimeout(() => el.classList.remove('on'), 7500);
@@ -1925,7 +1926,7 @@ function zmUse(a) {
   if (msg.length) { if (a === player) { Snd.play('ammoLoad', { vol: 0.7 }); HUD.showWeapons(); } else Snd.play('ammoLoad', { pos: a.pos.clone(), vol: 0.6, range: 5 }); }
   return true;
 }
-// 急救包:H 用在自己身上,對著受傷的隊友按 H 幫他包紮
+// 急救包:H 用在自己身上,對著受傷的隊友按住 H 幫他包紮;中途放開就取消
 function zmHealTarget(a) {
   let best = null, bs = 1e9;
   for (const o of zmSv()) {
@@ -1935,11 +1936,53 @@ function zmHealTarget(a) {
   }
   return best;
 }
+// 有沒有持續按著:h = 急救包 (H;手機是使用鍵)、e = 使用鍵。剛開始的 0.25 秒不檢查,等朋友的按鍵狀態傳到
+const ZM_HOLD_GRACE = 0.25;
+function zmHeld(a, k, t0) {
+  if (a.isBot || game.time - t0 < ZM_HOLD_GRACE && a !== player) return true;
+  if (a === player) return k === 'h' ? !!(keys.KeyH || (TOUCH.on && keys.KeyE)) : !!keys.KeyE;
+  return !a.inp || !!a.inp[k];
+}
+function zmHealStop(s, msg) {
+  const o = s.zHealOn; s.zHeal = 0; s.zHealOn = null; if (o && o.isBot) o.holdUntil = 0;
+  if (msg) hintA(s, msg, 1.2);
+}
+// 拿東西:按住 E 到時間才拿到,放開或走遠就取消。k = item 地上物品 / can 油桶零件 / crate 補給箱
+const ZM_GRAB_T = { item: 0.6, can: 0.9, crate: 1.2 };
+let zGrab = null;
+function zmGrabName(p, k, o) { return k === 'item' ? '撿起 ' + itemLabel(o) : k === 'crate' ? '拿取補給' : ZM.fuel && ZM.fuel.P.kind === 'parts' ? '搬起' + zxPartName(o) : ZM.fuel && ZM.fuel.P.kind === 'fuse' ? '撿起保險絲' : '搬起油桶'; }
+function zmGrabStart(p, k, o) {
+  if (zGrab || p.zHeal || p.zAct || p.zmPin || p.downed) return;
+  zGrab = { k, o, nid: o.nid, t0: game.time, s: zmGrabName(p, k, o) }; Snd.play('pouch', { vol: 0.5, rev: 0.02 });
+}
+// 地上的東西對這個人有沒有用 (彈藥滿了、急救包滿了就不必顯示)
+const zmWants = (p, it) => it.kind === 'weapon' || canTake(p, it);
+function zmGrabTick(p) {
+  const G = zGrab; if (!G) return;
+  if (!isZm() || game.time < G.t0 - 1 || !p.alive || p.downed || p.zmPin || p.zHeal || p.zAct || p.reviving || p.revFlag) { zGrab = null; return; }
+  if (!keys.KeyE) { zGrab = null; HUD.hint('已取消', 0.8); return; }
+  const o = G.k === 'item' ? items.find(i => i === G.o) : G.k === 'crate' ? zmCrateNear(p) : !p.zCan && zmCanNear(p);
+  if (!o || (G.k === 'item' && (Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) > 2.05 || Math.abs(o.pos.y - p.pos.y) > 1.6))) { zGrab = null; HUD.hint('拿取中斷了', 0.8); return; }
+  if (game.time - G.t0 < ZM_GRAB_T[G.k]) return;
+  zGrab = null;
+  if (G.k === 'item') { if (NET.client) NET.send({ t: 'u', i: o.nid }); else swapPickup(p, o); }
+  else if (G.k === 'crate') { if (NET.client) NET.send({ t: 'zu' }); else zmUse(p); }
+  else if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p);
+}
+// 畫面中央的進度條:[比例, 說明]
+function zmHoldBar(p) {
+  const t = game.time, touch = TOUCH.on;
+  if (!p.alive || p.downed) return null;
+  if (p.zHeal) return [(t - p.zHeal) / ZM_HEAL_T, (p.zHealOn ? '幫 ' + p.zHealOn.name + ' 包紮中' : '使用急救包中') + (touch ? ' — 放開取消' : ' — 放開 H 取消')];
+  if (p.zAct) return [(t - p.zAct) / ZM_ACT_T, zmActText(ZM.pts[ZM.stage + 1], 1) + (touch ? ' — 放開取消' : ' — 放開 E 取消')];
+  if (zGrab) return [(t - zGrab.t0) / ZM_GRAB_T[zGrab.k], zGrab.s + (touch ? ' — 放開取消' : ' — 放開 E 取消')];
+  return null;
+}
 function zmHealStart(a, o) {
   if (!a.alive || a.downed || a.zmPin || !(a.zKits > 0) || a.zHeal) return false;
   if (o === a) o = null;
   if (o && (!o.alive || o.downed || o.hp >= 100 || Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) > 2.6)) o = null;
-  if (!o && a.hp >= 100) { hintA(a, '血量是滿的 — 對著受傷的隊友按 H 可以幫他包紮', 1.6); return false; }
+  if (!o && a.hp >= 100) { hintA(a, '血量是滿的 — 對著受傷的隊友按住 H 可以幫他包紮', 1.6); return false; }
   a.zHeal = game.time; a.zHealOn = o; a.reloading = false; a.zoom = 0;
   if (o) { hintA(o, a.name + ' 正在幫你包紮', 2); if (o.isBot) { o.vel.set(0, o.vel.y, 0); o.holdUntil = game.time + ZM_HEAL_T; o.path = null; } }
   if (a === player) Snd.play('boxOpen', { vol: 0.6 });
@@ -1956,7 +1999,8 @@ function zmSurvivors(dt) {
     }
     if (s.zHeal) {
       const o = s.zHealOn, tg = o || s;
-      if (s.downed || s.zmPin || !(s.zKits > 0) || (o && (!o.alive || o.downed || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) > 2.8))) { if (o && o.alive) hintA(s, '包紮中斷了', 1.2); s.zHeal = 0; s.zHealOn = null; }
+      if (s.downed || s.zmPin || !(s.zKits > 0) || (o && (!o.alive || o.downed || Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) > 2.8))) zmHealStop(s, o && o.alive ? '包紮中斷了' : '');
+      else if (!zmHeld(s, 'h', s.zHeal)) zmHealStop(s, '已取消包紮 — 要一直按住才會完成');
       else if (t - s.zHeal >= ZM_HEAL_T) {
         tg.hp = Math.min(100, tg.hp + Math.round((100 - tg.hp) * 0.8)); tg.zDowns = 0; s.zKits--; s.zHeal = 0; s.zHealOn = null;
         if (o) { hintA(s, '幫 ' + o.name + ' 包紮好了', 1.5); hintA(o, s.name + ' 幫你包紮好了', 1.8); s.zHelp = (s.zHelp | 0) + 1; } else hintA(s, '已使用急救包', 1.5);
@@ -2882,8 +2926,7 @@ function zmHUD() {
     if (p.zCaged) sub = '<b style="color:#7ad8ff;font-size:16px">你被關在鐵籠裡</b> — 等隊友來打開籠門';
     else if (p.zmPin) sub = '<b style="color:#ff7a5a;font-size:16px">被撲咬者壓住了!等隊友把它打掉</b>';
     else if (p.downed) sub = `<b style="color:#ff8a6a;font-size:16px">你倒地了!</b> 用手槍自保,等隊友按住 E 救你 · 流血 ${Math.max(0, p.hp)}` + ((p.zDowns | 0) >= 1 ? ' · <span style="color:#ff6a5a">再倒下一次就會死亡</span>' : '');
-    else if (p.zHeal) sub = `<b style="color:#9fe8b0">${p.zHealOn ? '幫 ' + esc(p.zHealOn.name) + ' 包紮' : '使用急救包'}… ${Math.min(100, Math.floor((t - p.zHeal) / ZM_HEAL_T * 100))}%</b>`;
-    else if (p.zAct) sub = `<b style="color:#ffd27a">${zmActText(ZM.pts[ZM.stage + 1], 1)}… ${Math.min(100, Math.floor((t - p.zAct) / ZM_ACT_T * 100))}%</b>`;
+    else if (p.zHeal || p.zAct || zGrab) sub = '';   // 中央進度條已經顯示
     else if (p.reviving || p.revFlag) { const t0 = p.reviving ? p.reviving.t0 : p.revFlag; sub = `<b style="color:#9fe8b0">救援中… ${Math.min(100, Math.floor((t - t0) / ZM_REV_T * 100))}%</b> (持續按住 E)`; }
     else {
       const bits = [];
@@ -2891,15 +2934,15 @@ function zmHUD() {
       const fz = ZM.fuel && ZM.fuel.P.kind === 'fuse';
       if (p.zCan && ZM.fuel && ZM.fuel.P.kind === 'parts') bits.push(zmAtGen(p) ? `<b style="color:#ffd27a">按 E 把${zxPartName(p.zCan)}裝上卡車</b>` : `<b style="color:#ffb06a">搬著${zxPartName(p.zCan)} (不能開槍)</b> · E 放下`);
       else if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : `<b style="color:#ffd27a">按 E ${ZM.fuel.P.kind === 'blast' ? '把油桶堆在' + zmBlastN() + '前' : '把油倒進發電機'}</b>`) : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
-      else if (zmCanNear(p) && ZM.fuel.P.kind === 'parts') bits.push(`<b style="color:#ffd27a">按 E 搬起${zxPartName(zmCanNear(p))}</b>`);
-      else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按 E 撿起油桶</b>');
+      else if (zmCanNear(p) && ZM.fuel.P.kind === 'parts') bits.push(`<b style="color:#ffd27a">按住 E 搬起${zxPartName(zmCanNear(p))}</b>`);
+      else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按住 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按住 E 搬起油桶</b>');
       { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${CAMPAIGN_TRIALS[ZM.puz.k] ? campaignLabel(ZM.puz,pz) : pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? '合上斷路器' : '查看紙條'}</b>`); }
-      if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
+      if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按住 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
       { const C = zmCageNear(p); if (C) bits.push(`<b style="color:#7ad8ff">按 E 打開籠門,救出 ${esc(C.who ? C.who.name : '隊友')}</b>`); }
-      if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按 E 補給</b>');
+      if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按住 E 拿補給</b>');
       else if (zmDoorNear(p)) bits.push(`<b style="color:#ffd27a">按 E ${ZM.room.door.closed ? '開門' : '關門'}</b>`);
       const ht = p.zKits > 0 && zmHealTarget(p);
-      if (p.zKits > 0) bits.push(ht ? `<b style="color:#9fe8b0">H 幫 ${esc(ht.name)} 包紮</b>` : p.hp < 100 ? '<b>H</b> 急救包' : '');
+      if (p.zKits > 0) bits.push(ht ? `<b style="color:#9fe8b0">按住 H 幫 ${esc(ht.name)} 包紮</b>` : p.hp < 100 ? '<b>按住 H</b> 用急救包' : '');
       if ((p.zDowns | 0) >= 2) bits.push('<span style="color:#ff6a5a">瀕死:再倒下就會死亡,快用急救包</span>');
       zxHudBits(p, bits);
       sub = bits.join(' · ');
@@ -3144,7 +3187,7 @@ function zmShove(a) {
 addEventListener('keydown', e => {
   if (!isZm() || !inGame() || e.repeat || !player || !player.alive) return;
   if (e.code === 'KeyV') { e.preventDefault(); zmShoveKey(); return; }
-  if (e.code === 'KeyH') { e.preventDefault(); if (!(player.zKits > 0)) { HUD.hint('沒有急救包 — 補給箱按 E 拿,或在路上撿', 1.5); return; } zmHealKey(); }
+  if (e.code === 'KeyH') { e.preventDefault(); if (!(player.zKits > 0)) { HUD.hint('沒有急救包 — 補給箱按住 E 拿,或在路上撿', 1.5); return; } zmHealKey(); }
 }, true);
 
 // ---------------------------------------------------------------------
