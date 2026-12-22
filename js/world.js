@@ -4,7 +4,7 @@
 // ======================================================================
 const boxes = [];
 let BSPW = null; // 原版 BSP 地圖啟用時不為 null (見 bsp.js)
-const FLOOR = { min: { x: -400, y: -3, z: -400 }, max: { x: 400, y: 0, z: 400 }, floor: true, mat: 'sand' };
+const FLOOR = { min: { x: -1200, y: -3, z: -1200 }, max: { x: 1200, y: 0, z: 1200 }, floor: true, mat: 'sand' };
 boxes.push(FLOOR);
 const MATS = {};
 const TEXSCALE = { wall: 3, wall2: 3, concrete: 3, trim: 3, crate: 0, container: 2.5 };
@@ -352,7 +352,11 @@ function addBarrel(x, z, red) {
 // 報廢汽車 (碰撞盒 + 車體、車窗、輪胎)
 function addCar(x, z, ry) {
   const L = 4.2, Wd = 1.8, ax = Math.abs(Math.sin(ry)) > 0.5, H = ckCar(x, z, ry);
-  boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: H, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel', carYaw: ry });
+  const s = Math.abs(Math.sin(ry)), c = Math.abs(Math.cos(ry));
+  if (Math.min(s, c) < 0.06) { boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: H, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel', carYaw: ry }); return; }
+  // 斜停的車:沿著車身切成幾段小方塊,碰撞才會貼著車子,不會多出看不見的角落
+  const n = 9, l = L / n, hx = s * l / 2 + c * (Wd - 0.3) / 2, hz = c * l / 2 + s * (Wd - 0.3) / 2;
+  for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * l, X = x + Math.sin(ry) * o, Z = z + Math.cos(ry) * o, q = { min: { x: X - hx, y: 0, z: Z - hz }, max: { x: X + hx, y: H, z: Z + hz }, mat: 'barrel' }; if (i === (n - 1) / 2) q.carYaw = ry; boxes.push(q); }
 }
 const bagMatrices = [];
 function addSandbags(x1, z1, x2, z2, h = 0.85) {
@@ -488,11 +492,22 @@ function buildFar(def = {}) {
   if (def.noMount) return;
   for (let i = 0; i < 18; i++) {
     const a = i / 18 * TAU + srange(-0.12, 0.12), r = srange(380, 480), h = srange(40, 95);
-    const geo = new THREE.ConeGeometry(srange(110, 200), h, 11, 4), P = geo.attributes.position;
+    const cr = srange(110, 200), geo = new THREE.ConeGeometry(cr, h, 11, 4), P = geo.attributes.position;
     const hs = (x, y, z, s) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s * 4.1 + i * 9.7) * 43758.5453; return v - Math.floor(v); };
     for (let k = 0; k < P.count; k++) { const x = +P.getX(k).toFixed(3), y = +P.getY(k).toFixed(3), z = +P.getZ(k).toFixed(3); if (y > h / 2 - 0.01) continue; const sc = 0.85 + 0.3 * hs(x, y, z, 1); P.setXYZ(k, x * sc, y + (hs(x, y, z, 2) - 0.5) * 0.16 * h, z * sc); }
-    geo.computeVertexNormals();
-    const c = new THREE.Mesh(geo, MATS.mount); c.position.set(Math.cos(a) * r, h / 2 - 6, Math.sin(a) * r); scene.add(c);
+    let G = geo;
+    if (MAP.maxX - MAP.minX > 260 || MAP.maxZ - MAP.minZ > 260) {   // 長地圖看得到整座山:改成有稜線的山頭,不然像金字塔
+      G = new THREE.PlaneGeometry(cr * 2.6, cr * 2.6, 34, 34); G.rotateX(-Math.PI / 2); const Q = G.attributes.position, wv = (x, z, f, k) => 1 - Math.abs(Math.sin(x * f + k + Math.sin(z * f * 0.8 + k * 1.7) * 1.3));
+      for (let k = 0; k < Q.count; k++) { const x = Q.getX(k), z = Q.getZ(k), d = Math.hypot(x, z) / (cr * 1.3), e = Math.max(0, 1 - d * d), q = 0.5 + 0.32 * wv(x, z, 0.022, i * 2.1) + 0.2 * wv(z, x, 0.047, i * 3.7) + 0.09 * wv(x, z, 0.11, i); Q.setY(k, -h / 2 - 3 + h * 0.95 * Math.pow(e, 1.35) * q); }
+    }
+    G.computeVertexNormals();
+    const c = new THREE.Mesh(G, MATS.mount); {
+      // 大地圖:把山往外推,山腳不能壓進可以走的範圍 (不然東岸會看到一大片灰色)
+      const mx = (MAP.minX + MAP.maxX) / 2, mz = (MAP.minZ + MAP.maxZ) / 2, big = MAP.maxX - MAP.minX > 260 || MAP.maxZ - MAP.minZ > 260, ca = Math.cos(a), sa = Math.sin(a);
+      let px = ca * r, pz = sa * r;
+      if (big) { const hx = (MAP.maxX - MAP.minX) / 2 + cr * 1.2 + 60, hz = (MAP.maxZ - MAP.minZ) / 2 + cr * 1.2 + 60, k = Math.max(r, Math.min(hx / Math.max(1e-3, Math.abs(ca)), hz / Math.max(1e-3, Math.abs(sa)))); px = mx + ca * k; pz = mz + sa * k; }
+      c.position.set(px, h / 2 - 6, pz); scene.add(c);
+    }
   }
 }
 // 地面:接觸陰影 + 髒污 + 踩踏路徑

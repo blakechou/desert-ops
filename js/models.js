@@ -805,12 +805,13 @@ function buildActorModel(team, si) {
     G.faceMat = mat.clone(); G.faceMat.morphTargets = true;
     G.faceMat.roughness = 0.69; G.faceMat.envMapIntensity = 0.65;
   }
+  const live = cast && !zsk.zkind && typeof actMorphs === 'function'; if (live) actMorphs(cast.name, CAST.data[cast.name]);   // 倖存者的表情 (acting.js)
   const hm = cast ? mesh(cast.headGeo, sk.head, cast.headM) : mesh(G.head, sk.head, G.faceMat || mat); if (!cast) { hm.scale.setScalar(1.07); hm.position.y = -0.006; }
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
   // 爆裂者橫向增重主要集中在腰腹，保持頭顱和眼距的比例。
   if (!cast && zsk.zkind==='bloater') sk.head.scale.set(.81,1,.8);
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
-  root.userData = { face: zsk.zkind ? hm : null, hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
+  root.userData = { face: zsk.zkind ? hm : null, sface: live ? hm : null, lid: live ? actLids(cast.name, CAST.data[cast.name], hm) : null, hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
   // 眼睛位置對齊照片眼窩，遠處隨霧色淡出。
   if (!cast && zsk && zsk.zkind) {
     const c = zsk.eye || 0x84776a;
@@ -850,7 +851,7 @@ function setActorGun(model, id, sil) {
   const u = model.userData, key = id + (sil ? '_s' : '');
   if (u.gunKey === key) return;
   for (const g of u.guns) u.arms.remove(g);
-  u.guns = [];
+  u.guns = []; u.bl = 0;
   if (id.startsWith('claw')) { u.gunKey = key; return; } // 手臂由 zmHands 逐格解算
   if (id === 'none') {
     solveArm(u.armM.u1, u.armM.f1, new V3(0.205, 0, 0), new V3(0.26, -0.55, 0.04), 1);
@@ -859,16 +860,17 @@ function setActorGun(model, id, sil) {
   }
   const d = WEAPONS[id], T = GUN_T[id].userData, type = d.type;
   const SR = new V3(0.205, 0, 0), SL = new V3(-0.205, 0, 0);
-  let grip, lh, grip2 = null;
+  let grip, lh, grip2 = null, bl = 0;
   if (d.dual) { grip = new V3(0.13, -0.12, -0.44); grip2 = new V3(-0.13, -0.12, -0.44); lh = grip2.clone().add(new V3(0, -0.04, 0.03)); }
   else if (type === 'pistol') { grip = new V3(0.0, -0.1, -0.48); lh = grip.clone().add(new V3(-0.03, -0.035, 0.02)); }
   else if (type === 'knife' || type === 'grenade' || type === 'c4') { grip = new V3(0.16, -0.32, -0.28); lh = new V3(-0.2, -0.5, -0.08); }
-  else { grip = new V3(0.08, -0.16, -0.25); lh = grip.clone().add(v3a(T.lh)); }
-  const add = (p, flip) => { const m = worldGunMesh(id, sil); m.position.copy(p); if (flip) m.scale.x = -1; u.arms.add(m); u.guns.push(m); };
+  else { const G = actGrip(d, type, T); if (G) [grip, lh, bl] = G; else { grip = new V3(0.08, -0.16, -0.25); lh = grip.clone().add(v3a(T.lh)); } }
+  const turn = p => bl ? p.applyAxisAngle(_aY, bl) : p; u.bl = bl;
+  const add = (p, flip) => { const m = worldGunMesh(id, sil); m.position.copy(p); m.rotation.y = bl; if (flip) m.scale.x = -1; u.arms.add(m); u.guns.push(m); };
   add(grip); if (grip2) add(grip2, true);
-  solveArm(u.armM.u1, u.armM.f1, SR, grip.clone().add(new V3(0.015, -0.04, 0.035)), 1);
+  solveArm(u.armM.u1, u.armM.f1, SR, grip.clone().add(turn(new V3(0.015, -0.04, 0.035))), 1);
   solveArm(u.armM['u-1'], u.armM['f-1'], SL, lh, -1);
-  u.muzzle.copy(grip).add(v3a(sil && T.silMuzzle ? T.silMuzzle : T.muzzle));
+  u.muzzle.copy(grip).add(turn(v3a(sil && T.silMuzzle ? T.silMuzzle : T.muzzle)));
   if (grip2) u.muzzle2.copy(grip2).add(v3a(T.muzzle)); else u.muzzle2.copy(u.muzzle);
   u.flash.position.copy(u.muzzle).add(new V3(0, 0, -0.06));
   u.gripP = grip.clone(); u.lhP = lh.clone(); u.tpM = 0;

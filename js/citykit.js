@@ -387,7 +387,7 @@ function ckWarship(x, y, z, ry, L = 110) {
 // ======================================================================
 //  軍用卡車 (六輪):帆布車篷、板條車斗、引擎室可掀
 // ======================================================================
-function ckMilTruck() {
+function ckMilTruck(open) {   // open:車斗沒有帆布 (可以站人射擊)
   const g = new THREE.Group(), ol = ckPaint(0x4d5538, 0.15, 0.66, 0.6), dark = ckBlack(), steel = ckSteel(), M = zmMats();
   for (const s of [-1, 1]) lb(g, 7.6, 0.24, 0.14, dark, 0.2, 0.8, s * 0.45); for (const x of [-2.8, -1.4, 2.7]) { ckCyl(g, 0.09, 0.09, 1.9, 'z', dark, x, 0.55, 0, 10); lb(g, 0.4, 0.36, 0.4, dark, x, 0.56, 0); } ckRod(g, [-1.4, 0.6, 0], [2.4, 0.7, 0], 0.06, dark);
   // 駕駛室
@@ -400,7 +400,7 @@ function ckMilTruck() {
   // 車斗:底板、板條、鐵柱、尾門
   lb(g, 5.0, 0.12, 2.4, MATS.wood, -1.3, 1.16, 0); lb(g, 5.0, 0.16, 2.1, dark, -1.3, 1.02, 0); for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) lb(g, 4.96, 0.17, 0.05, ol, -1.3, 1.36 + i * 0.23, s * 1.2); for (let i = 0; i < 6; i++) lb(g, 0.08, 0.78, 0.05, dark, -3.7 + i * 0.96, 1.58, s * 1.24); lb(g, 0.8, 0.5, 0.4, ol, 0.5, 0.78, s * 0.98); lb(g, 0.04, 0.5, 0.5, dark, -3.45, 0.62, s * 1.0); ckFace(g, -3.83, 1.02, s * 0.96, 0.26, 0.12, -Math.PI / 2, ckLens(1)); }
   for (let i = 0; i < 3; i++) lb(g, 0.05, 0.17, 2.36, ol, -3.8, 1.36 + i * 0.23, 0); lb(g, 0.06, 0.18, 2.3, dark, -3.86, 0.86, 0);
-  { const cv = ckM('canvas', () => std({ side: THREE.DoubleSide, roughness: 0.97, map: ckTex(512, 256, c => { const r = ckRnd(8); c.fillStyle = '#5f6246'; c.fillRect(0, 0, 512, 256); for (let i = 0; i < 90; i++) { const x = r() * 512, w = 10 + r() * 40, q = c.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, '#2d301e00'); q.addColorStop(0.5, r() < 0.5 ? '#2d301e50' : '#96987240'); q.addColorStop(1, '#2d301e00'); c.fillStyle = q; c.fillRect(x, 0, w, 256); } for (let i = 0; i < 6; i++) { c.fillStyle = '#30331f80'; c.fillRect(i * 102, 0, 3, 256); } for (let i = 0; i < 9000; i++) { c.fillStyle = i % 2 ? '#ffffff0c' : '#1a1a1020'; c.fillRect(r() * 512, r() * 256, 2, 2); } c.fillStyle = '#c9c6a870'; c.font = '900 54px sans-serif'; c.fillText('0713', 60, 200); c.fillText('0713', 330, 200); }, true) }));
+  if (!open) { const cv = ckM('canvas', () => std({ side: THREE.DoubleSide, roughness: 0.97, map: ckTex(512, 256, c => { const r = ckRnd(8); c.fillStyle = '#5f6246'; c.fillRect(0, 0, 512, 256); for (let i = 0; i < 90; i++) { const x = r() * 512, w = 10 + r() * 40, q = c.createLinearGradient(x, 0, x + w, 0); q.addColorStop(0, '#2d301e00'); q.addColorStop(0.5, r() < 0.5 ? '#2d301e50' : '#96987240'); q.addColorStop(1, '#2d301e00'); c.fillStyle = q; c.fillRect(x, 0, w, 256); } for (let i = 0; i < 6; i++) { c.fillStyle = '#30331f80'; c.fillRect(i * 102, 0, 3, 256); } for (let i = 0; i < 9000; i++) { c.fillStyle = i % 2 ? '#ffffff0c' : '#1a1a1020'; c.fillRect(r() * 512, r() * 256, 2, 2); } c.fillStyle = '#c9c6a870'; c.font = '900 54px sans-serif'; c.fillText('0713', 60, 200); c.fillText('0713', 330, 200); }, true) }));
     const P = [[1.24, 1.98], [1.25, 2.5], [1.2, 2.92], [1.0, 3.2], [0.6, 3.34], [0, 3.38]], R = i => { const x = -3.8 + i * 0.5, sag = i % 2 ? 0.965 : 1, a = P.map(q => [x, 1.98 + (q[1] - 1.98) * sag, q[0] * (i % 2 ? 0.985 : 1)]); return a.concat(a.slice(0, -1).reverse().map(q => [q[0], q[1], -q[2]])); }; ckMesh(g, ckLoft(Array.from({ length: 11 }, (_, i) => R(i)), p => [p[0] / 5 + 0.76, (p[1] - 1.9) / 1.6]), cv);
     const f = ckMesh(g, ckUV(new THREE.ShapeGeometry(new THREE.Shape(R(10).map(p => new THREE.Vector2(p[2], p[1])))), 5, 1.9, 1.6), cv, 1.2, 0, 0); f.rotation.y = Math.PI / 2; const b = ckMesh(g, ckUV(new THREE.ShapeGeometry(new THREE.Shape(R(0).map(p => new THREE.Vector2(p[2], p[1])))), 5, 1.9, 1.6), ckFlat(0x0d0e0a, 0, 1), -3.72, 0, 0); b.rotation.y = -Math.PI / 2; for (const s of [-1, 1]) { const c = lb(g, 0.05, 1.2, 0.5, cv, -3.82, 2.6, s * 0.92); c.rotation.x = s * 0.1; } }
   { const e = ckCyl(g, 0.06, 0.06, 1.5, 'y', steel, 1.4, 2.2, -1.1, 10); e.rotation.z = 0.02; lb(g, 0.14, 0.7, 0.14, dark, 1.4, 1.7, -1.1); }
@@ -435,7 +435,7 @@ function ckFar(g) {
 // 遠山與天際線依天色變成剪影 (原本會被霧色染成一片死白)
 function ckHorizon(th) {
   CK.sky = th.sky; CK.tint = th.sky ? [0, 1, 2].map(i => Math.pow(th.sky.hor[i] * 0.6 + th.sky.zen[i] * 0.4, 1.8) * 0.42) : [0, 0, 0]; for (const q of CK.farM.values()) ckFarTint(q);
-  const m = MATS.mount; if (!m) return; const sky = th.sky, list = ['ferryCity', 'stFar'];
+  const m = MATS.mount; if (!m) return; const sky = th.sky, list = ['ferryCity'];
   if (!m.userData.ck0) m.userData.ck0 = { c: m.color.clone(), e: m.envMapIntensity };
   if (!sky) { m.fog = true; m.color.copy(m.userData.ck0.c); m.emissive.setRGB(0, 0, 0); m.envMapIntensity = m.userData.ck0.e; }
   else { const h = sky.hor, z = sky.zen, k = 0.42; m.fog = false; m.envMapIntensity = 0; m.color.setRGB(0.05, 0.05, 0.055); m.emissive.setRGB(...[0, 1, 2].map(i => Math.pow(h[i] * 0.6 + z[i] * 0.4, 1.8) * k)); }

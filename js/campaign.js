@@ -164,7 +164,7 @@ function campaignDispose(holder){
   const mats=new Set();
   holder.root.traverse(m=>{
     if(m.isMesh||m.isPoints)m.geometry.dispose();
-    if(m.material)mats.add(m.material);
+    for(const q of [].concat(m.material||[]))mats.add(q);   // 有些物件用多重材質 (陣列)
   });
   for(const m of mats){m.map?.dispose();m.dispose();}
   holder.root.parent?.remove(holder.root);holder.root=null;

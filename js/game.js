@@ -96,6 +96,7 @@ function setCrouch(a, want) {
 function moveActor(a, dt) {
   if (BSPW) { bspMoveActor(a, dt); return; }
   if (a.zRide && zyRideMove(a, dt)) return;   // 屍潮第十一章:在纜車車廂裡
+  if (a.zTk && cvRideMove(a, dt)) return;     // 屍潮第十章:在軍卡上
   if (CUR_MAP === 'normandy') ww2Wade(a);
   else if (CUR_MAP === 'somme') smMoveMod(a);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
@@ -422,8 +423,8 @@ function knifeHit(a, stab, k) {
 // ======================================================================
 function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
-  if (!v.alive || game.state === 'over' || v.zCaged || (v.zRide && att && att.zkind)) return;   // zRide:纜車已經關門離站
-  if (att && att !== v && !isEnemy(att, v)) return;
+  if (!v.alive || game.state === 'over' || v.zCaged || ((v.zRide || v.zTk === 2) && att && att.zkind)) return;   // zRide:纜車已經關門離站
+  if (att && att !== v && !isEnemy(att, v)) { ffHit(v, att, dmg, wid); return; }   // 打到隊友:少量扣血 + 喊話 (acting.js)
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
   if (v.isLeader) dmg *= 0.4;                                   // 指揮官比較耐打

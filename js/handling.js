@@ -444,7 +444,7 @@ function tpHandling(a, u, w) {
     if (!a._rl) { a._rl = 1; a._rlT = t; } const sh = !!d.shell, el = t - a._rlT, dur = d.reload || 2, f = sh ? (el / dur) % 1 : Math.min(1, el / dur), G = u.gripP, L0 = u.lhP; if (!G || !L0) return;
     const e = Math.min(1, el / 0.18, sh ? 1 : Math.max(0, (dur - el) / 0.2)); u.arms.rotation.x += (-0.10 - a.pitch * 0.5) * e; u.head.rotation.x -= 0.30 * e; u.spine.rotation.y += 0.10 * e;
     const pi = d.type === 'pistol', mz = pi ? 0.03 : -0.12, K = sh ? [[0, 0.02, -0.07, -0.08], [0.45, -0.16, -0.30, 0.22], [1, 0.02, -0.07, -0.08]] : [[0.10, -0.01, -0.13, mz], [0.17, -0.01, -0.14, mz], [0.33, -0.20, -0.36, 0.24], [0.38, -0.20, -0.36, 0.24], [0.50, -0.01, -0.20, mz], [0.56, -0.01, -0.12, mz], [0.62, -0.01, -0.13, mz], [0.70, -0.03, 0.06, -0.10], [0.77, -0.03, 0.06, 0.0], [0.80, -0.04, 0.06, -0.02]];
-    const v = pchip(K, f, [0, 0, 0]); _tpH.set(G.x + v[0], G.y + v[1], G.z + v[2]); const mix = sh ? e : Math.min(1, f / 0.10) * (1 - sst(0.82, 0.97, f)); _tpH.lerpVectors(L0, _tpH, mix); tpPlace(u, -1, _tpH); u.tpM = 1;
+    const v = pchip(K, f, [0, 0, 0]); _tpH.set(v[0], v[1], v[2]); if (u.bl) _tpH.applyAxisAngle(_aY, u.bl); _tpH.add(G); const mix = sh ? e : Math.min(1, f / 0.10) * (1 - sst(0.82, 0.97, f)); _tpH.lerpVectors(L0, _tpH, mix); tpPlace(u, -1, _tpH); u.tpM = 1;
     if (!sh) { const j = Math.exp(-Math.abs(f - 0.56) * 60) * 0.08; u.arms.rotation.x += j; } else u.arms.rotation.x += Math.exp(-f * 14) * 0.05;
   } else { a._rl = 0; if (u.tpM) { u.tpM = 0; if (u.lhP) tpPlace(u, -1, u.lhP); } }
 }

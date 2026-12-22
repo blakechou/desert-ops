@@ -370,6 +370,7 @@ function updatePlayer(dt) {
   if (p.veh && vehPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   if (p.gun && warGunPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
   if (game.mode === 'zm' && p.zTur >= 0 && zxGunPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; eEdge = false; return; }
+  if (game.mode === 'zm' && cvPlayer(p, dt)) { mouse.leftEdge = mouse.rightEdge = false; return; }
   const inVeh = !!p.veh;
   const frozen = game.state === 'freeze';
   // 拆彈 (按住 E)
@@ -469,6 +470,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (!p.zCan) zmGrabStart(p, 'can', zmCanNear(p)); else if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmPuzNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zpu' }); else zmPuzUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zxGunNear(p)) { eEdge = false; zxGunUse(p); }
+  if (eEdge && game.mode === 'zm' && !p.downed && cvNear(p)) { eEdge = false; const k = cvNear(p); if (NET.client) NET.send({ t: 'zcv', k }); else cvUse(p, k); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zyLeverNear(p)) { eEdge = false; zyUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
@@ -600,11 +602,12 @@ function animateModel(a, dt) {
     u.legs.R.ankle.rotation.x += bend * ck;
     if (a.zkind) zmAnim(a, u);
   }
+  if (!a.zkind) actPose(a, u, dt);   // 倖存者:表情、抵肩架槍、投擲、包紮 (acting.js)
 }
 
 // 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
 function animDeath(a, u, m, dt) {
-  a.deathT += dt;
+  a.deathT += dt; if (u.sface) actFace(a, u, dt); if (u.bandG) u.bandG.visible = false;
   const T = a.deathT, dd = a.deathDir || 1, hs = a.deathHS, bl = a.deathBlast, rr = a.deathRoll || 0;
   const buck = sst(0, hs ? 0.12 : 0.3, T), t0 = hs ? 0.06 : bl ? 0.02 : 0.2, dur = bl ? 0.85 : 0.55;
   let f = clamp((T - t0) / dur, 0, 1); f *= f;
@@ -668,6 +671,7 @@ function updateCamera(dt) {
   if (game.mode === 'war' && p.alive && p.veh) { vehCamera(p); return; }
   if (game.mode === 'war' && p.alive && p.gun) { warGunCamera(p); return; }
   if (game.mode === 'zm' && p.alive && p.zTur >= 0 && zxGunCamera(p)) return;
+  if (game.mode === 'zm' && p.alive && p.zTk === 2 && cvCamera(p)) return;
   if (p.alive) {
     // 落地時視角下沉、跑動時輕微起伏
     if (!camWasG && p.onGround) camDipV = clamp(-camAirVy * 0.13, 0, 1.3);
@@ -810,7 +814,7 @@ function update(dt) {
   updateTracers(dt);
   muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 50);
   boomLight.intensity = Math.max(0, boomLight.intensity - dt * 14);
-  updateCamera(dt); updateVM(dt);
+  updateCamera(dt); updateVM(dt); ActVM.tick(dt);
   HUD.update(dt);
   if (NET.host) NET.hostTick(dt);
 }
@@ -820,10 +824,10 @@ function render() {
   if (isZm() && inGame()) zmWeatherView();
   updateSun(camera.position);
   Snd.listen(camera);
-  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
+  if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && player.zTk !== 2 && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
   renderer.render(scene, camera);
-  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && player.zTk !== 2 && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
 function frame(now) {

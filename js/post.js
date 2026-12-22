@@ -266,7 +266,7 @@ const POST = {
       const X = m.aoMix.uniforms; X.tScene.value = this.rtS.texture; X.tAO.value = this.aoA.texture; X.px.value.set(1 / this.w, 1 / this.h);
       const indoor = inGame() && player ? ENV.indoor : 0;
       X.tRays.value = this.aoB.texture; X.tDepth.value = this.rtS.depthTexture; X.projInv.value.copy(camera.projectionMatrixInverse);
-      X.rayI.value = facing * 0.55 * (1 - indoor); X.hazeI.value = (BSPW ? 0.15 : 0.55) * (1 - indoor * 0.7);
+      X.rayI.value = facing * 0.55 * (1 - indoor); X.hazeI.value = (BSPW ? 0.15 : (MAPDEFS[CUR_MAP] || {}).haze ?? 0.55) * (1 - indoor * 0.7);   // 長地圖 (haze) 要壓低,不然遠處全部變灰白
       X.sunCol.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity * 0.42);
       X.sunV.value.copy(SUN_DIR).transformDirection(camera.matrixWorldInverse);
       this.pass(m.aoMix, this.rt);
