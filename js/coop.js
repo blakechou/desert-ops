@@ -307,7 +307,7 @@ function zmBlastTick() {
 // ---------------------------------------------------------------------
 //  劇情對白:無線電、廣播、錄音 (每台電腦依關卡進度各自播放)
 // ---------------------------------------------------------------------
-const TALK_COL = { 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a' };
+const TALK_COL = { 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a' };
 function zmTalk(lines, clear) { if (!lines) return; if (clear || !ZM.talk) ZM.talk = []; ZM.talk.push(...lines); }
 function zmTalkTick() {
   const el = zmEl('zmTalk', 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:6;pointer-events:none;max-width:min(680px,86vw);padding:8px 16px;border-radius:6px;background:rgba(8,12,15,.72);font:500 16px/1.5 "Microsoft JhengHei",system-ui,sans-serif;color:#fff;text-align:center;opacity:0;transition:opacity .25s'), t = game.time;
@@ -334,8 +334,8 @@ function zmTalkTick() {
 function zmGatesBuild() {
   ZM.gates = [];
   for (const D of (MAPDEFS[CUR_MAP] || {}).zmGates || []) {
-    const [x1, z1, x2, z2, h] = D.r, b = { min: { x: x1, y: 0, z: z1 }, max: { x: x2, y: h, z: z2 }, mat: 'metal' }, w = x2 - x1, d = z2 - z1, g = new THREE.Group(), M = zmCageMats();
-    g.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2); boxes.push(b);
+    const [x1, z1, x2, z2, h] = D.r, gy = D.y || 0, b = { min: { x: x1, y: gy, z: z1 }, max: { x: x2, y: gy + h, z: z2 }, mat: 'metal' }, w = x2 - x1, d = z2 - z1, g = new THREE.Group(), M = zmCageMats();
+    g.position.set((x1 + x2) / 2, gy, (z1 + z2) / 2); boxes.push(b);
     if (D.rubble) {
       const rust = std({ color: 0x7a4630, roughness: 0.8, metalness: 0.35 }), gray = std({ color: 0x6c7274, roughness: 0.6, metalness: 0.5 }), L = Math.max(w, d);
       for (let i = 0; i < 16; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22 + i % 3 * 0.09, 0.22 + i % 3 * 0.09, L * 0.95, 10), i % 2 ? rust : gray); p.rotation.set(Math.PI / 2 + Math.sin(i * 2.1) * 0.5, 0, Math.sin(i * 1.7) * 0.45); if (w > d) p.rotation.z += Math.PI / 2; p.position.set(Math.sin(i * 3.7) * Math.min(w, 2) * 0.4, 0.3 + i * h / 18, Math.cos(i * 2.9) * 0.6); p.castShadow = true; g.add(p); }
@@ -358,7 +358,7 @@ function zmGatesTick() {
       if (ZM.stage < G.D.at || (ZM.stage === G.D.at && ZM.finEnd)) continue;
       G.open = true; G.t0 = game.time; const i = boxes.indexOf(G.b); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); }
       if (G.D.rubble) G.g.visible = false; else Snd.play('zDoor', { pos: G.g.position.clone(), vol: 1, range: 45, curve: 1, rate: 0.6, rev: 0.3 });
-    } else if (!G.D.rubble) { const k = clamp((game.time - G.t0) / 3.2, 0, 1); G.g.scale.y = Math.max(0.05, 1 - k * 0.95); G.g.position.y = G.h * k * 0.95; }
+    } else if (!G.D.rubble) { const k = clamp((game.time - G.t0) / 3.2, 0, 1); G.g.scale.y = Math.max(0.05, 1 - k * 0.95); G.g.position.y = (G.D.y || 0) + G.h * k * 0.95; }
   }
 }
 const zmZoneOpen = () => (ZM.gates || []).filter(G => G.open).length;

@@ -414,9 +414,9 @@ function buildLayout() {
   const used = new Uint8Array(w * h), rects = [];
   for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
     const i = cz * w + cx; if (g[i] || used[i]) continue;
-    let ww = 1; while (cx + ww < w && !g[i + ww] && !used[i + ww]) ww++;
+    let ww = 1; while (cx + ww < w && !g[i + ww] && !used[i + ww] && !(LAYOUT.sx && LAYOUT.sx.includes(x0 + cx + ww))) ww++;
     let hh = 1;
-    outer: while (cz + hh < h) { for (let k = 0; k < ww; k++) { const j = (cz + hh) * w + cx + k; if (g[j] || used[j]) break outer; } hh++; }
+    outer: while (cz + hh < h && !(LAYOUT.sz && LAYOUT.sz.includes(z0 + cz + hh))) { for (let k = 0; k < ww; k++) { const j = (cz + hh) * w + cx + k; if (g[j] || used[j]) break outer; } hh++; }
     for (let a = 0; a < hh; a++) for (let k = 0; k < ww; k++) used[(cz + a) * w + cx + k] = 1;
     rects.push([cx, cz, ww, hh]);
   }
@@ -780,7 +780,8 @@ function areaFree(x, z, r, y = 0) { return boxFree(x, z, r, y + 0.47, y + 1.7); 
 function topGround(x, z) {
   if (BSPW) return bspTopGround(x, z);
   // 多層站區以樓面為基準，避免下層的尋路點落在警衛室屋頂。
-  const base = FLOOR.max.y < 0 ? FLOOR.max.y * clamp((z - 36) / 18, 0, 1) : terrainH(x, z);
+  const nb = LAYOUT.navBase;   // 分上下層的地圖 (雲嶺水庫):每一區的地面高度
+  const base = nb ? nb(x, z) : FLOOR.max.y < 0 ? FLOOR.max.y * clamp((z - 36) / 18, 0, 1) : terrainH(x, z);
   return groundAt(x, z, base + 2.2);
 }
 const FPBUF = { g: null, came: null, closed: null };

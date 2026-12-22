@@ -781,7 +781,7 @@ function applyMapData(def) {
   FLOOR.max.y = def.floorY || 0;
   FLOOR.min.y = FLOOR.max.y - 3;
   setTerrain(def.terrain || null); BLOCK_Y = 0;
-  const L = def.layout || { x0: -72, z0: -80, w: 144, h: 160 }; LAYOUT.x0 = L.x0; LAYOUT.z0 = L.z0; LAYOUT.w = L.w; LAYOUT.h = L.h;
+  const L = def.layout || { x0: -72, z0: -80, w: 144, h: 160 }; LAYOUT.x0 = L.x0; LAYOUT.z0 = L.z0; LAYOUT.w = L.w; LAYOUT.h = L.h; LAYOUT.sx = L.sx; LAYOUT.sz = L.sz; LAYOUT.navBase = def.navBase || null;
   replaceObj(SITES, JSON.parse(JSON.stringify(def.sites)));
   replaceObj(SPAWN, JSON.parse(JSON.stringify(def.spawn)));
   replaceObj(PTS, JSON.parse(JSON.stringify(def.pts)));

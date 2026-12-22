@@ -213,7 +213,8 @@ function buildRadarImage() {
   for (let z = 0; z < LAYOUT.h; z++) for (let x = 0; x < LAYOUT.w; x++) if (LAYOUT.cells[z * LAYOUT.w + x]) g.fillRect((LAYOUT.x0 + x - MAP.minX + 2) * s, (LAYOUT.z0 + z - MAP.minZ + 2) * s, s, s);
   for (const b of boxes) {
     if (b.floor || b.max.y - b.min.y > 6) continue;
-    g.fillStyle = b.min.y > 3 ? 'rgba(40,36,28,.45)' : b.max.y < 0.6 ? 'rgba(200,185,150,.6)' : '#5c4a32';
+    const nb = LAYOUT.navBase ? LAYOUT.navBase(b.min.x, (b.min.z + b.max.z) / 2) : 0;
+    g.fillStyle = b.min.y - nb > 3 ? 'rgba(40,36,28,.45)' : b.max.y - nb < 0.6 ? 'rgba(200,185,150,.6)' : '#5c4a32';
     g.fillRect((b.min.x - MAP.minX + 2) * s, (b.min.z - MAP.minZ + 2) * s, (b.max.x - b.min.x) * s, (b.max.z - b.min.z) * s);
   }
   g.font = 'bold 40px Arial'; g.fillStyle = 'rgba(255,220,120,.9)';
@@ -468,6 +469,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !p.downed && (p.zCan || (!useItem && zmCanNear(p)))) { eEdge = false; if (!p.zCan) zmGrabStart(p, 'can', zmCanNear(p)); else if (NET.client) NET.send({ t: 'zcn' }); else zmCanUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmPuzNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zpu' }); else zmPuzUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zxGunNear(p)) { eEdge = false; zxGunUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zyLeverNear(p)) { eEdge = false; zyUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }
