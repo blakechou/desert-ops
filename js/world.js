@@ -440,6 +440,7 @@ function decorateFace(b, face, runs) {
       else if (r < 0.58) addAC(face, X, p, srange(2.5, 3.2));
       else if (r < 0.65) addPipe(face, X, p, Math.min(H, 8));
       else if (r < 0.7) addLamp(face, X, p, 2.9);
+      if (MAPDEFS[game.map] && MAPDEFS[game.map].euro) while (DECOR.children.length > decorCount) DECOR.remove(DECOR.children[DECOR.children.length - 1]);   // 歐洲舊城不掛冷氣與鐵窗 (亂數順序不變)
       if (DECOR.children.length !== decorCount) occupied.push({ p, high: r < 0.42 && H >= 6 });
     }
   }
@@ -472,12 +473,14 @@ function buildFar(def = {}) {
     if (Math.abs(x) - w / 2 < 76 && Math.abs(z) - d / 2 < 84) continue;
     if (def.seaSouth && z < -60) continue;
     if (def.farSkip && def.farSkip(x, z)) continue;
+    if (def.euro) { euFar(x, z, w, d, 9 + (h - 10) * 0.3, srand() < 0.22); continue; }
     const geo = mapGeo(w, h, d, x, h / 2, z, 4, false); geo.translate(x, h / 2, z); addStatic(geo, MATS.far);
     if (srand() < 0.22) { const dm = new THREE.SphereGeometry(Math.min(w, d) * 0.32, 18, 8, 0, TAU, 0, Math.PI / 2); dm.translate(x, h, z); addStatic(dm, MATS.far); }
   }
   for (const [x, z] of def.noCity ? [] : [[-95, -120], [120, 95], [-130, 60]]) {
     if (def.seaSouth && z < -60) continue;
     if (def.farSkip && def.farSkip(x, z)) continue;
+    if (def.euro) { euFarSpire(x, z); continue; }
     const t = new THREE.CylinderGeometry(1.3, 1.6, 36, 12); t.translate(x, 18, z); addStatic(t, MATS.far);
     const bal = new THREE.CylinderGeometry(2.1, 1.5, 1.2, 12); bal.translate(x, 28, z); addStatic(bal, MATS.far);
     const dm = new THREE.ConeGeometry(1.4, 4, 12); dm.translate(x, 38, z); addStatic(dm, MATS.far);
@@ -565,7 +568,7 @@ function buildMap(def) {
     const border = cx === 0 || cz === 0 || cx + ww === w || cz + hh === h, area = ww * hh;
     const H0 = border ? 12 : area > 300 ? srange(8.5, 11) : srange(6.5, 8.5);
     const x1 = LAYOUT.x0 + cx, z1 = LAYOUT.z0 + cz, H = def.blockH ? def.blockH(x1, z1, ww, hh, H0) : H0;
-    const b = addBlock(x1, z1, x1 + ww, z1 + hh, H - FLOOR.max.y, srand() < 0.5 ? 'wall' : 'wall2', FLOOR.max.y, { trim: H > 1 });
+    const b = addBlock(x1, z1, x1 + ww, z1 + hh, H - FLOOR.max.y, srand() < 0.5 ? 'wall' : 'wall2', FLOOR.max.y, { trim: H > 1 && !def.euro });
     for (const f of ['-x', '+x', '-z', '+z']) decorateFace(b, f, faceRuns(cx, cz, ww, hh, f));
   }
   def.build();

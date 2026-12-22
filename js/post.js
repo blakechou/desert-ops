@@ -225,7 +225,7 @@ const POST = {
     if (this.rt) { this.rt.dispose(); for (const l of this.lv) { l.a.dispose(); l.b.dispose(); } }
     const opt = d => ({ type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: d, stencilBuffer: false });
     const tryRT = make => { const r = make(); renderer.setRenderTarget(r); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.setRenderTarget(null); if (st === gl.FRAMEBUFFER_COMPLETE) return r; r.dispose(); return null; };
-    this.rt = (this.hi && tryRT(() => { const r = new THREE.WebGLMultisampleRenderTarget(w, h, opt(true)); r.samples = 4; return r; })) || tryRT(() => new THREE.WebGLRenderTarget(w, h, opt(true)));
+    this.rt = (this.hi && tryRT(() => { const r = new THREE.WebGLMultisampleRenderTarget(w, h, opt(true)); r.samples = 4; return r; })) || tryRT(() => new THREE.WebGLRenderTarget(w, h, Object.assign(opt(true), { stencilBuffer: true }))) || tryRT(() => new THREE.WebGLRenderTarget(w, h, opt(true)));   // 帶 stencil 才會配到 24 位元深度 (預設 16 位元,中低畫質遠處會閃爍)
     if (!this.rt) { const o = opt(true); o.type = THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(w, h, o); this.ldr = true; }
     // 場景緩衝 (帶深度貼圖,給 AO 用);視角模型另外畫在有多重取樣的 this.rt 上
     if (this.rtS) { this.rtS.dispose(); this.rtS.depthTexture && this.rtS.depthTexture.dispose(); this.aoA.dispose(); this.aoB.dispose(); }

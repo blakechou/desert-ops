@@ -199,6 +199,8 @@ function ckFacades(K) {
   const bill = i => B('bill' + i, () => [flat(), std({ roughness: 0.7, emissive: 0xffffff, emissiveIntensity: 0.05, map: texture(512, 224, g => { g.fillStyle = ['#c9b78a', '#234c5a', '#8f3428'][i]; g.fillRect(0, 0, 512, 224); g.fillStyle = i ? '#f2e8d0' : '#7a2a1e'; g.font = '900 62px sans-serif'; g.fillText(['海風汽水', '遠汐航運', '安心保險'][i], 28, 96); g.font = 'bold 28px sans-serif'; g.fillText(['SEA BREEZE SODA', 'YUAN HSI LINES', 'REST ASSURED'][i], 30, 146); g.fillStyle = '#ffffff30'; g.beginPath(); g.arc(420, 116, 74, 0, TAU); g.fill(); g.fillStyle = '#1a1612'; for (let q = 0; q < 5; q++) { g.beginPath(); const x = random() * 512, y = random() * 224; g.moveTo(x, y); g.lineTo(x + 60, y + random() * 40); g.lineTo(x + 20, y + 60); g.fill(); } }) })], cap(0.02));
   const poster = i => B('post' + i, () => [flat(), std({ roughness: 0.95, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, map: texture(256, 256, g => { if (i === 0) { g.fillStyle = '#d8d0b8'; g.fillRect(20, 10, 96, 130); g.fillRect(132, 30, 100, 134); g.fillStyle = '#c4b89a'; g.fillRect(60, 120, 104, 126); g.fillStyle = '#8c2a1c'; g.font = '900 30px sans-serif'; g.fillText('尋人', 36, 46); g.fillText('MISSING', 138, 66, 90); g.fillText('撤離', 80, 160); g.fillStyle = '#2a2622'; g.fillRect(44, 60, 48, 56); g.fillRect(154, 78, 54, 56); for (let y = 0; y < 6; y++) g.fillRect(72, 176 + y * 10, 80, 3); } else { g.font = '900 ' + [0, 74, 60, 66][i] + 'px sans-serif'; g.fillStyle = ['', '#8c1a10', '#d8d4c4', '#1c4a5c'][i]; g.translate(128, 130); g.rotate(-0.12); g.textAlign = 'center'; g.fillText(['', '別回頭', 'GO NORTH', '活著'][i], 0, 0, 250); if (i === 1) for (let q = 0; q < 8; q++) g.fillRect(-90 + q * 26, 4, 4, 20 + random() * 70); if (i === 2) { g.fillRect(-90, 26, 150, 10); g.beginPath(); g.moveTo(60, 8); g.lineTo(100, 31); g.lineTo(60, 54); g.fill(); } } }, i === 0) })], cap(0.05));
   const lay = (m, q) => { const n = m.count; place(m, ...q.slice(0, 8)); if (q[8] !== null && m.count > n) { tmp.setHex(q[8]).convertSRGBToLinear().multiplyScalar(q[7]); m.setColorAt(n, tmp); } };
+  const flush = () => { for (const k in bs) if (bs[k].L.length) { const m = batch(...bs[k].make(), bs[k].L.length); for (const q of bs[k].L) lay(m, q); } };
+  if (MAPDEFS[CUR_MAP].euro) { euFacades({ C, B, place, random, signs, skin, awning, balc, shutter, prism, poster, texture, boards, lamp, halo, pool, dirt, floorDirt, low, cap, clean, lay, merge, bx }); flush(); return; }   // 歐洲舊城 (europe.js)
   let shopN = 0, lastKind = -1, lastTint = -1, lotN = 0;
   for (const { b, face, a0, a1, occupied } of streetFronts) {
     const side = face[1] === 'x', dir = face[0] === '+' ? 1 : -1, edge = (dir === 1 ? b.max : b.min)[face[1]], h = b.max.y, thick = b.max[face[1]] - b.min[face[1]];
@@ -273,7 +275,7 @@ function ckFacades(K) {
       }
     }
   }
-  for (const k in bs) if (bs[k].L.length) { const m = batch(...bs[k].make(), bs[k].L.length); for (const q of bs[k].L) lay(m, q); }
+  flush();
 }
 // 拱窗:下方直邊、上緣半圓 (單位大小)
 function ckArchGeo() { const s = new THREE.Shape(); s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(0.5, 0.2); s.absellipse(0, 0.2, 0.5, 0.3, 0, Math.PI, false); s.lineTo(-0.5, -0.5); const g = new THREE.ShapeGeometry(s, 10), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) + 0.5, P.getY(i) + 0.5); return g; }

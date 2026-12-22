@@ -356,21 +356,8 @@ function campaignDecor(C){
       if(i%3!==1)box(.31,.53,.025,i%2?rust:cloth,x+i*r/8,y(i)-.27,z).rotation.z=i*.034;
     }
     if(town){
-      for(let j=-2;j<=2;j++){
-        const px=49+j*3;
-        box(2.7,8,.4,metal,px,5,73.7);
-        box(1.4,4,.1,warm,px,5.5,73.45);
-        for(const s of [-1,1])box(.16,4,.2,metal,px+s*.32,5.5,73.33);
-        box(1.55,.19,.17,metal,px,5.68,73.32);
-      }
-      box(15.6,.35,.75,brass,49,9,73.56);
-      box(15.5,.23,.7,brass,49,3.35,73.56);
-      for(let j=-2;j<=2;j++){
-        const px=49+j*3;
-        for(const s of [-1,1])box(.2,1.54,.26,brass,px+s*.54,7.44,73.24).rotation.z=s*.62;
-        box(1.75,.2,.27,brass,px,4.16,73.24);
-      }
-      sign(49,2.62,73.2,Math.PI,'緊急廣播  FM 102.1',6);
+      // 教堂正面由 europe.js 建立,這裡只掛臨時廣播站的牌子
+      sign(51.9,6.05,73.3,Math.PI,'緊急廣播  FM 102.1',4.6);
     }else sign(-42,2.5,4.2,Math.PI,'南向車道  ↑',3.5);
     C.animate=t=>{C.shade=ZM.puz?.k==='tune' ? .78+.045*Math.sin(t*5):.88;};
   }else if(ch==='3'){
