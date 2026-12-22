@@ -319,7 +319,7 @@ function zxTruckScene(root) {
   const g = zmMilTruck(); ZM.truck = g; ZM.truckOff = 4.2;
   g.position.set(E[0], topGround(E[0], E[1]), E[1] + ZM.truckOff);
   const M = zmMats();
-  let wheel = null; for (const c of g.children) if (c.geometry && c.geometry.type === 'CylinderGeometry' && Math.abs(c.position.x + 2.8) < 0.01 && c.position.z > 1) wheel = c;
+  const wheel = g.userData.wheel;
   const hood = new THREE.Group(); hood.position.set(3.4, 1.8, 0); g.add(hood); lb(hood, 1.0, 0.06, 2.3, M.milB, 0.5, 0, 0);
   const engine = lb(g, 0.9, 0.6, 1.4, M.partE || M.milK, 3.9, 1.25, 0);
   const cans = new THREE.Group(); g.add(cans);

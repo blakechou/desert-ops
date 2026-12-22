@@ -262,8 +262,8 @@ function buildIslet() {
   for (const [x, z] of [[-60, -27], [-46, -27]]) { addBlock(x - 1, z - 0.6, x + 1, z + 0.6, 1.0, 'ilWood', 0); }
   // 曬魚架、漁網、翻過來的小船
   for (const [x, z] of [[-88, -1], [-64, 15], [-46, -3]]) { for (const s of [-1.6, 1.6]) line([x + s, 0, z], [x + s, 2, z], 0.05, MATS.ilWood); for (let k = 0; k < 3; k++) line([x - 1.6, 1.3 + k * 0.3, z], [x + 1.6, 1.3 + k * 0.3, z], 0.02, MATS.ilDark); }
-  ilBoat(-80, 0.6, -24, 0.3, MATS.ilWhite, MATS.ilRed, box); solid(-84, -26, -76, -22, 1.4);
-  ilBoat(-66, 0.6, -26, -0.2, MATS.ilTarp, MATS.ilWhite, box); solid(-70, -28, -62, -24, 1.4);
+  ckFishing(-80, 0.72, -24, 0.3, 7.6, 0, { cradle: true, roll: 0.05 }); solid(-84, -26, -76, -22, 1.4);
+  ckFishing(-66, 0.72, -26, -0.2, 7.6, 2, { cradle: true, roll: 0.05 }); solid(-70, -28, -62, -24, 1.4);
   cratesAt([[-60, 14, 1.2], [-58.8, 14, 1.0], [-96, -4, 1.2], [-42, 12, 1.2], [-44, -28, 1.0]]); addCar(-90, -19, 0.1);
   for (const [x, z] of [[-86, 2], [-66, -4], [-46, 4]]) { line([x, 0, z], [x, 4.2, z], 0.07, MATS.ilDark); box(x, 4.2, z + 0.4, 0.3, 0.2, 0.8, cold); }
   pointLights([[-86, 4, 2], [-66, 4, -4], [-46, 4, 4]], 0xd6f0ff, 1.1, 14);
@@ -336,7 +336,7 @@ function buildIslet() {
   flat(-16, -53, 96, 26, quay, 0.03, 12, 4);
   const shed = (x1, z1, x2, z2, h) => { addBlock(x1, z1, x2, z2, h, 'ilRack', 0, { noCollide: true, ao: false }); solid(x1, z1, x2, z2, h + 0.5); for (const [f, X, a, b] of [['-z', z1, x1, x2], ['+z', z2, x1, x2], ['-x', x1, z1, z2], ['+x', x2, z1, z2]]) { const g = wallGroup(f, X, (a + b) / 2, 0); rfFace(g, 0, h / 2, 0.04, b - a, h, tin, (b - a) / 4, 1); } ilRoof(x1, z1, x2, z2, h, roofB, box); };
   shed(-56, -52, -42, -44, 4.2); shed(-4, -50, 10, -43, 4.2); shed(14, -62, 26, -56, 3.6);
-  ilBoat(-34, 0.6, -50, Math.PI / 2, MATS.ilWhite, MATS.ilTarp, box); solid(-36, -54, -32, -46, 1.4);
+  ckFishing(-34, 0.72, -50, Math.PI / 2, 7.6, 2, { cradle: true, roll: 0.05 }); solid(-36, -54, -32, -46, 1.4);
   for (let x = -60; x <= 30; x += 6) if (Math.abs(x + 10) > 4) bollard(x, -65.2);
   for (const [x, z] of [[-48, -60], [-24, -44], [6, -58], [22, -46]]) { line([x, 0, z], [x, 4.2, z], 0.07, MATS.ilDark); box(x, 4.2, z + 0.4, 0.3, 0.2, 0.8, warm); }
   pointLights([[-48, 4, -60], [-24, 4, -44], [6, 4, -58], [22, 4, -46]], 0xffd9a0, 1.2, 15);
@@ -347,7 +347,7 @@ function buildIslet() {
   sign(-10, 2.4, -66.2, 0, '南碼頭', 'SOUTH PIER · LAUNCH', 3.4);
   cratesAt([[-60, -42, 1.2], [-58.7, -42, 1.0], [28, -42, 1.2], [-30, -64, 1.0], [12, -46, 1.2]]); container(-20, -44, true);
   // 霧裡的長汐艦 (遠景剪影)
-  { const sh = MATS.ilShip || (MATS.ilShip = new THREE.MeshBasicMaterial({ color: 0x55636a })); box(30, 4, -170, 110, 8, 16, sh); box(40, 11, -170, 34, 8, 12, sh); box(44, 20, -170, 4, 12, 4, sh); box(-10, 9, -170, 10, 4, 10, sh); }
+  ckWarship(30, 0, -170, 0, 112);
 }
 // 斜屋頂 (屋脊沿長邊),順便補兩面山牆
 function ilRoof(x1, z1, x2, z2, h, mat, box) {
@@ -359,17 +359,6 @@ function ilRoof(x1, z1, x2, z2, h, mat, box) {
   const gab = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: L - 0.1, bevelEnabled: false }), MATS.ilDark || mat);
   gab.rotation.y = Math.PI / 2; gab.position.set(-(L - 0.1) / 2, 0, 0); g.add(gab);
 }
-// 小漁船 (放在岸上當掩體)
-function ilBoat(x, y, z, ry, hull, trim, box) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; DECOR.add(g);
-  const b = (w, h, d, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(px, py, pz); o.castShadow = true; g.add(o); return o; };
-  b(6.4, 1.1, 2.6, hull, 0, 0, 0); b(6.5, 0.18, 2.7, trim, 0, 0.5, 0);
-  const sh = new THREE.Shape([new THREE.Vector2(-1.3, 0), new THREE.Vector2(1.3, 0), new THREE.Vector2(0, 1.8)]);
-  const bow = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.1, bevelEnabled: false }), hull); bow.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); bow.position.set(3.2, 0.55, 0); g.add(bow);
-  b(1.8, 1.2, 1.8, MATS.ilWhite, -1.2, 1.1, 0); b(1.9, 0.12, 1.9, trim, -1.2, 1.76, 0);
-  for (const s of [-1, 1]) b(0.3, 0.6, 0.3, MATS.ilDark, s * 2, -0.75, 0);
-}
-
 // 會動的佈景:放人下來就飛走的直升機、燈塔的旋轉光束、最後的霧笛
 function isletScene() {
   const root = campaignGroup(scene), heli = zmHeliMesh(false), st = { t0: 0, horn: 0 };

@@ -418,6 +418,9 @@ function buildStrait() {
     [198, -18.5], [198, 18.5], [238, 5.6], [278, 5.6], [318, 5.6], [252.5, -20], [292.5, 30], [228, 39.5], [308, 47.6], [330, -30], [356, 5.6]]) {
     line([x, 0, z], [x, 6.4, z], 0.07, MATS.stDark); box(x, 6.5, z, 0.6, 0.18, 0.3, warm);
   }
+  // 停泊的漁船、海峽裡的貨輪
+  ckFishing(-129.5, ST_SEA + 0.05, -71, Math.PI / 2 + 0.04, 11, 1); ckFishing(-92, ST_SEA + 0.05, -66.6, 0.03, 12, 2); ckFishing(-160, ST_SEA + 0.05, -66.4, Math.PI, 10, 0); ckFishing(236, ST_SEA + 0.05, -66.5, 0, 12, 3);
+  ckCargo(70, ST_SEA, -190, 0.12, 116, 2); ckCargo(40, ST_SEA, 150, 2.9, 104, 0, { bulk: true });
   // 遠方:海峽兩岸的天際線、北邊的山
   {
     const far = MATS.stFar || (MATS.stFar = new THREE.MeshBasicMaterial({ color: 0x8a94a0, fog: true }));

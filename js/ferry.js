@@ -38,8 +38,8 @@ MAPDEFS.ferry = {
   zmLocked: x => x > 62,
   zmCinePan: [[-90, -2.1, 14], [-70, 3.2, 7], [-40, 3.5, 0], [-86, -2.2, 6]],
   noDecor: () => true, noCity: true,
-  theme: { tex: { wall: 'wall_plaster', wall2: 'wall_plaster', ground: 'ground_asphalt', concrete: 'concrete', crate: 'crate', container: 'container' },
-    albedo: { wall: 0.78, wall2: 0.74, concrete: 0.42 }, sun: 0xffc48a, sunI: 2.2, hemi: [0xb8c8dc, 0x5a5048, 0.72], fog: 0xc9a98e, fogD: 0.0042, sunDir: [0.86, 0.2, 0.3] },
+  theme: { tex: { wall: 'ck:ship', wall2: 'ck:ship', ground: 'ground_asphalt', concrete: 'concrete', crate: 'crate', container: 'container' },
+    albedo: { wall: 0.7, wall2: 0.66, concrete: 0.42 }, sun: 0xffc48a, sunI: 2.2, hemi: [0xb8c8dc, 0x5a5048, 0.72], fog: 0xc9a98e, fogD: 0.0042, sunDir: [0.86, 0.2, 0.3] },
   build: buildFerry,
 };
 
@@ -113,7 +113,7 @@ function buildFerry() {
     const city = MATS.ferryCity || (MATS.ferryCity = new THREE.MeshBasicMaterial({ color: 0x6d6670, fog: true }));
     for (let i = 0; i < 46; i++) { const x = -260 + i * 12 + srand() * 6, h = 14 + srand() * 46; box(x, FERRY_SEA + h / 2, 320 + srand() * 30, 8 + srand() * 8, h, 10, city); }
     box(150, FERRY_SEA + 18, 250, 3, 36, 3, white); box(150, FERRY_SEA + 37.5, 250, 4, 3, 4, warm);
-    for (const [x, z, r] of [[-190, -160, 0.4], [220, -120, -0.8], [-60, -280, 1.2]]) { const g = new THREE.Group(); g.position.set(x, FERRY_SEA, z); g.rotation.y = r; DECOR.add(g); lb(g, 40, 6, 9, MATS.hullN, 0, 2, 0); lb(g, 14, 7, 7, white, -6, 8, 0); lb(g, 2, 8, 2, MATS.hullR, -2, 14, 0); }
+    ckCargo(-190, FERRY_SEA, -160, 0.4, 96, 0); ckCargo(230, FERRY_SEA, -150, -0.8, 110, 1, { bulk: true }); ckCargo(-60, FERRY_SEA, -280, 1.2, 100, 2); ckFishing(-112, FERRY_SEA, -30, 0.7, 12, 2, { roll: 0.06 }); ckFishing(110, FERRY_SEA, 34, 2.6, 11, 0, { roll: -0.05 });
   }
 
   // ===== 船尾甲板:放下的車輛跳板、繫纜樁、救生圈 =====
@@ -145,8 +145,10 @@ function buildFerry() {
     for (let x = 51; x < 62; x += 2.2) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3), glassD); w.position.set(x, 9.6, s * 10.02); w.rotation.y = s > 0 ? 0 : Math.PI; DECOR.add(w); }
     // 救生艇 (吊在散步甲板上方,夠高不會撞頭)
     for (const x of [-44, -20, 4, 30]) {
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 7, 12, 1, false, 0, Math.PI), MATS.lifeO); b.rotation.set(0, 0, Math.PI / 2); b.rotation.order = 'ZXY'; b.position.set(x, 4.6, s * 12.7); b.rotation.x = Math.PI; DECOR.add(b);
-      box(x, 4.65, s * 12.7, 7, 0.12, 2.1, white);
+      const b = new THREE.Group(); b.position.set(x, 4.35, s * 12.7); DECOR.add(b);   // 封閉式救生艇
+      ckHull(b, { L: 6.6, B: 2.1, free: 0.45, draft: 0.45, sheer: 0.22, rake: 0.35, bul: 0.1, hull: ckHullMat(0xd8621e), bottom: 0xb04a16 });
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 8, 0, TAU, 0, Math.PI / 2), ckPaint(0xd8621e, 0.05, 0.5, 0.5)); cap.scale.set(2.9, 0.85, 0.95); cap.position.y = 0.52; b.add(cap);
+      for (const q of [-1.5, -0.5, 0.5, 1.5]) for (const e of [-1, 1]) lb(b, 0.4, 0.2, 0.04, ckBlack(), q, 0.86, e * 0.84); lb(b, 0.7, 0.4, 0.7, ckPaint(0xd8621e, 0.05, 0.5, 0.5), -1.7, 1.3, 0); lb(b, 0.5, 0.18, 0.72, ckBlack(), -1.68, 1.36, 0);
       for (const dx of [-3, 3]) { line([x + dx, 9, s * 11.1], [x + dx, 9, s * 12.9], 0.08, white); line([x + dx, 9, s * 12.9], [x + dx, 4.7, s * 12.7], 0.02); }
     }
     line([-56, 2.9, s * 13.8], [62, 2.9, s * 13.8], 0.03);
@@ -154,7 +156,7 @@ function buildFerry() {
   { const w = new THREE.Mesh(new THREE.PlaneGeometry(20, 1.4), glassD); w.position.set(62.02, 9.6, 0); w.rotation.y = Math.PI / 2; DECOR.add(w); }
   box(56, 11.2, 0, 12.4, 0.3, 26, white);   // 艦橋兩翼頂棚
   // 煙囪、桅杆、雷達
-  { const g = new THREE.Group(); g.position.set(6, 9, 0); DECOR.add(g); lb(g, 8, 7, 6, white, 0, 3.5, 0); lb(g, 8.1, 1.4, 6.1, MATS.hullR, 0, 5.4, 0); lb(g, 8.2, 0.5, 6.2, MATS.hullN, 0, 6.8, 0); for (const x of [-2, 2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2, 10), MATS.hullN); p.position.set(x, 7.6, 0); g.add(p); } }
+  { const g = new THREE.Group(); g.position.set(6, 9, 0); DECOR.add(g); for (const [y, h2, k, m] of [[0, 4.6, 1, ckPaint(0xd2cfc4, 0.1, 0.5, 1)], [4.6, 1.5, 0.97, MATS.hullR], [6.1, 0.9, 0.95, MATS.hullN]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(3 * k - 0.1, 3 * k, h2, 26), m); c.scale.set(1.4, 1, 0.86); c.position.set(-y * 0.12, y + h2 / 2, 0); g.add(c); } for (let i = 0; i < 6; i++) lb(g, 0.1, 0.1, 3, MATS.hullN, 3.4, 1 + i * 0.5, 0); for (const x of [-2, 2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2, 10), MATS.hullN); p.position.set(x, 7.6, 0); g.add(p); } }
   line([57, 11, 0], [57, 19, 0], 0.12, white); line([55, 16, 0], [59, 16, 0], 0.06, white); box(57, 19.2, 0, 0.3, 0.3, 0.3, red);
   { const r = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 3.2), steel); r.position.set(57, 17.4, 0); r.rotation.y = 0.6; DECOR.add(r); }
   for (let x = -50; x <= 40; x += 18) { box(x, 9.3, 0, 6, 0.6, 2, steel); box(x, 9.7, 0, 1.2, 0.3, 1.2, MATS.hullN); }

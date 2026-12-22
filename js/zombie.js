@@ -614,42 +614,16 @@ function zmCrateAt(P, x, z, ry) {
   zmAddMesh(g); P.crate = { x, y, z, g, kits };
 }
 // 地鐵列車模型 (長 L、寬 W,車門在 +z 側;dxs = 車門的 x)
-function zmTrainMesh(L, W, dxs) {
-  const M = zmMats();
-  if (!M.trBody) { M.trBody = std({ color: 0xc9ced3, metalness: 0.55, roughness: 0.35 }); M.trStripe = std({ color: 0x1f63b8, roughness: 0.5 }); M.trDoor = std({ color: 0xa9b0b6, metalness: 0.5, roughness: 0.35 }); M.trSeat = std({ color: 0x2d5f9e, roughness: 0.7 }); M.trFloor = std({ color: 0x55595c, roughness: 0.8 }); M.trLight = std({ color: 0xf4f8ff, emissive: 0xeef4ff, emissiveIntensity: 1.5 }); M.trHead = std({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: 3 }); M.psdLeaf = std({ color: 0x8fb0c0, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.55 }); }
-  // 列車:長 L 的一節車廂,月台那側 (+z) 有車門
-  const g = new THREE.Group();
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-  box(L, 0.06, W, M.trFloor, 0, 0.03, 0); box(L, 0.14, W + 0.1, M.trBody, 0, 2.66, 0); box(L - 1, 0.04, 0.32, M.trLight, 0, 2.56, 0);
-  box(L, 2.6, 0.08, M.trBody, 0, 1.3, -W / 2); box(L - 1, 0.75, 0.1, MATS.glass, 0, 1.65, -W / 2); box(L, 0.22, 0.04, M.trStripe, 0, 0.85, -W / 2 - 0.05);
-  // 車窗分隔與外側壓條跟著整列車移動，保留月台側的活動門。
-  for (let x = -L/2 + 1.95; x < L/2 - 0.5; x += 1.95)
-    box(0.15, 0.85, 0.14, M.trDoor, x, 1.65, -W/2);
-  for (const y of [0.23, 1.25, 2.05, 2.48])
-    box(L, 0.045, 0.08, M.trFloor, 0, y, -W/2 - 0.055);
-  for (const x of dxs) {
-    for (const off of [-0.86, 0, 0.86]) box(0.048, 2.29, 0.05, M.trFloor, x+off, 1.2, -W/2-0.09);
-    box(1.76, 0.055, 0.05, M.trFloor, x, 2.34, -W/2-0.09);
-  }
-  const dl = dxs.slice().sort((a, b) => a - b); let a0 = -L / 2;
-  for (const x of dl.concat([L / 2 + 0.95])) {
-    const a1 = x - 0.95, m = (a0 + a1) / 2, w = a1 - a0;
-    if (w > 0.05) { box(w, 2.6, 0.08, M.trBody, m, 1.3, W / 2); if (w > 1.2) box(w - 0.6, 0.75, 0.1, MATS.glass, m, 1.65, W / 2); box(w, 0.22, 0.04, M.trStripe, m, 0.85, W / 2 + 0.05); if (w > 1.4) { box(w - 0.8, 0.45, 0.5, M.trSeat, m, 0.24, W / 2 - 0.3); } }
-    a0 = x + 0.95;
-  }
-  for (let x = -L / 2 + 1.5; x < L / 2 - 1; x += 4.5) box(3.4, 0.45, 0.5, M.trSeat, x + 1.7, 0.24, -W / 2 + 0.3);
-  const doors = [];
-  for (const x of dl) { box(1.9, 0.3, 0.08, M.trBody, x, 2.45, W / 2); box(0.05, 2.5, 0.05, MATS.lamp, x, 1.25, 0); const l = box(0.95, 2.2, 0.06, M.trDoor, x - 0.475, 1.12, W / 2 - 0.02), r = box(0.95, 2.2, 0.06, M.trDoor, x + 0.475, 1.12, W / 2 - 0.02); doors.push({ l, r, x }); }
-  box(0.12, 2.7, W + 0.1, M.trBody, -L / 2, 1.35, 0); box(0.12, 2.7, W + 0.1, M.trBody, L / 2, 1.35, 0);
-  box(0.06, 0.9, W - 0.6, MATS.glass, L / 2 + 0.07, 1.75, 0); for (const z of [-W / 2 + 0.5, W / 2 - 0.5]) box(0.06, 0.2, 0.35, M.trHead, L / 2 + 0.08, 0.7, z);
-  box(0.06, 0.9, W - 0.6, MATS.glass, -L / 2 - 0.07, 1.75, 0);
-  zmAddMesh(g); return { g, doors };
+function zmTrainMesh(L, W, dxs, o) {
+  const T = ckMetro(L, W, dxs, Object.assign({ open: true }, o)), g = ckMerge(T.g);
+  zmAddMesh(g);
+  return { g, doors: dxs.slice().sort((a, b) => a - b).map(x => ({ x, l: T.leaf.find(q => q[0] === x && q[1] < 0)[2], r: T.leaf.find(q => q[0] === x && q[1] > 0)[2] })) };
 }
 // 第五章:停在隧道裡的列車 (前面被翻覆的車廂擋住)
 function zmStopTrainBuild() {
   const D = (MAPDEFS[CUR_MAP] || {}).zmStopTrain; ZM.stopTrain = null; if (!D || zmCh().cineT !== 'tunnel') return;
-  const TM = zmTrainMesh(D.L, D.W, [-12, -4, 4, 12]), g = TM.g, zc = D.zf - D.L / 2;
-  g.rotation.y = -Math.PI / 2; g.position.set(D.x, 0, zc);
+  const TM = zmTrainMesh(D.L - 1, D.W - 0.2, [-12, -4, 4, 12], { bogie: true, wreck: true }), g = TM.g, zc = D.zf - D.L / 2;
+  g.rotation.y = Math.PI / 2; g.position.set(D.x, 0.74, zc);
   for (const d of TM.doors) { d.l.position.x = d.x - 1.4; d.r.position.x = d.x + 1.4; }
   ZM.stopTrain = { g, x: D.x, zc, L: D.L };
 }
@@ -657,11 +631,7 @@ function zmStopTrainBuild() {
 function zmMilTruck() {
   const M = zmMats();
   if (!M.milB) { M.milB = std({ color: 0x4a5236, roughness: 0.7, metalness: 0.2 }); M.milT = std({ color: 0x5b5f45, roughness: 0.95 }); M.milK = std({ color: 0x161616, roughness: 0.9 }); M.milL = std({ color: 0xfff2c8, emissive: 0xfff0b0, emissiveIntensity: 3 }); }
-  const g = new THREE.Group(), box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  box(7.4, 0.35, 2.3, M.milK, 0, 0.75, 0); box(2.0, 1.9, 2.4, M.milB, 2.6, 1.85, 0); box(0.05, 0.7, 2.0, MATS.glass, 3.62, 2.2, 0); box(1.0, 1.0, 2.3, M.milB, 3.9, 1.3, 0);
-  box(4.8, 0.3, 2.5, M.milB, -1.3, 1.1, 0); box(4.8, 2.3, 2.55, M.milT, -1.3, 2.4, 0); for (const z of [-1.28, 1.28]) box(4.8, 0.7, 0.06, M.milB, -1.3, 1.5, z);
-  for (const z of [-0.85, 0.85]) box(0.06, 0.22, 0.4, M.milL, 4.42, 1.4, z);
-  for (const x of [-2.8, -1.4, 2.7]) for (const z of [-1.1, 1.1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 16), M.milK); w.rotation.x = Math.PI / 2; w.position.set(x, 0.55, z); g.add(w); }
+  const g = ckMilTruck();
   zmAddMesh(g); return g;
 }
 function zmTruckTick(dt) {
@@ -2606,7 +2576,7 @@ function zmCineTick(dt) {
   }
   if (C.tt && C.tt.g) {
     const S = C.tt, u = clamp(k / 4.4, 0, 1), e = 1 - Math.pow(1 - u, 2.2), z = S.zc - 70 * (1 - e);
-    S.g.position.z = z; S.g.position.y = u < 1 ? Math.sin(k * 31) * 0.01 : 0;
+    S.g.position.z = z; S.g.position.y = 0.74 + (u < 1 ? Math.sin(k * 31) * 0.01 : 0);
     if (u < 1 && u > 0.3) for (let i = 0; i < 3; i++) PS.soft.spawn(new V3(S.x + rand(-1.6, 1.6), 0.15, z + S.L / 2 - rand(0, 4)), new V3(rand(-1.5, 1.5), rand(0.5, 2), rand(-3, -1)), [1, 0.62, 0.25], rand(0.08, 0.18), 0.35, 0.5, 0.9, 0.4, 0);
     if (k > (C.sndT || 0) && u < 1) { C.sndT = k + 0.6; Snd.play('zRotor', { pos: S.g.position.clone(), vol: 1, rate: 0.26, range: 50, curve: 0.9 }); }
     if (u > 0.35 && !C.brk) { C.brk = 1; Snd.play('zScream', { vol: 0.5, rate: 1.12, rev: 0.6 }); }
@@ -2657,7 +2627,7 @@ function zmCineCam(dt) {
     return true;
   }
   if (C.tt && C.tt.g) {   // 鏡頭在列車前方的步道上,看著列車煞車滑過來
-    const S = C.tt, g = S.g.position; camera.position.set(S.x + 4.3, 2.1, S.zc + S.L / 2 + 9); camera.lookAt(g.x, 1.4, g.z + S.L / 2 - 2); return true;
+    const S = C.tt, g = S.g.position; camera.position.set(S.x + 4.3, 2.1, S.zc + S.L / 2 + 9); camera.lookAt(g.x, 1.9, g.z + S.L / 2 - 2); return true;
   }
   if (C.boat) {   // 從船尾斜後方跟拍,快靠岸時鏡頭抬高看向城市
     const g = C.boat.position, q = clamp((k - 2.8) / 2, 0, 1), e = q * q * (3 - 2 * q);
@@ -2700,7 +2670,7 @@ function zmCineEnd() {
   for (const s of C.hidden) if (s.alive) s.model.visible = true;
   if (C.truck) { C.truck.position.set(C.B.x, groundAt(C.B.x, C.B.z, 5), C.B.z); C.truck.rotation.set(0, C.yaw, 0); }
   if (C.heli) { C.heli.visible = false; if (C.K && C.K.wreck) C.K.wreck.visible = true; }
-  if (C.tt && C.tt.g) { C.tt.g.position.set(C.tt.x, 0, C.tt.zc); }
+  if (C.tt && C.tt.g) { C.tt.g.position.set(C.tt.x, 0.74, C.tt.zc); }
   if (C.boat) { const B = C.dock[1]; C.boat.position.set(B.x, 0.15, B.z); C.boat.rotation.set(0, 0, 0); }
   if (player && player.alive) { player.yaw = C.yaw; player.pitch = 0; }
   zmIntro();
@@ -3110,15 +3080,7 @@ function zmHeliFx() {
 function zmHeliStart() { if (!ZM.heli) { zmHeliFx(); NET.ev({ t: 'zhe', t0: r2n(ZM.heli.t0) }); } }
 const zmHeliLanded = () => !!ZM.heli && game.time - ZM.heli.t0 >= zmLandT();
 function zmHeliIn(a) { if (zmEvK() === 'train') return zmInTrain(a); const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
-function zmBoatMesh() {
-  const M = zmMats();
-  if (!M.boat) { M.boat = std({ color: 0xd8dcd8, roughness: 0.5, metalness: 0.2 }); M.boatR = std({ color: 0xb02a1e, roughness: 0.6 }); M.boatD = std({ color: 0x2a2e30, roughness: 0.7 }); }
-  const g = new THREE.Group(), box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  box(3.2, 1.2, 9, M.boat, 0, 0.3, 0); box(2.4, 1.0, 1.6, M.boat, 0, 0.3, -5.1); box(3.3, 0.25, 9.1, M.boatR, 0, -0.2, 0);
-  box(2.2, 1.5, 2.6, M.boat, 0, 1.6, 0.8); box(2.24, 0.5, 2.0, M.heliGl || M.boatD, 0, 2.0, 0.6); box(0.12, 1.6, 0.12, M.boatD, 0, 3.1, 1.4); box(0.8, 0.12, 0.12, M.boatD, 0, 3.6, 1.4);
-  box(0.6, 0.5, 0.8, M.boatD, 0, 0.6, 4.4);
-  zmAddMesh(g); return g;
-}
+function zmBoatMesh() { zmMats(); const g = ckLaunch(); zmAddMesh(g); return g; }
 function zmHeliVis(dt) {
   const H = ZM.heli, P = ZM.pts[ZM.pts.length - 1]; if (!P) return;
   if (P.kind === 'train') { zmTrainTick(dt); return; }

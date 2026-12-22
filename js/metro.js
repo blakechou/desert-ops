@@ -63,11 +63,10 @@ function buildMetroStation(roof, rails, lights) {
   }
   // 停駛的月台邊，一列黑掉的車窗。
   rails(4,-66,68,-62,false);
-  addBlock(12,-65.8,58,-62.2,3.3,'metalCap');
-  for(let x=13.5;x<58;x+=3) {
-    trim(x,1.94,-62.15,2.54,1.21,0.14,MATS.glass);
-    trim(x,1.94,-62.06,0.05,1.21,0.04,steel);
-    trim(x,0.97,-62.14,3,0.27,0.15,paint);
+  boxes.push({min:{x:12,y:0,z:-65.8},max:{x:58,y:3.3,z:-62.2},mat:'metal'});
+  for(const [x,n] of [[23.6,[0,1]],[46.4,[1,0]]]) {
+    const car=ckMetro(22,3.3,[-7.5,-2.5,2.5,7.5],{dark:true,wreck:true,line:2,nose:n,lit:false}).g;
+    car.position.set(x,0.12,-64.1); DECOR.add(car);
   }
   trim(36,0.013,-60,64,0.025,0.37,amber);
   for(const x of [10,22,44,60]) addBlock(x-0.55,-55.6,x+0.55,-54.4,5.6,'concrete');

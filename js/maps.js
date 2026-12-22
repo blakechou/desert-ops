@@ -380,8 +380,7 @@ const MAPDEFS = {
       for (let x = -36; x <= 36; x += 8) bollard(x, -71.3);
       gantryCrane(-20, -118, 0); gantryCrane(40, -112, 0.08);
       // 停泊的貨輪 (佈景)
-      { const g = new THREE.Group(); g.position.set(10, 0, -128); DECOR.add(g); lb(g, 120, 9, 22, XMATS.hull, 0, 3.5, 0); lb(g, 112, 1, 20, XMATS.steel, 0, 8.2, 0); lb(g, 18, 12, 16, XMATS.white, -40, 14, 0);
-        for (let i = 0; i < 6; i++) for (let k = 0; k < 2; k++) lb(g, 12, 2.6, 2.4, k ? XMATS.yellow : XMATS.hull2, -18 + i * 13, 10 + k * 2.6, -4 + k * 3); }
+      ckCargo(6, 0, -128, 0, 118, 1, { near: true }); ckFishing(30, 0.06, -77, 0.04, 12, 3); ckFishing(-46, 0.06, -76.4, Math.PI, 10, 1);
       // ===== 大倉庫:屋頂採光帶、中央貨物堆 (擋住東西兩門的直線視線)、東北角二樓夾層 =====
       for (const [z1, z2] of [[-16, -6], [-4, 4], [6, 16]]) slab(-22, z1, 22, z2, 6.4, 0.35, 'wall');
       addBlock(-22, -16, 22, 16, 0.03, 'concrete', 0, { ao: false });
@@ -530,10 +529,7 @@ const MAPDEFS = {
         for (const [dx, dz] of [[0.75, 0], [-0.75, 0]]) { lb(g, 0.4, 0.05, 0.4, MATS.wood, dx, 0.45, dz); lb(g, 0.4, 0.45, 0.05, MATS.wood, dx, 0.7, dz + (dx > 0 ? 0.2 : -0.2)); }
         boxes.push({ min: { x: x - 0.5, y, z: z - 0.5 }, max: { x: x + 0.5, y: y + 0.8, z: z + 0.5 }, mat: 'wood' });
       };
-      const ship = (x, z, ry, L = 10, col = XMATS.hull2) => {   // 停在海上的漁船 (佈景)
-        const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; DECOR.add(g);
-        lb(g, 3.2, 1.6, L, col, 0, 0.5, 0); lb(g, 3.3, 0.2, L, XMATS.white, 0, 1.35, 0); lb(g, 2.4, 2, 3, XMATS.white, 0, 2.4, -L * 0.15); lb(g, 2.3, 0.5, 2.9, MATS.glass, 0, 2.9, -L * 0.15); lb(g, 0.12, 5, 0.12, XMATS.steel, 0, 4, L * 0.2); lb(g, 3, 0.1, 0.1, XMATS.steel, 0, 5.5, L * 0.2);
-      };
+      const ship = (x, z, ry, L, k) => ckFishing(x, 0.06, z, ry + Math.PI / 2, L, k, { roll: 0.03 });   // 停在海上的漁船 (佈景)
       // ===== 海:南邊、東邊 =====
       const sea1 = new THREE.Mesh(new THREE.PlaneGeometry(560, 240), XMATS.sea); sea1.rotation.x = -Math.PI / 2; sea1.position.set(60, 0.06, -76.6 - 120); scene.add(sea1);
       const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(240, 300), XMATS.sea); sea2.rotation.x = -Math.PI / 2; sea2.position.set(66.6 + 120, 0.06, 73.4); scene.add(sea2);
@@ -541,8 +537,8 @@ const MAPDEFS = {
       // 防波堤 + 燈塔、停泊的漁船、遠方貨輪與吊車
       for (let i = 0; i < 14; i++) addBlock(80 + i * 5, -96 + i * 2.6, 85.2 + i * 5, -92 + i * 2.6, 1.4, 'rock', -0.2, { noCollide: true, ao: false });
       { const g = new THREE.Group(); g.position.set(150, 0, -60); DECOR.add(g); for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(2.1 - i * 0.12, 2.25 - i * 0.12, 3, 16), i % 2 ? XMATS.hull : XMATS.white); c.position.y = 1.5 + i * 3; g.add(c); } lb(g, 2.6, 2, 2.6, MATS.neon, 0, 19.2, 0); lb(g, 3.2, 0.4, 3.2, MATS.lamp, 0, 20.4, 0); }
-      ship(76, -40, 0.15, 11); ship(80, -20, -0.1, 9, XMATS.hull); ship(-30, -92, Math.PI / 2 + 0.1, 12); ship(10, -100, Math.PI / 2 - 0.2, 9, XMATS.hull);
-      { const g = new THREE.Group(); g.position.set(60, 0, -170); g.rotation.y = 0.25; DECOR.add(g); lb(g, 90, 8, 18, XMATS.hull2, 0, 3, 0); lb(g, 84, 1, 16, XMATS.steel, 0, 7.4, 0); lb(g, 14, 10, 14, XMATS.white, 34, 12, 0); }
+      ship(76, -40, 0.15, 12, 0); ship(77, -20, -0.1, 10, 1); ship(-30, -86, Math.PI / 2 + 0.1, 13, 2); ship(10, -92, Math.PI / 2 - 0.2, 11, 3); ship(74, 14, 0.05, 11, 2);
+      ckCargo(60, 0, -170, 0.25, 104, 0); ckCargo(-70, 0, -260, -0.1, 120, 1, { bulk: true });
       gantryCrane(-120, -140, 0.3);
       // ===== 渡輪碼頭、濱海步道:白色欄杆、棕櫚樹、路燈、長椅 =====
       seaRail(-68, -75.7, -58, -75.5); seaRail(-46, -75.7, 66, -75.5); seaRail(65.4, -76, 65.6, -16); seaRail(65.4, 0, 65.6, 32);
@@ -585,13 +581,14 @@ const MAPDEFS = {
       bench(-33, -9, false); bench(-19, -9, false);
       addBlock(-40, -0.4, -30, 0, 1.1, 'concrete'); addBlock(-22, -0.4, -12, 0, 1.1, 'concrete');
       // ===== 電車大街:軌道、出軌的電車、架空電線 =====
-      for (const z of [5.2, 6.8]) addBlock(-44, z - 0.06, 40, z + 0.06, 0.04, 'container', 0, { noCollide: true, ao: false });
-      addBlock(-8, 4.4, 5, 7.6, 3.2, 'container'); addBlock(-7.8, 4.6, 4.8, 7.4, 0.2, 'concrete', 3.2, { ao: false });
-      for (let x = -40; x <= 25; x += 15) addWire(new V3(x, 6.4, 6), new V3(x + 15, 6.4, 6), 0.4);
+      for (const z of [5.2, 6.8]) addBlock(-44, z - 0.06, 40, z + 0.06, 0.03, 'metalCap', 0, { noCollide: true, ao: false });
+      const tram = (x1, z1, x2, z2, k, o) => { boxes.push({ min: { x: x1, y: 0, z: z1 }, max: { x: x2, y: 3.3, z: z2 }, mat: 'metal' }); ckTram((x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 - 0.7, k, o); };
+      tram(-8, 4.4, 5, 7.6, 0, { ry: 0.025, roll: 0.03 });
+      for (let x = -40; x <= 25; x += 15) { addWire(new V3(x, 5.5, 6), new V3(x + 15, 5.5, 6), 0.25); addWire(new V3(x, 6.6, 0), new V3(x, 6.6, 12), 1.0); }
       addCar(-34, 2.5, 0.1); addCar(-20, 10, Math.PI - 0.15); addCar(18, 2.6, 0.25); addCar(30, 10.2, 1.4);
       cratesAt([[-42, 10.5, 1.0], [12, 10.8, 1.2], [26, 1.4, 1.0]]); barrelsAt([[-14, 1.4, 1], [34, 1.2, 0]]); addSandbags(-43.5, 2, -43, 10);
       // ===== 電車總站 (海邊):月台、停著的電車、控制亭 =====
-      addBlock(42, 2.6, 62, 5.8, 3.2, 'container'); addBlock(50, 22, 64, 25.2, 3.2, 'container');
+      tram(42, 2.6, 62, 5.8, 1, {}); tram(50, 22, 64, 25.2, 2, { pan: 0 });
       addBlock(58, 11, 63, 15, 2.8, 'wall2'); slab(57.5, 10.5, 63.5, 15.5, 3.1, 0.3, 'concrete');
       for (const z of [8, 20]) addBlock(42, z - 0.8, 56, z + 0.8, 0.35, 'concrete');
       cratesAt([[41, 30.5, 1.2], [64.5, 30.5, 1.0], [41, 15, 1.0]]); barrelsAt([[64, 18, 1], [43, 27, 0]]);
@@ -675,7 +672,7 @@ const MAPDEFS = {
       wallZ(-68, -80, -6, 5.5, -1); wallZ(-58, -80, -6, 5.5, 1); roof(-68, -80, -58, -6, 5.5);
       rails(-66.3, -80, -62.7, -6, true); rails(-61.3, -80, -58.4, -6, true);
       boxes.push({ min: { x: -66.4, y: 0, z: -80 }, max: { x: -62.6, y: 3, z: -52 }, mat: 'metal' });
-      { const g = new THREE.Group(); g.position.set(-64.2, 0, -37); g.rotation.set(0, 0.18, 0.55); DECOR.add(g); lb(g, 3.4, 3, 14, MATS.container, 0, 1.6, 0); lb(g, 3.3, 0.8, 13.6, MATS.glass, 0, 2.2, 0.01); }
+      { const g = new THREE.Group(); g.position.set(-64.2, 0, -37); g.rotation.set(0, 0.18, 0.55); DECOR.add(g); const c = ckMetro(13.4, 3.3, [-4, 0, 4], { dark: true, wreck: true, bogie: true, nose: [1, 0], lit: false }).g; c.rotation.y = -Math.PI / 2; g.position.y = 0.95; g.add(c); }
       boxes.push({ min: { x: -67.6, y: 0, z: -44 }, max: { x: -61.6, y: 3.2, z: -30 }, mat: 'metal' });
       cratesAt([[-59, -28, 1.0], [-59, -20, 1.2], [-61, -12, 1.0]]); barrelsAt([[-58.9, -46, 1]]);
       emergency([[-58.4, 3.6, -70], [-58.4, 3.6, -50], [-58.4, 3.6, -30], [-58.4, 3.6, -12]]);
@@ -686,7 +683,8 @@ const MAPDEFS = {
       // ===== 維修機廠:檢修坑、維修列車、工作台、發電機 =====
       wallZ(-68, -6, 36, 7, -1); wallX(-6, -58, -28, 7, -1); wallZ(-28, -6, 4, 7, 1); wallZ(-28, 14, 24, 7, 1); wallX(24, -44, -28, 7, 1); wallZ(-44, 24, 36, 4.2, 1); wallX(36, -68, -44, 4.2, 1);
       roof(-68, -6, -28, 24, 7); roof(-68, 24, -44, 36, 4.2);
-      rails(-66, -6, -62, 22, true); addBlock(-66, 2, -62, 20, 3.1, 'container');
+      rails(-66, -6, -62, 22, true); boxes.push({ min: { x: -66, y: 0, z: 2 }, max: { x: -62, y: 3.5, z: 20 }, mat: 'metal' });
+      { const c = ckMetro(16.2, 3.3, [-5, 0, 5], { dark: true, wreck: true, bogie: true, line: 1, lit: false, dest: '維修' }).g; c.position.set(-64, 0.72, 11); c.rotation.y = Math.PI / 2; DECOR.add(c); }
       for (const [x, z] of [[-56, -2], [-56, 12], [-40, -2]]) addBlock(x - 1.5, z - 0.6, x + 1.5, z + 0.6, 0.95, 'wood');
       for (const [x, z] of [[-52, 6], [-44, 6], [-52, 16], [-44, 16]]) addBlock(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 7, 'concrete');
       cratesAt([[-30, -4, 1.2], [-31.2, -4, 1.0], [-58, 22.5, 1.0], [-36, 22.6, 1.2]]); barrelsAt([[-29.5, 2, 1], [-29.6, 16, 0], [-60, -4.5, 1]]);
@@ -808,10 +806,11 @@ function applyTheme(th) {
   THEME_ALB = th.albedo || {};
   CUR_THEME = th;
   for (const slot in th.tex) {
+    if (th.tex[slot].startsWith('ck:')) { setMatTex(MATS[slot], ckSurf(th.tex[slot].slice(3)), slot); continue; }
     const apply = t => {
       setMatTex(MATS[slot], t, slot);
       if (slot === 'concrete' && MATS.trim) setMatTex(MATS.trim, t, slot);
-      if (slot === 'wall' && MATS.far) setMatTex(MATS.far, { map: t.map, mean: t.mean }, slot);
+      if (slot === 'wall' && MATS.far) setMatTex(MATS.far, { map: ckFarTex(), mean: 0.62 }, slot);
       if (slot === 'ground' && MATS.rock) setMatTex(MATS.rock, { map: t.map, mean: t.mean }, slot);
     };
     // 先用 Poly Haven 掃描材質;還在下載就先套照片材質,下載完再換上
@@ -823,10 +822,11 @@ function applyTheme(th) {
   FOG_COLOR.set(th.fog); scene.fog.color.copy(FOG_COLOR); scene.fog.density = th.fogD;
   SUN_DIR.set(th.sunDir[0], th.sunDir[1], th.sunDir[2]).normalize();
   if (typeof setSkyPalette === 'function') setSkyPalette(th.sky);
+  ckHorizon(th);
 }
 function loadBuiltinMap(id) {
   const def = MAPDEFS[id] || MAPDEFS.dust;
-  id = MAPDEFS[id] ? id : 'dust';
+  id = MAPDEFS[id] ? id : 'dust'; CK.def = def;
   applyMapData(def); applyTheme(def.theme);
   if (CUR_MAP === id) return false;
   extraMats();

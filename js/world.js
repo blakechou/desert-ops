@@ -351,38 +351,8 @@ function addBarrel(x, z, red) {
 }
 // 報廢汽車 (碰撞盒 + 車體、車窗、輪胎)
 function addCar(x, z, ry) {
-  const L = 4.2, Wd = 1.8;
-  const ax = Math.abs(Math.sin(ry)) > 0.5;
-  boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: 1.45, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel', carYaw: ry });
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; DECOR.add(g);
-  // 車體由下至上收窄，擋風玻璃與車柱沿同一條斜線。
-  const shell = (w, h, l, y, z, topW, topL, m) => {
-    const mesh = lb(g,w,h,l,m,0,y,z), geo = mesh.geometry, p = geo.attributes.position;
-    for (let i=0; i<p.count; i++) if (p.getY(i)>0) p.setXYZ(i,p.getX(i)*topW,p.getY(i),p.getZ(i)*topL);
-    geo.computeVertexNormals();
-  };
-  shell(1.8,0.51,4.2,0.595,0,0.96,0.97,MATS.carPaint);
-  shell(1.7,0.52,2.65,1.11,0.14,0.84,0.63,MATS.glass);
-  shell(1.46,0.075,1.71,1.404,0.14,0.94,0.95,MATS.carPaint);
-  MATS.tailLight ||= std({color:0x872318,roughness:0.28});
-  lb(g,0.82,0.21,0.06,MATS.grille,0,0.66,-2.063);
-  lb(g,0.43,0.14,0.04,MATS.ac,0,0.62,2.085);
-  for (const s of [-1,1]) {
-    lb(g,0.39,0.19,0.068,MATS.ac,0.644*s,0.675,-2.06);
-    lb(g,0.36,0.16,0.063,MATS.tailLight,0.66*s,0.688,2.06);
-    lb(g,0.17,0.09,0.17,MATS.metalCap,0.924*s,0.94,-0.83);
-    lb(g,0.04,0.11,3.97,MATS.grille,0.897*s,0.41,0);
-    rod(g,new V3(s*0.85,0.85,0.21),new V3(s*0.714,1.37,0.21),0.051,MATS.metalCap);
-    for (const end of [-1,1]) {
-      rod(g,new V3(s*0.85,0.85,0.14+end*1.325),new V3(s*0.714,1.37,0.14+end*0.835),0.057,MATS.carPaint);
-      const z = end*1.34;
-      rod(g,new V3(0.74*s,0.335,z),new V3(0.97*s,0.335,z),0.335,MATS.tire);
-      rod(g,new V3(0.95*s,0.335,z),new V3(0.975*s,0.335,z),0.19,MATS.metalCap);
-      rod(g,new V3(0.97*s,0.335,z),new V3(0.985*s,0.335,z),0.083,MATS.grille);
-      if (s===1) lb(g,1.81,0.13,0.15,MATS.metalCap,0,0.43,end*2.08);
-      lb(g,0.045,0.037,0.17,MATS.metalCap,s*0.88,0.766,0.45+end*0.52);
-    }
-  }
+  const L = 4.2, Wd = 1.8, ax = Math.abs(Math.sin(ry)) > 0.5, H = ckCar(x, z, ry);
+  boxes.push({ min: { x: x - (ax ? L : Wd) / 2, y: 0, z: z - (ax ? Wd : L) / 2 }, max: { x: x + (ax ? L : Wd) / 2, y: H, z: z + (ax ? Wd : L) / 2 }, mat: 'barrel', carYaw: ry });
 }
 const bagMatrices = [];
 function addSandbags(x1, z1, x2, z2, h = 0.85) {
