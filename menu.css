@@ -99,8 +99,8 @@
 @media(max-height:520px){#menu .mHead{display:none}#menu .mFoot{padding:6px 12px}#menu .btn.go{padding:7px 12px}}
 
 /* ===== 電影化主選單:全螢幕主視覺,左側操作欄 ===== */
-#menu,#lobby{--ink:#f1ece6;--muted:#a59f99;--line:#ffffff1f;--accent:#d8402c;background:#07090b url('assets/key-v1.webp') 62% 30%/cover no-repeat;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
-#menu::before,#lobby::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#050608f2 0,#050608d9 38%,#05060866 66%,#05060833 100%),linear-gradient(0deg,#050608e6 0,transparent 32%,transparent 78%,#050608a8 100%)}
+#menu,#lobby{--ink:#f1ece6;--muted:#a59f99;--line:#ffffff1f;--accent:#d8402c;background:#07090b;isolation:isolate;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+#menu::before,#lobby::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#050608e0 0,#050608b3 38%,#05060840 66%,#05060814 100%),linear-gradient(0deg,#050608e6 0,transparent 32%,transparent 78%,#050608a8 100%)}
 #menu .menuPanel{position:absolute;inset:0;width:auto;max-height:none;border:0;border-radius:0;background:none;box-shadow:none;padding:max(2.4vh,14px) max(3.6vw,18px) 0}
 #menu .mHead{background:none;border:0;padding:0 0 10px}
 #menu .mTag{font:600 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:7px;color:#e4584a}
@@ -156,3 +156,10 @@ html.zmplay #killfeed{font-size:13px}html.zmplay #killfeed div{background:linear
 html.zmplay #targetName{font-size:12px;opacity:.65;letter-spacing:1px}
 @media(max-width:900px),(max-height:520px){#zmBar{font-size:12px;width:56vw;padding:5px 14px 9px}#zmBar .tag{font-size:9px;letter-spacing:2px}#zmBar .dist{font-size:10px}#zmTeam{width:122px;font-size:10px;top:26vh;left:6px}#zmTeam .m{padding:2px 6px 4px;margin-bottom:3px}#zmUse{font-size:12px;top:69%}#zmTitle{top:15vh}#zmTitle .i{font-size:12px;line-height:1.5}#zmTitle .k{display:none}html.zmplay #subMsg{font-size:12px}}
 @media(max-height:520px){html.zmplay #zmTitle{top:27vh}#zmTitle .n{font-size:30px}#zmTitle .i{font-size:13px;line-height:1.5}#zmTitle .k{display:none}#zmUse{top:69%}}
+
+/* 各模式的主視覺:淡入切換,緩慢推近 */
+.keyArt{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.keyArt i{position:absolute;inset:0;opacity:0;transform:scale(1.05);background:62% 30%/cover no-repeat;transition:opacity .7s ease,transform 6s cubic-bezier(.2,.6,.2,1)}
+.keyArt i.on{opacity:1;transform:none}
+.keyArt i[data-m=de],.keyArt i[data-m=war],.keyArt i[data-m=br]{background-position:78% 40%}.keyArt i[data-m=cs]{background-position:72% 40%}
+@media(prefers-reduced-motion:reduce){.keyArt i{transform:none;transition:opacity .2s}}

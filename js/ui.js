@@ -880,10 +880,43 @@ function renderSkinOptions() {
   (grp.querySelector(`button[data-v="${sel}"]`) || grp.firstChild).classList.add('on');
 }
 renderSkinOptions();
+// 主視覺跟著模式換:圖片下載完才淡入,連點時只認最後一次
+const KeyArt = {
+  src: { de: 'assets/key-de-v1.webp', cs: 'assets/key-cs-v1.webp', br: 'assets/key-br-v1.webp', war: 'assets/key-war-v1.webp', zm: 'assets/key-v1.webp' },
+  img: {}, cur: '',
+  load(m) {
+    return this.img[m] || (this.img[m] = new Promise((ok, no) => {
+      const im = new Image(); im.onload = () => ok(im); im.onerror = () => { delete this.img[m]; no(Error(m)); }; im.src = this.src[m];
+    }));
+  },
+  async show(m) {
+    if (!this.src[m] || m === this.cur) return;
+    this.cur = m;
+    try { await this.load(m); } catch (e) { if (this.cur === m) this.cur = ''; return; }
+    if (this.cur !== m) return;
+    // 新圖疊在舊圖上淡入,蓋滿後才拿掉舊圖,中途不會閃黑;第一張直接顯示
+    for (const box of document.querySelectorAll('.keyArt')) {
+      const el = document.createElement('i'), first = !box.children.length;
+      el.dataset.m = m; el.style.backgroundImage = `url("${this.src[m]}")`; if (first) el.className = 'on';
+      box.append(el);
+      if (!first) { el.getBoundingClientRect(); el.className = 'on'; }
+    }
+    clearTimeout(this.t);
+    this.t = setTimeout(() => { for (const box of document.querySelectorAll('.keyArt')) while (box.children.length > 1) box.firstChild.remove(); }, 1000);
+  },
+  init() {
+    for (const id of ['menu', 'lobby']) { const d = document.createElement('div'); d.className = 'keyArt'; d.setAttribute('aria-hidden', 'true'); $(id).prepend(d); }
+    // 其餘模式的圖等空檔再抓,點選時就能立刻切換
+    const rest = async () => { for (const m in this.src) await this.load(m).catch(() => {}); };
+    addEventListener('load', () => setTimeout(rest, 2500), { once: true });
+  }
+};
+KeyArt.init();
 // 吃雞模式:切換選單內容 (只顯示吃雞地圖、隱藏每隊人數 / 勝場)
 function syncModeMenu() {
   const war = optVal('mode') === 'war', br = optVal('mode') === 'br' || war, map = optVal('map');
   document.documentElement.classList.toggle('brmode', br && !war); document.documentElement.classList.toggle('warmode', war);
+  if (!NET.client) KeyArt.show(optVal('mode'));
   const zm = optVal('mode') === 'zm'; document.documentElement.classList.toggle('zmmode', zm);
   $('matchLabel').textContent=zm?'合作戰役':'對戰設定';
   if(zm)$('displaySettings').append($('skinRow'));

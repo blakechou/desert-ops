@@ -62,6 +62,8 @@ const NET = {
   renderLobby() {
     if (!this.active || !$('lobby')) return;
     const list = this.host ? this.hostList() : this.lobby, S = this.host ? this.settingsText() : (this.set || {});
+    // 客人的背景跟著房主選的模式
+    if (this.client && this.set) KeyArt.show(S.zm ? 'zm' : { '人質救援': 'cs', '吃雞模式': 'br', '戰爭模式': 'war', '炸彈拆除': 'de' }[S.mode]);
     const ing = this.host ? inGame() : !!this.ing, mine = this.myTeam();
     const fixed = this.host ? inGame() : (this.started && game.state !== 'over' && game.state !== 'menu');
     $('lobCode').textContent = this.code;
@@ -163,7 +165,7 @@ const NET = {
   leave() {
     const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
     for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
-    this.members = []; this.lobby = []; this.set = null; this.ing = false;
+    this.members = []; this.lobby = []; this.set = null; this.ing = false; KeyArt.show(optVal('mode'));
     if (p) try { p.destroy(); } catch (e) { /* 忽略 */ }
     if (this.worker) { this.worker.terminate(); this.worker = null; }
     clearInterval(this.hb); this.hb = 0;
