@@ -170,7 +170,8 @@ const HUD15 = {
     if (!inGame() || !p) return;
     const t = game.time, FH = 24 * S, y = H - FH * 1.5, alive = p.alive, MIN = 100 / 255;
     this.drawRadar(); this.drawDeaths();
-    if (alive) {
+    if (alive && isZm()) { this.drawVitals(dt); this.drawCrosshair(dt, curW(p)); }
+    else if (alive) {
       // ---- 血量 ----
       if (p.hp !== this.lastHp) { this.hpFade = 1; this.lastHp = p.hp; }
       this.hpFade = Math.max(0, this.hpFade - dt * 0.5);
@@ -325,6 +326,38 @@ const HUD15 = {
     }
     g.restore();
   },
+  // 屍潮求生:細字血量、殘彈與命中回饋
+  drawVitals(dt) {
+    const g = this.g, W = this.cv.width, H = this.cv.height, u = Math.max(W / 1280, H / 1100, .5), p = player, w = curW(p), t = game.time;
+    const F = '"DIN Alternate","Helvetica Neue","Segoe UI",Arial,sans-serif', bx = 30 * u, by = H - 34 * u, hp = Math.max(0, p.hp), low = hp <= 30;
+    this.hpEase = this.hpEase == null ? hp : this.hpEase + (hp - this.hpEase) * Math.min(1, dt * 3);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 8 * u; g.textBaseline = 'alphabetic';
+    const beat = low ? .72 + .28 * Math.sin(t * 7) : 1;
+    g.fillStyle = low ? `rgba(255,72,52,${beat})` : '#f1ece6'; g.font = `700 ${46 * u}px ${F}`; g.textAlign = 'left'; g.fillText(hp, bx, by - 12 * u);
+    const nw = g.measureText(String(hp)).width; g.font = `600 ${13 * u}px "PingFang TC","Noto Sans TC",sans-serif`; g.fillStyle = 'rgba(214,205,195,.8)'; g.fillText(p.downed ? '倒地' : low ? '重傷' : '生命', bx + nw + 9 * u, by - 14 * u);
+    g.shadowBlur = 0; const bw = 210 * u, bh = 4 * u, m = p.downed ? 300 : 100;
+    g.fillStyle = 'rgba(255,255,255,.17)'; g.fillRect(bx, by, bw, bh); g.fillStyle = '#7d1c12'; g.fillRect(bx, by, bw * clamp(this.hpEase / m, 0, 1), bh); g.fillStyle = low ? '#ff4834' : '#e9e2d8'; g.fillRect(bx, by, bw * clamp(hp / m, 0, 1), bh);
+    if (w && (w.def.mag || w.def.type === 'grenade' || w.def.type === 'knife')) {
+      const rx = W - 30 * u; g.shadowBlur = 8 * u; g.textAlign = 'right';
+      if (w.def.mag) {
+        const dry = w.clip <= Math.ceil(w.def.mag * .2);
+        g.font = `500 ${22 * u}px ${F}`; g.fillStyle = 'rgba(214,205,195,.8)'; const rs = '/ ' + w.res; g.fillText(rs, rx, by - 12 * u); const rw = g.measureText(rs).width;
+        g.font = `700 ${46 * u}px ${F}`; g.fillStyle = dry ? '#ff5a40' : '#f1ece6'; g.fillText(w.clip, rx - rw - 10 * u, by - 12 * u); g.shadowBlur = 0;
+        const n = Math.min(40, w.def.mag), gw = 210 * u / n;
+        for (let i = 0; i < n; i++) { g.fillStyle = i / n < w.clip / w.def.mag ? (dry ? '#ff5a40' : '#e9e2d8') : 'rgba(255,255,255,.17)'; g.fillRect(rx - 210 * u + i * gw, by, Math.max(1, gw - 1.5 * u), bh); }
+      } else if (w.def.type === 'grenade') { g.font = `700 ${46 * u}px ${F}`; g.fillStyle = '#f1ece6'; g.fillText('×' + (p.nades[w.def.id] | 0), rx, by - 12 * u); }
+      g.shadowBlur = 6 * u; g.font = `600 ${13 * u}px "PingFang TC","Noto Sans TC",sans-serif`; g.fillStyle = 'rgba(214,205,195,.8)'; g.fillText(w.def.name, rx, by - (w.def.type === 'knife' ? 10 : 58) * u);
+    }
+    // 命中:白色斜線;擊殺:紅色並向外彈開
+    const h = this.hitFx; if (h && (h.t += dt) < h.d) {
+      const k = h.t / h.d, a = 1 - k * k, r0 = (h.kill ? 8 + 10 * k : 7) * u, r1 = r0 + (h.kill ? 13 : 8) * u;
+      g.shadowBlur = 0; g.globalAlpha = a; g.strokeStyle = h.kill ? '#ff3a26' : '#fff'; g.lineWidth = (h.kill ? 3 : 2) * u; g.beginPath();
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) { g.moveTo(W / 2 + sx * r0, H / 2 + sy * r0); g.lineTo(W / 2 + sx * r1, H / 2 + sy * r1); }
+      g.stroke();
+    }
+    g.restore();
+  },
+  hit(kill) { const h = this.hitFx; if (h && h.kill && !kill && h.t < h.d) return; this.hitFx = { t: 0, d: kill ? .34 : .16, kill }; },
   // 武器欄位 (切換武器時顯示)
   drawBuckets() {
     const p = player; if (!p.alive || game.time > HUD.wlT) return;

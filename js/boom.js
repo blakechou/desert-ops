@@ -20,7 +20,7 @@ void main(){
   vec4 wp = modelMatrix * vec4(p, 1.0); vV = normalize(cameraPosition - wp.xyz);
   gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const BOOM_FS = `
-uniform float seed, tt, heat, diss, alpha, dark; uniform vec3 sunD, amb, sunC; varying vec3 vP; varying vec3 vN; varying vec3 vV;
+uniform float seed, tt, heat, diss, alpha, dark, lum; uniform vec3 sunD, amb, sunC; varying vec3 vP; varying vec3 vN; varying vec3 vV;
 ${BOOM_NOISE}
 void main(){
   float n = bfbm(vP * 2.2 + seed + vec3(0.0, -tt * 0.9, 0.0));
@@ -32,7 +32,7 @@ void main(){
   vec3 fire = mix(vec3(2.2, 0.55, 0.08), vec3(4.0, 2.6, 1.1), smoothstep(0.4, 1.0, h)) * smoothstep(0.05, 0.35, h);
   // 煙:受陽光照的一面較亮,被火從裡面照亮時帶橘色
   float lit = clamp(dot(normalize(vN), sunD) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 smoke = vec3(dark * 1.05, dark, dark * 0.92) * (0.75 + 0.45 * lit) * (0.75 + n * 0.45) + vec3(0.6, 0.22, 0.05) * heat * 0.8;
+  vec3 smoke = vec3(dark * 1.05, dark, dark * 0.92) * (0.75 + 0.45 * lit) * (0.75 + n * 0.45) * lum + vec3(0.6, 0.22, 0.05) * heat * 0.8;
   vec3 c = mix(smoke, fire, smoothstep(0.12, 0.45, h));
   gl_FragColor = vec4(c, a);${LIN_OUT} }`;
 const BOOM_SHOCK_FS = `
@@ -45,7 +45,7 @@ function boomInit() {
   BOOM.ready = true;
   const geo = new THREE.IcosahedronGeometry(1, 3), shGeo = new THREE.SphereGeometry(1, 24, 14);
   const base = new THREE.ShaderMaterial({
-    uniforms: { seed: { value: 0 }, tt: { value: 0 }, heat: { value: 1 }, diss: { value: 0 }, alpha: { value: 1 }, dark: { value: 0.2 }, sunD: { value: SUN_DIR }, amb: { value: new V3(0.45, 0.47, 0.5) }, sunC: { value: new V3(0.9, 0.85, 0.75) } },
+    uniforms: { seed: { value: 0 }, tt: { value: 0 }, heat: { value: 1 }, diss: { value: 0 }, alpha: { value: 1 }, dark: { value: 0.2 }, lum: FX_LUM, sunD: { value: SUN_DIR }, amb: { value: new V3(0.45, 0.47, 0.5) }, sunC: { value: new V3(0.9, 0.85, 0.75) } },
     vertexShader: BOOM_VS, fragmentShader: BOOM_FS, transparent: true, depthWrite: false,
   });
   for (let i = 0; i < 44; i++) {
@@ -74,7 +74,7 @@ function boomPuff(p, o) {
 }
 // 對外:在 p 產生一次爆炸 (k = 規模)
 function boomFx(p, k = 1) {
-  boomEnsure();
+  boomEnsure(); for (const q of BOOM.puffs) q.m.material.uniforms.lum = FX_LUM;   // 複製材質時會斷開共用
   const gy = groundAt(p.x, p.z, p.y + 0.5), onGround = p.y - gy < 1.5, q = new V3();
   // 火球:幾團互相重疊、往外往上推開
   const nf = Math.round(7 * k + 1);

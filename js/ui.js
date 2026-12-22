@@ -529,7 +529,7 @@ function animateModel(a, dt) {
     else u.head.scale.setScalar(1);
   }
   const low = (a.downed || a.zCrawl) && a.alive;
-  m.position.set(a.pos.x, a.pos.y + (low ? 0.3 : 0), a.pos.z);
+  m.position.set(a.pos.x, a.pos.y + (low ? (a.zCrawl ? 0.14 : 0.2) : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
   if (!a.alive) { animDeath(a, u, m, dt); return; }
   m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : low ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
@@ -1009,6 +1009,7 @@ async function boot(){
     progress('準備光影',56);
     buildMaterials();initFX();
     await pause();progress('準備人物',65);
+    await Promise.race([CAST.load(),new Promise(r=>setTimeout(r,30000))]);
     buildModelMaterials();buildCharacterMaterials();
     await pause();progress('準備裝備',75);
     buildGunTemplates();

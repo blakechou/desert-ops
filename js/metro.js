@@ -216,7 +216,7 @@ function metroSignal(Z,c,a) {
     const msg='班次順序錯誤，號誌重置！先找最早發車的班次。';
     hintA(a,msg,3); NET.ev({t:'hi',s:msg,d:3});
     ZM.hordeT=Math.min(ZM.hordeT,game.time+3);
-    Snd.play('zAlarm',{vol:0.45,rate:0.72});
+    Snd.play('zFar',{vol:.85,rev:.5});
   } else {
     c.read=1;
     Snd.play('pickup',{vol:0.65});
@@ -263,7 +263,7 @@ function metroTick() {
   if(m.event!==ZM.stage) {
     m.event=ZM.stage; m.at=t;
     const kind=ZM.pts[ZM.stage]?.kind;
-    if(kind==='signal' || ZM.stage===4) Snd.play('metroChime',{vol:0.42,rev:0.6,rate:kind==='signal'?0.76:1});
+    if(kind==='signal' || ZM.stage===4) Snd.play('metroRumble',{vol:0.5,rev:0.6,rate:kind==='signal'?0.8:1});
     if(ZM.stage===7) Snd.play('metroRumble',{vol:0.62,rev:0.55});
     if(kind==='radio' || kind==='code') {
       for(let i=0;i<3;i++) Snd.play('zDoor',{vol:0.31,rate:0.7+i*0.04,delay:i*0.57,rev:0.52});
@@ -290,16 +290,7 @@ function metroTick() {
   }
 }
 
-// 失真的報站提示音和另一條軌道傳來的滾動聲。
-SFX.metroChime=[1,sr=>{
-  const a=DSP.arr(sr,3.6);
-  for(const [i,f] of [659,494,523,329].entries()) {
-    const note=sM(sr,2,[[f,0.54,1],[f*1.008,0.42,0.53],[f*2.03,0.22,0.2]]);
-    for(let j=0;j<note.length;j++)note[j]*=Math.min(1,j/(sr*0.013));
-    DSP.mix(a,note,i*0.48*sr,0.67);
-  }
-  return DSP.fade(DSP.norm(a,0.66),sr,0.18);
-}];
+// 另一條軌道傳來的滾動聲。
 SFX.metroRumble=[1,sr=>{
   const a=sN(sr,5,{type:'lp',f0:145,f1:56,attack:1.3,hold:2,decay:0.9});
   const clank=sM(sr,0.4,[[92,0.08,1],[450,0.06,0.39],[940,0.11,0.17]]);

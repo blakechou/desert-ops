@@ -97,3 +97,62 @@
  #lobby .lobBtns{gap:5px}
 }
 @media(max-height:520px){#menu .mHead{display:none}#menu .mFoot{padding:6px 12px}#menu .btn.go{padding:7px 12px}}
+
+/* ===== 電影化主選單:全螢幕主視覺,左側操作欄 ===== */
+#menu,#lobby{--ink:#f1ece6;--muted:#a59f99;--line:#ffffff1f;--accent:#d8402c;background:#07090b url('assets/key-v1.webp') 62% 30%/cover no-repeat;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+#menu::before,#lobby::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#050608f2 0,#050608d9 38%,#05060866 66%,#05060833 100%),linear-gradient(0deg,#050608e6 0,transparent 32%,transparent 78%,#050608a8 100%)}
+#menu .menuPanel{position:absolute;inset:0;width:auto;max-height:none;border:0;border-radius:0;background:none;box-shadow:none;padding:max(2.4vh,14px) max(3.6vw,18px) 0}
+#menu .mHead{background:none;border:0;padding:0 0 10px}
+#menu .mTag{font:600 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:7px;color:#e4584a}
+#menu h1{font:900 clamp(34px,6.4vh,66px)/1.12 "Songti TC","Noto Serif TC","PMingLiU",serif;letter-spacing:.14em;margin:6px 0 0;text-shadow:0 4px 30px #000}
+#menu .mGrid{padding:8px 10px 18px 0;gap:26px;width:min(100%,1120px);flex:1;align-content:start}
+#menu .mLabel{border:0;padding:0;margin:20px 0 10px;font-size:12px;letter-spacing:5px;color:#c9c2ba;font-weight:600}
+#menu .mLabel::after{content:"";display:block;height:1px;margin-top:8px;background:linear-gradient(90deg,#d8402c 0 34px,#ffffff24 34px,transparent)}
+#menu .opt button,#menu .btn,#lobby .btn{background:#0c0f12a6;border:1px solid var(--line);border-radius:2px;color:#ddd6ce}
+#menu button:hover,#lobby .btn:hover{background:#23191acc;border-color:#ffffff66}
+#menu .opt button.on,#menu .opt.cards button.on{background:linear-gradient(90deg,#a5281be6,#5a1712cc);border-color:#e2503c;color:#fff}
+#menu .opt.cards button.on small{color:#ffd9d0}
+#menu .opt.cards[data-k=mode]{gap:6px}
+#menu .opt.cards[data-k=mode] b{letter-spacing:1px}
+#menu [data-k=zmch] button{padding:11px 14px;font-size:15px;letter-spacing:1px}
+#menu .mCard,#squad{background:#0b0e11b8;border-color:var(--line);border-radius:2px;backdrop-filter:blur(6px)}
+#menu .netLine input,#lobby .netLine input,#lobChatLog{background:#050709b3;border-radius:2px}
+#menu .mFoot{background:none;border:0;padding:12px 0 max(18px,env(safe-area-inset-bottom))}
+#menu .mFoot:before{top:0;height:1px;background:linear-gradient(90deg,#d8402c,#ffb08a)}
+#matchSummary{font:700 17px "Songti TC","Noto Serif TC",serif;letter-spacing:2px}
+#menu .btn.go,#lobby .btn.go{background:linear-gradient(180deg,#d2402c,#8f2217);color:#fff;border:1px solid #ff8a70;border-radius:2px;letter-spacing:6px;text-indent:6px;padding:14px 34px;font-size:18px;box-shadow:0 0 34px #d8402c55}
+#menu .btn.go:enabled:hover,#lobby .btn.go:enabled:hover{background:linear-gradient(180deg,#e9543e,#a82a1d)}
+#menu .btn.go:disabled,#lobby .btn.go:disabled{background:#20262a;border-color:#ffffff22;color:#9aa2a6;box-shadow:none}
+#lobby .lobPanel{position:relative;background:#090c0fd9;border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:2px;backdrop-filter:blur(10px)}
+#lobby h1{font-family:"Songti TC","Noto Serif TC",serif}
+.slot{background:#14191ecc;border-color:var(--line);border-radius:2px}.slot.self{background:#3a1713cc;border-color:#d8402c}.slot.bot{background:#0c1013b3}
+@media(max-width:640px){#menu .menuPanel{padding:10px 12px 0}#menu::before{background:#050608c7}#menu h1{font-size:28px}#menu .btn.go{padding:11px 18px;letter-spacing:3px}#menu .mTag{letter-spacing:4px}}
+
+/* ===== 屍潮求生 HUD ===== */
+.hudSerif,#zmTitle .n,#zmCineT .n{font-family:"Songti TC","Noto Serif TC","PMingLiU",serif}
+#zmBar{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;width:min(62vw,680px);padding:10px 60px 14px;box-sizing:border-box;text-align:center;color:#f1ece6;font:600 15px/1.45 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;text-shadow:0 1px 3px #000,0 0 12px #000a;background:radial-gradient(ellipse 50% 100% at 50% 0,#000000b8,#0000)}
+#zmBar .tag{display:block;font-size:11px;font-weight:600;letter-spacing:4px;color:#e0705f;margin-bottom:1px}
+#zmBar b{font-weight:700}#zmBar .goal{color:#fff;letter-spacing:.5px}#zmBar .dist{display:block;font-size:12px;font-weight:500;color:#c8c0b7;letter-spacing:1px;font-variant-numeric:tabular-nums}
+#zmUse{position:fixed;left:50%;top:69%;transform:translateX(-50%);z-index:6;pointer-events:none;max-width:min(82vw,640px);padding:7px 22px;text-align:center;color:#eee7df;font:500 14px/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;text-shadow:0 1px 3px #000;background:linear-gradient(90deg,#0000,#000a 18%,#000a 82%,#0000)}
+#zmUse:empty{display:none}
+#zmTeam{position:fixed;left:14px;top:200px;z-index:6;pointer-events:none;width:176px;color:#eee7df;font:600 12px/1.3 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;text-shadow:0 1px 2px #000}
+#zmTeam .m{position:relative;margin-bottom:5px;padding:5px 9px 7px 10px;background:linear-gradient(90deg,#000000a6,#00000030);border-left:2px solid #ffffff55}
+#zmTeam .m.me{border-left-color:#d8402c}#zmTeam .m.bad{border-left-color:#ff3a28;background:linear-gradient(90deg,#6a0f08c0,#30000030);animation:zmPulse 1s infinite alternate}#zmTeam .m.dead{opacity:.45;filter:grayscale(1)}
+#zmTeam .r{display:flex;justify-content:space-between;gap:6px;white-space:nowrap;overflow:hidden}#zmTeam .v{font-variant-numeric:tabular-nums;color:#d8d0c6}
+#zmTeam .h{height:3px;margin-top:4px;background:#ffffff24}#zmTeam .h i{display:block;height:100%;transition:width .25s}
+#zmTeam.big .m{padding:2px 8px 4px;margin-bottom:3px;font-size:11px}#zmTeam.big .h{height:2px;margin-top:2px}
+@keyframes zmPulse{to{filter:brightness(1.6)}}
+#zmTitle{position:fixed;left:0;right:0;top:19vh;z-index:7;pointer-events:none;text-align:center;color:#f4eee7;opacity:0;transition:opacity 1.1s;padding:0 6vw}
+#zmTitle.on{opacity:1}#zmTitle .t{font:600 13px/1 "PingFang TC","Noto Sans TC",sans-serif;letter-spacing:10px;text-indent:10px;color:#e4584a;text-shadow:0 1px 6px #000}
+#zmTitle .n{font-size:clamp(34px,8vh,74px);font-weight:900;line-height:1.25;letter-spacing:.22em;text-indent:.22em;text-shadow:0 4px 34px #000,0 0 4px #000}
+#zmTitle .l{width:0;height:1px;margin:10px auto 14px;background:linear-gradient(90deg,transparent,#d8402c,transparent);transition:width 1.8s cubic-bezier(.2,.7,.2,1)}#zmTitle.on .l{width:min(70vw,460px)}
+#zmTitle .i{max-width:620px;margin:0 auto;font:500 16px/1.75 "PingFang TC","Noto Sans TC",sans-serif;color:#e3dcd3;text-shadow:0 1px 6px #000,0 0 2px #000}
+#zmTitle .k{margin-top:12px;font:500 12px/1.9 "PingFang TC","Noto Sans TC",sans-serif;color:#bdb5ab;text-shadow:0 1px 4px #000}
+#zmTitle .k kbd{font:600 11px ui-monospace,monospace;border:1px solid #ffffff55;border-radius:2px;padding:1px 6px;margin:0 5px 0 12px;background:#0008;color:#fff}
+html.zmplay #centerMsg{font:900 clamp(24px,4.6vh,40px)/1.3 "Songti TC","Noto Serif TC","PMingLiU",serif;letter-spacing:.12em;text-shadow:0 3px 22px #000,0 0 3px #000;white-space:normal;width:min(84vw,900px)}
+html.zmplay #subMsg{top:29.5%;font-size:15px;line-height:1.6;white-space:normal;width:min(80vw,640px);text-align:center;color:#e3dcd3}
+html.zmplay #hint{color:#f0d9c0;font-size:15px}
+html.zmplay #killfeed{font-size:13px}html.zmplay #killfeed div{background:linear-gradient(90deg,#0000,#000a);border:0;border-radius:0}
+html.zmplay #targetName{font-size:12px;opacity:.65;letter-spacing:1px}
+@media(max-width:900px),(max-height:520px){#zmBar{font-size:12px;width:56vw;padding:5px 14px 9px}#zmBar .tag{font-size:9px;letter-spacing:2px}#zmBar .dist{font-size:10px}#zmTeam{width:122px;font-size:10px;top:26vh;left:6px}#zmTeam .m{padding:2px 6px 4px;margin-bottom:3px}#zmUse{font-size:12px;top:69%}#zmTitle{top:15vh}#zmTitle .i{font-size:12px;line-height:1.5}#zmTitle .k{display:none}html.zmplay #subMsg{font-size:12px}}
+@media(max-height:520px){html.zmplay #zmTitle{top:27vh}#zmTitle .n{font-size:30px}#zmTitle .i{font-size:13px;line-height:1.5}#zmTitle .k{display:none}#zmUse{top:69%}}

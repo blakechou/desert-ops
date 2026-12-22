@@ -789,25 +789,26 @@ function infectedIris() {
 function buildActorModel(team, si) {
   const zsk = SKINS[team] && SKINS[team][si];
   if (GOLD.ready && !(zsk && zsk.zkind)) { const gm = goldActorModel(team, si); if (gm) return gm; }
-  const G = charGeometry(team, si), mat = charMat(team, si), root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const cast = typeof CAST !== 'undefined' ? CAST.get(team, si) : null;
+  const G = cast ? {} : charGeometry(team, si), mat = cast ? null : charMat(team, si), root = new THREE.Group(); root.rotation.order = 'YXZ';
   const sk = buildSkeleton(root);
   root.updateMatrixWorld(true);
-  const body = new THREE.SkinnedMesh(bodyGeometry(team, si), skinMat(team, si));
+  const body = new THREE.SkinnedMesh(cast ? cast.body : bodyGeometry(team, si), cast ? cast.skinM : skinMat(team, si));
   body.castShadow = true; body.receiveShadow = true; root.add(body);
   body.bind(new THREE.Skeleton(sk.order));
   const mesh = (geo, parent, m = mat) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-  if (zsk.zkind && !G.faceMat) {
+  if (!cast && zsk.zkind && !G.faceMat) {
     G.faceMat = mat.clone(); G.faceMat.morphTargets = true;
     G.faceMat.roughness = 0.69; G.faceMat.envMapIntensity = 0.65;
   }
-  const hm = mesh(G.head, sk.head, G.faceMat || mat); hm.scale.setScalar(1.07); hm.position.y = -0.006;
+  const hm = cast ? mesh(cast.headGeo, sk.head, cast.headM) : mesh(G.head, sk.head, G.faceMat || mat); if (!cast) { hm.scale.setScalar(1.07); hm.position.y = -0.006; }
   if (G.glass) { const gm = mesh(G.glass, sk.head, GLASSMAT); gm.scale.setScalar(1.07); gm.position.y = -0.006; }
   // 爆裂者橫向增重主要集中在腰腹，保持頭顱和眼距的比例。
-  if (zsk.zkind==='bloater') sk.head.scale.set(.81,1,.8);
+  if (!cast && zsk.zkind==='bloater') sk.head.scale.set(.81,1,.8);
   const flash = new THREE.Sprite(flashSpriteMat); flash.scale.set(0.5, 0.5, 0.5); flash.visible = false; sk.arms.add(flash);
   root.userData = { face: zsk.zkind ? hm : null, hips: sk.hips, spine: sk.spine, head: sk.head, arms: sk.arms, legs: sk.legs, armM: sk.armM, body, crouchK: 0, gunKey: null, guns: [], flash, team, muzzle: new V3(), muzzle2: new V3() };
   // 眼睛位置對齊照片眼窩，遠處隨霧色淡出。
-  if (zsk && zsk.zkind) {
+  if (!cast && zsk && zsk.zkind) {
     const c = zsk.eye || 0x84776a;
     const em = ZEYE_MAT[c] || (ZEYE_MAT[c] = new THREE.MeshStandardMaterial({
       map:infectedIris(),emissiveMap:infectedIris(),color:new THREE.Color(c).multiplyScalar(.49), emissive:c, emissiveIntensity:zsk.eye ? .29 : .052, roughness:.36
@@ -821,7 +822,7 @@ function buildActorModel(team, si) {
       e.scale.set(size, size * .59, .34); sk.head.add(e);
     }
   }
-  if (zsk && zsk.scale) { if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
+  if (zsk && zsk.scale) { if (cast && zsk.zkind === 'bloater') root.scale.set(1.1, 1.02, 1.1); else if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
   scene.add(root);
   return root;
 }

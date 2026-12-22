@@ -2,16 +2,19 @@
 // ======================================================================
 //  特效:粒子系統 (自訂著色器、可旋轉/縮放/淡出)、彈孔與血跡貼花、移動曳光彈
 // ======================================================================
+// 煙塵受環境光影響:夜裡、坑道裡的煙不會自己發亮
+const FX_LUM = { value: 1 };
+function fxLum() { FX_LUM.value = isZm() ? clamp(hemi.intensity * .55 + sun.intensity * .2 * (1 - ENV.indoor), .2, 1) : 1; }
 const PS_VS = `
 uniform float scale; attribute float size; attribute float alpha; attribute vec3 pcolor; attribute float rot;
 varying float vA; varying vec3 vC; varying float vR;
 void main(){ vA = alpha; vC = pcolor; vR = rot; vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv; gl_PointSize = size * scale / max(0.05, -mv.z); }`;
 const PS_FS = `
-uniform sampler2D map; varying float vA; varying vec3 vC; varying float vR;
+uniform sampler2D map; uniform float lum; varying float vA; varying vec3 vC; varying float vR;
 void main(){ if (vA < 0.003) discard; vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR);
   p = vec2(c * p.x - s * p.y, s * p.x + c * p.y) + 0.5; vec4 t = texture2D(map, p);
-  gl_FragColor = vec4(vC * t.rgb, t.a * vA);${LIN_OUT} }`;
+  gl_FragColor = vec4(vC * t.rgb * lum, t.a * vA);${LIN_OUT} }`;
 
 class PSys {
   constructor(max, map, additive) {
@@ -23,7 +26,7 @@ class PSys {
     const at = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', at(this.pos, 3)); g.setAttribute('size', at(this.size, 1)); g.setAttribute('alpha', at(this.alpha, 1));
     g.setAttribute('pcolor', at(this.col, 3)); g.setAttribute('rot', at(this.rot, 1));
-    this.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, scale: { value: 600 } }, vertexShader: PS_VS, fragmentShader: PS_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: map }, scale: { value: 600 }, lum: additive ? { value: 1 } : FX_LUM }, vertexShader: PS_VS, fragmentShader: PS_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
     this.mesh = new THREE.Points(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 6 : 5;
     scene.add(this.mesh); this.active = 0;
   }
@@ -147,8 +150,11 @@ function addDecal(p, n, kind, size) {
   let m;
   if (decals.length >= DECAL_MAX) m = decals.shift();
   else { m = new THREE.Mesh(decalGeo, DMAT.hole); m.receiveShadow = true; scene.add(m); }
-  m.material = DMAT[kind]; m.scale.set(size, size, 1);
-  m.position.copy(p).addScaledVector(n, 0.012); m.lookAt(_fv.copy(m.position).add(n)); m.rotateZ(Math.random() * TAU);
+  // 血跡依落點選樣式:牆上往下流、地面濺開
+  const gore = kind === 'blood' && typeof GORETEX !== 'undefined' && GORETEX.ready, wall = Math.abs(n.y) < 0.5;
+  const gi = gore ? (wall ? (Math.random() < 0.7 ? 3 : 4) : Math.random() < 0.72 ? 7 : 0) : 0, k = gore ? (gi === 0 ? 1.1 : 1.75) : 1;
+  m.material = gore ? GORETEX.mat(gi) : DMAT[kind]; m.scale.set(size * k, size * k, 1);
+  m.position.copy(p).addScaledVector(n, 0.012 + (gore ? Math.random() * 0.006 : 0)); m.lookAt(_fv.copy(m.position).add(n)); if (!(gore && wall)) m.rotateZ(Math.random() * TAU);
   decals.push(m);
 }
 function clearDecals() { for (const m of decals) scene.remove(m); decals.length = 0; }

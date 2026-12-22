@@ -602,7 +602,7 @@ function brTagDraw(a, key) {
   s.material.map.needsUpdate = true; return s;
 }
 // 頭上名牌:吃雞組隊的隊友,以及所有模式中加入連線的真人隊友
-const tagCol = a => game.mode === 'br' ? brMateCol(a) : '#7dff8a';
+const tagCol = a => game.mode === 'br' ? brMateCol(a) : game.mode === 'zm' ? '#efe8dd' : '#7dff8a';
 function brTags() {
   // 已經離開或被移除的玩家/電腦:把頭上名牌一起拿掉,不然會留在半空
   if (BR_TAGS.size) { const live = new Set(actors); for (const [a, s] of BR_TAGS) if (!live.has(a) || a._tag !== s || s.parent !== scene) { if (s.parent) s.parent.remove(s); s.material.map && s.material.map.dispose(); s.material.dispose(); BR_TAGS.delete(a); if (a._tag === s) a._tag = null; } }
@@ -612,7 +612,7 @@ function brTags() {
     const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && !a.zAboard && !(game.mode === 'zm' && zmCine()) && mate && (squads || !a.isBot || game.mode === 'zm');
     if (!show) { if (a._tag) a._tag.visible = false; continue; }
     const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + tagCol(a)); s.visible = true;
-    const d = camera.position.distanceTo(a.pos), k = clamp(d / 14, 1, 7);
+    const d = camera.position.distanceTo(a.pos), zm = game.mode === 'zm', k = zm ? clamp(d / 19, 0.16, 5) : clamp(d / 14, 1, 7); s.material.opacity = zm ? 0.82 : 1;
     s.scale.set(2.4 * k * 0.8, 0.6 * k * 0.8, 1);
     s.position.set(a.pos.x, a.pos.y + (a.downed ? 0.9 : a.drop ? 3 : 2.25) + k * 0.12, a.pos.z);
   }

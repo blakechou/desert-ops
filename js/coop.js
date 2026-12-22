@@ -79,7 +79,7 @@ function coopNear(Z, a) {
 function coopSay(a, s, d = 2.5) { hintA(a, s, d); NET.ev({ t: 'hi', s, d }); }
 function coopFail(Z, a, s) {
   coopSay(a, s, 3); const t = game.time;
-  if (t >= (Z.scare || 0)) { Z.scare = t + 10; ZM.hordeT = Math.min(ZM.hordeT, t + 3); Snd.play('zAlarm', { vol: 0.4, rate: 0.72 }); }
+  if (t >= (Z.scare || 0)) { Z.scare = t + 10; ZM.hordeT = Math.min(ZM.hordeT, t + 3); Snd.play('zFar', { vol: 0.85, rev: 0.5 }); }
 }
 function coopUse(Z, c, a) {
   const i = Z.items.indexOf(c), t = game.time;

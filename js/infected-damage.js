@@ -137,6 +137,7 @@ const InfectedDamage = {
     this.fragments.push({chunk,vel,spin,age:0,floor:a.pos.y,r:(waist ? .19:head ? .11:radius)*sc,geo:head?null:chunk.children[0].geometry});
     while(this.fragments.length>(window.IS_TOUCH?8:20))this.remove(0);
     fxBlood(origin,vel.clone().normalize(),1.2);
+    Snd.play('zGore',{pos:origin,vol:.95,range:7,curve:1.5,rev:.06,jitter:.12,group:'gore',limit:4});
   },
   finish(a,code,dir) {
     if(!code || a.zDamage || !a.zkind || !nearCam(a.pos,38))return;

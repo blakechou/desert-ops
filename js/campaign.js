@@ -120,7 +120,7 @@ function campaignUse(Z,c,a){
     hintA(a,wrong,2);NET.ev({t:'hi',s:wrong,d:2});
     if(t>=(Z.scare||0)){
       Z.scare=t+10;ZM.hordeT=Math.min(ZM.hordeT,t+3);
-      Snd.play('zAlarm',{vol:0.38,rate:0.72});
+      Snd.play('zFar',{vol:.85,rev:.5});
     }
   }else Snd.play('pickup',{vol:0.48,rate:0.74+i*0.08});
   if(done)zmPuzDone();else zmPuzSend();
@@ -296,7 +296,7 @@ function campaignTick(C){
     for(let i=0;i<3;i++)Snd.play('impMetal',{vol:.54,rate:.44+i*.04,delay:.5+i*.61,rev:.65});
     Snd.play('zFar',{delay:2.6,vol:.6,rev:.6});
   }
-  if(kind==='guest'||kind==='tune'||kind==='key'&&ZM.ch==='3')Snd.play('metroChime',{rate:kind==='guest' ? .68:1,rev:.63,vol:.6});
+  if(kind==='guest'||kind==='tune'||kind==='key'&&ZM.ch==='3')Snd.play('zDoor',{rate:.55,rev:.63,vol:.45});
   if(kind==='alarm')Snd.play('metroRumble',{rate:.76,rev:.4,vol:.59});
 }
 

@@ -278,6 +278,7 @@ function shootOnce(a, w) {
           if (NET.host) NET.ev({ t:'zspray', p:res.end.toArray().map(r2n), d:dir.toArray().map(r2n), h:h.part==='head' });
         }
         applyDamage(h.actor, a, dmg, h.part, d.id, d.pen, dir, hitSnd.has(h.actor)); hitSnd.add(h.actor);
+        if (a === player && h.actor.zkind) HUD15.hit(false);
         fxBlood(res.end, dir); h.actor.hitAt = game.time; h.actor.hitPart = h.part; h.actor.hitSide = Math.random() < 0.5 ? -1 : 1;
         if (k < 2) { const behind = rayWorld(res.end, dir, 2.4); if (behind && Math.random() < 0.7) addDecal(res.end.clone().addScaledVector(dir, behind.t), behind.n, 'blood', rand(0.45, 0.85)); }
         break;
@@ -465,6 +466,8 @@ function killActor(v, k, wid, hs, dir, sever) {
   if (bomb.defuser === v) cancelDefuse();
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
   if (v.zkind && sever) InfectedDamage.finish(v, sever, dir);
+  if (v.zkind) CINE.pool(v.pos, sever ? 2 : 1.45);
+  if (v.zkind && k === player) HUD15.hit(true);
   if (hs && !v.isHostage) headBurst(v, dir);
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {

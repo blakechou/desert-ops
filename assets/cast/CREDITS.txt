@@ -1,0 +1,3 @@
+角色基礎人體網格:Blender Studio — Human Base Meshes (CC0 1.0 公眾領域)
+https://www.blender.org/download/demo-files/#assets
+服裝、傷口、貼圖、骨架權重與減面皆為本專案以 Blender 重新製作。

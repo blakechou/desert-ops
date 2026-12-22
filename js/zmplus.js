@@ -236,7 +236,7 @@ function zxBridgeAnim(t) {
   const D = zxDef().zmBridge, mid = D ? (D.gap[0] + D.gap[1]) / 2 : 0;
   // 升橋倒數:全城都聽得到的警報 (橋控室屋頂的警報器 + 橋塔上的喇叭)
   if (run && t > B.horn) {
-    B.horn = t + 2.3;
+    B.horn = t + 3.8;
     Snd.play('zAlarm', { vol: ZM.finEnd - t < 30 ? 0.62 : 0.48, rate: 0.82, rev: 0.35 });
     Snd.play('zAlarm', { pos: new V3(mid, 18, 0), vol: 1, range: 160, curve: 0.7, rate: 0.6, rev: 0.5 });
   }

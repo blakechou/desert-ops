@@ -226,7 +226,7 @@ function aquaUse(Z,c,a){
   }else{
     if(c.on||c.read)return false;
     c.on=game.time+3;c.owner=a;c.start=a.pos.clone();
-    Snd.play('metroChime',{rate:1.34,vol:.35});
+    Snd.play('pickup',{rate:.8,vol:.5});
   }
   zmPuzSend();return true;
 }
@@ -314,7 +314,7 @@ function aquaScene(){
   C.animate=t=>{
     if(C.last!==ZM.stage){
       C.last=ZM.stage;C.since=t;
-      if([1,2,5,7].includes(C.last))Snd.play('aquaCall',{vol:.67,rev:.77,delay:.55});
+      if([1,2,5,7].includes(C.last))Snd.play('zFar',{vol:.6,rev:.85,rate:.55,delay:.55});
       if(C.last===8&&!NET.client){ZM.hordeT=t+1.8;ZM.hordeSpot=null;ZM.hordeLeft+=5;}
       if([0,4,8].includes(C.last))aquaKnock();
       if([3,6,7].includes(C.last))Snd.play('metroRumble',{vol:.72,rev:.68,rate:.67});
@@ -335,17 +335,3 @@ function aquaScene(){
     C.shade=.83+.035*Math.sin(t*.7)-([3,6,8].includes(ZM.stage) ? .41*Math.max(0,1-(t-C.since)/2.8):0);
   };
 }
-
-// 水下的長音隨水壓下沉，再從另一側傳回較短的應答。
-SFX.aquaCall=[1,sr=>{
-  const out=sN(sr,5,{type:'lp',f0:160,f1:62,attack:1,hold:1,decay:1.4});
-  for(const [start,len,pitch,gain] of [[0,3.4,1,.53],[2.85,2.1,.73,.29]]){
-    let phase=0;
-    for(let j=0;j<Math.floor(sr*len);j++){
-      const t=j/sr,u=t/len;
-      phase+=Math.PI*2*pitch*(98+85*Math.sin(u*3.6)+3*Math.sin(t*15))/sr;
-      out[Math.floor(start*sr)+j]+=gain*Math.sin(Math.PI*u)**2*(Math.sin(phase)+.3*Math.sin(phase*2.01)+.14*Math.sin(phase*3));
-    }
-  }
-  return DSP.fade(DSP.norm(out,.76),sr,.25);
-}];
