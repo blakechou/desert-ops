@@ -491,7 +491,7 @@ function updateWeaponState(a, dt) {
     if (a.shellReload) {
       if (w && w.def.mag && w.clip < w.def.mag && w.res > 0) {
         w.clip++; w.res--;
-        if (a === player) { if (VM.gold) VM.anim('insert'); else Snd.play('shellIn', { vol: 0.7, rev: 0.02 }); VM.shellT = 0.22; } else if (nearCam(a.pos, 15)) Snd.play('shellIn', { pos: a.pos.clone(), range: 4, curve: 2 });
+        if (a === player) { if (VM.gold) VM.anim('insert'); else Snd.play('shellIn', { vol: 0.8, rev: 0.03 }); } else if (nearCam(a.pos, 15)) Snd.play('shellIn', { pos: a.pos.clone(), range: 4, curve: 2 });
         if (w.clip < w.def.mag && w.res > 0) a.reloadEnd = t + w.def.reload; else a.reloading = false;
       } else a.reloading = false;
     } else { if (w && w.def.mag) { const n = Math.min(w.def.mag - w.clip, w.res); w.clip += n; w.res -= n; } a.reloading = false; }
@@ -577,14 +577,14 @@ function animateModel(a, dt) {
   setActorGun(m, id, !!(w && w.sil));
   u.flash.visible = a.flashT > 0;
   if (u.flash.visible) { u.flash.material.rotation = Math.random() * TAU; u.flash.position.copy(a.alt ? u.muzzle2 : u.muzzle).add(new V3(0, 0, -0.06)); }
-  if (a.reloading) u.arms.rotation.x = -0.5;
   if (a.planting || bomb.defuser === a) u.arms.rotation.x = -0.9;
   // 第三人稱小刀:揮砍時上身扭轉、手臂橫掃;突刺時先後拉再往前送
   { const kt = game.time - (a.knifeAt || -9), w = curW(a);
-    if (kt < 0.9 && w && w.def.type === 'knife') {
+    if (kt < 0.9 && w && w.def.type === 'knife' && !w.def.melee) {
       if (a.knifeStab) { const k = kt < 0.3 ? -sst(0, 0.3, kt) : kt < 0.4 ? -1 + 2.2 * sst(0.3, 0.4, kt) : 1.2 * (1 - sst(0.5, 0.9, kt)); u.arms.rotation.x += k * 0.5; u.spine.rotation.x -= Math.max(0, k) * 0.12; }
       else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
     } }
+  tpHandling(a, u, w);
   if (isZm()) {
     a._backStep = back;
     u.hips.position.z = u.spine.position.z = 0;
@@ -670,7 +670,7 @@ function updateCamera(dt) {
     const cspd = p.onGround ? Math.hypot(p.vel.x, p.vel.z) : 0; camBobT += dt * cspd * 1.6;
     const cbob = Math.sin(camBobT * 2) * 0.011 * Math.min(1, cspd / 6) * (p.zoom ? 0.2 : 1);
     camera.position.set(p.pos.x, p.pos.y + p.eyeH - camDip + cbob, p.pos.z);
-    camera.rotation.set(p.pitch + p.punchP + camDip * 0.25, p.yaw + p.punchY, 0);
+    camera.rotation.set(p.pitch + p.punchP + camDip * 0.25 + VMH.view.p, p.yaw + p.punchY, VMH.view.r);
     const fov = zoomFov(p);
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); setPSScale(); }
   } else {
@@ -712,15 +712,14 @@ function updateVM(dt) {
   VM.swayX *= Math.max(0, 1 - dt * 6); VM.swayY *= Math.max(0, 1 - dt * 6);
   VM.swing = Math.max(0, VM.swing - dt * 3.5); VM.throwT = Math.max(0, VM.throwT - dt);
   VM.silT = Math.max(0, VM.silT - dt); VM.pumpT = Math.max(0, VM.pumpT - dt); VM.shellT = Math.max(0, VM.shellT - dt);
-  let rl = 0;
-  if (p.reloading && !p.shellReload) { const w = curW(p), tot = w.def.reload, left = p.reloadEnd - t; rl = Math.min(1, (tot - left) / 0.3, left / 0.3); }
-  if (p.reloading && p.shellReload) rl = 0.35;
+  const gp = VMH.tick(dt), mel = VMH.cur && VMH.cur.k === 'melee';   // 換彈動作 (handling.js)
   const sil = VM.silT > 0 ? Math.sin(Math.PI * (1 - VM.silT / (VM.silDur || 2))) : 0;
   const plant = p.planting ? 0.5 + Math.sin(t * 9) * 0.02 : 0, defuse = bomb.defuser === p ? 1 : 0;
   const draw = 1 - VM.drawT, breathe = Math.sin(t * 1.6) * 0.0015, kickMul = u.dual ? 0.6 : 1;
   const svk = game.mode === 'zm' && player.zShoveAt ? (k => k < 0 ? 0 : k < 0.12 ? sst(0, 0.12, k) : 1 - sst(0.12, 0.4, k))(game.time - player.zShoveAt) : 0;   // 推擊:槍往前左撞出去
-  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - (0.5 - 0.5 * Math.cos(VM.bob * 2)) * bobA - draw * 0.25 - rl * 0.12 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5 - Math.sin(VM.shellT / 0.22 * Math.PI) * 0.02, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
-  VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 - rl * 0.7 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + rl * 0.35 + sil * 0.3 + svk * 0.7); VM.root.rotation.y += svk * 0.45;
+  VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - (0.5 - 0.5 * Math.cos(VM.bob * 2)) * bobA - draw * 0.25 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
+  VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + sil * 0.3 + svk * 0.7); VM.root.rotation.y += svk * 0.45;
+  if (mel) VM.root.position.x -= b[0], VM.root.position.y -= b[1], VM.root.position.z -= b[2]; else { VM.root.position.x += gp[0]; VM.root.position.y += gp[1]; VM.root.position.z += gp[2]; VM.root.rotation.x += gp[3]; VM.root.rotation.y += gp[4]; VM.root.rotation.z += gp[5]; }
   if (isZm()) {
     VM.root.rotation.z += Math.sin(VM.bob + 0.4) * bobA * 1.45;
     VM.root.rotation.x += Math.sin(VM.bob * 2 - 0.65) * bobA * 0.52 + breathe * 0.9;
@@ -729,11 +728,12 @@ function updateVM(dt) {
   if (VM.kn) {
     // 命中時短暫頓一下 (刀卡進去的感覺),之後照常收刀
     const kn = VM.kn; if (kn.slow > 0) { kn.slow -= dt; kn.t += dt * 0.15; } else kn.t += dt;
-    const P = VM.knifePose(_knP);
-    VM.root.position.x += P[0]; VM.root.position.y += P[1]; VM.root.position.z += P[2];
-    VM.root.rotation.x += P[3]; VM.root.rotation.y += P[4]; VM.root.rotation.z += P[5];
+    if (!mel) { const P = VM.knifePose(_knP);
+      VM.root.position.x += P[0]; VM.root.position.y += P[1]; VM.root.position.z += P[2];
+      VM.root.rotation.x += P[3]; VM.root.rotation.y += P[4]; VM.root.rotation.z += P[5]; }
   }
-  vmArmsTick();
+  if (mel) VMH.melee(dt);
+  VMH.arms();
   vmTrailTick(dt);
   if (u.pump) u.pump.position.z = Math.sin(clamp(VM.pumpT / 0.35, 0, 1) * Math.PI) * 0.07;
   VM.flashT -= dt;

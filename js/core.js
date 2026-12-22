@@ -109,15 +109,6 @@ const WEAPONS = {
 // 換彈加快:彈匣換彈 70%、霰彈槍每發 85%
 for (const w of Object.values(WEAPONS)) if (w.reload) w.reload = +(w.reload * (w.shell ? 0.85 : 0.7)).toFixed(2);
 const NADES = ['he', 'flash', 'smoke'];
-// 換彈音效時間軸 (佔換彈時間的比例)
-const RELOAD_SFX = {
-  rifle: [[0.12, 'magOut'], [0.5, 'magIn'], [0.74, 'boltBack'], [0.82, 'boltFwd']],
-  smg: [[0.08, 'boltBack'], [0.28, 'magOut'], [0.6, 'magIn'], [0.84, 'boltFwd']],
-  pistol: [[0.14, 'pMagOut'], [0.55, 'pMagIn'], [0.82, 'slideRel']],
-  dual: [[0.08, 'pMagOut'], [0.2, 'pMagOut'], [0.5, 'pMagIn'], [0.66, 'pMagIn'], [0.86, 'slideRel']],
-  sniper: [[0.14, 'magOut'], [0.48, 'magIn'], [0.72, 'awpBoltBack'], [0.84, 'awpBoltFwd']],
-  mg: [[0.08, 'boxOpen'], [0.25, 'magOut'], [0.55, 'magIn'], [0.72, 'boxClose'], [0.88, 'boltBack'], [0.93, 'boltFwd']],
-};
 // ======================================================================
 //  CS 1.5 購買選單
 // ======================================================================

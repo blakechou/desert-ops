@@ -71,7 +71,6 @@ function goldReloadSfx(a, d) {
   for (const e of ev) schedule(a, game.time + e.frame / q.numframes * d.reload, '@sound/' + e.options.toLowerCase().replace(/\\/g, '/'), a === player ? { vol: 0.7, rev: 0.03 } : { vol: 0.8 }, 'r');
   return true;
 }
-function reloadKind(d) { return d.dual ? 'dual' : d.type === 'sniper' ? (d.bolt ? 'sniper' : 'rifle') : d.type; }
 function startReload(a) {
   const w = curW(a); if (!w || !w.def.mag || a.reloading || w.clip >= w.def.mag || w.res <= 0) return;
   if (game.time < a.switchEnd || game.time < a.silEnd) return;
@@ -82,7 +81,7 @@ function startReload(a) {
   a.shellReload = false; a.reloadEnd = game.time + d.reload;
   if (a === player && VM.gold) { VM.anim('reload', false, d.reload); return; }
   if (GOLD.ready && (a === player || nearCam(a.pos, 14)) && goldReloadSfx(a, d)) return;
-  if (a === player || nearCam(a.pos, 14)) for (const [f, n] of RELOAD_SFX[reloadKind(d)] || []) schedule(a, game.time + f * d.reload, n, a === player ? { vol: 0.7, rev: 0.03 } : { vol: 0.8 }, 'r');
+  if (a === player || nearCam(a.pos, 14)) reloadSounds(a, d, w);
 }
 function setCrouch(a, want) {
   const dh = STAND_H - CROUCH_H;
@@ -326,6 +325,7 @@ function shootOnce(a, w) {
     if (d.pump && nearCam(a.pos, 20)) schedule(a, t + 0.32, 'pump', { vol: 0.8 });
   }
   Snd.gun(w.sil ? d.silencer : d.snd, isP ? null : eyePos(a), quiet);
+  if (d.id === 'garand' && w.clip === 0 && FOLEY.ready && (isP || nearCam(a.pos, 18))) schedule(a, t + 0.05, 'ping', { vol: 0.7, rev: 0.05 });   // 最後一發:橋夾彈出的「鏘」
   hearNoise(a, a.pos, quiet ? 9 : d.type === 'sniper' ? 70 : 45);
   return true;
 }
@@ -338,8 +338,12 @@ function knifeAttack(a, stab) {
   a.knifeAt = game.time; a.knifeStab = stab; a.knifeDir = stab ? 1 : -(a.knifeDir || -1); a.animShot = game.time;
   if (a === player) { VM.knifeStart(stab, a.knifeDir, hv); VM.anim(stab ? 'stab' : 'slash'); }
   if (hv && a === player) { a.punchY += (stab ? 0 : a.knifeDir * 0.012); a.punchP += stab ? -0.02 : -0.008; }
-  if (hv) Snd.play('slash', a === player ? { vol: 0.9, rate: d.id === 'axe' ? 0.5 : 0.7 } : { pos: a.pos.clone(), vol: 0.8, rate: 0.6, range: 6, curve: 1.8 });
-  KNIFE_Q.push({ a, stab, t: game.time + (hv ? (d.id === 'axe' ? (stab ? 0.46 : 0.3) : stab ? 0.32 : 0.2) : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
+  if (hv) {   // 起手的衣物聲 → 刀刃掃過最快的那一刻風聲最大
+    const ax = d.id === 'axe', n = ax ? (stab ? 'swAxeV' : 'swAxe') : stab ? 'swKatanaV' : 'swKatana', o = a === player ? { vol: 0.95, rev: 0.05 } : { pos: a.pos.clone(), vol: 0.85, range: 6, curve: 1.8 }, at = MEL[d.id].hit[stab ? 1 : 0];
+    if (FOLEY.ready) { Snd.play('swWind', Object.assign({}, o, { vol: 0.5 })); Snd.play(n, Object.assign({ delay: Math.max(0, at - (ax ? (stab ? 0.36 : 0.27) : stab ? 0.2 : 0.14)) }, o)); }
+    else Snd.play('slash', Object.assign({ rate: ax ? 0.5 : 0.7 }, o));
+  }
+  KNIFE_Q.push({ a, stab, t: game.time + (hv ? MEL[d.id].hit[stab ? 1 : 0] : stab ? KNIFE_HIT.stab : KNIFE_HIT.slash), y: a.yaw, p: a.pitch });
 }
 function knifeTick() {
   for (let i = KNIFE_Q.length - 1; i >= 0; i--) {
