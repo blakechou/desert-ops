@@ -472,6 +472,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zxGunNear(p)) { eEdge = false; zxGunUse(p); }
   if (eEdge && game.mode === 'zm' && !p.downed && cvNear(p)) { eEdge = false; const k = cvNear(p); if (NET.client) NET.send({ t: 'zcv', k }); else cvUse(p, k); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zyLeverNear(p)) { eEdge = false; zyUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && ydNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; ydUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }

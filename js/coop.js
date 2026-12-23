@@ -163,9 +163,9 @@ function coopBot(Z, b) {
   const t = game.time, up = coopUp(), hum = up.filter(a => !a.isBot), bots = up.filter(a => a.isBot), I = Z.items, K = coopK(Z.k);
   if (Z.k === 'cart') return cartBot(Z, b, bots);
   const cap = hum.length ? Math.max(0, coopNeed(Z) - hum.length) : I.length;
-  if (bots.indexOf(b) < 0 || bots.indexOf(b) >= cap) return false;
+  if (bots.indexOf(b) < 0 || bots.indexOf(b) >= cap) { b.zPuzGoal = null; return false; }   // 沒輪到的人不能佔著崗位
   const turn = Z.k === 'sever' ? coopTurn(Z) : -1, humAt = c => hum.some(a => coopAt(a, c));
-  const held = c => bots.some(o => o !== b && o.zPuzGoal === c), vacant = I.filter(c => !held(c) && !humAt(c) && !(Z.k === 'sever' && c.read));
+  const held = c => bots.some((o, i) => o !== b && i < cap && o.zPuzGoal === c), vacant = I.filter(c => !held(c) && !humAt(c) && !(Z.k === 'sever' && c.read));
   // 還有事要做的崗位優先 (人手不夠時要跑好幾個點)
   const todo = c => { const i = I.indexOf(c); return Z.k === 'relay' ? (i ? c.read !== coopTgt(Z, i) : true) : Z.k === 'sever' ? (up.length < 4 ? i === turn : true) : true; };
   let c = b.zPuzGoal;
@@ -307,7 +307,7 @@ function zmBlastTick() {
 // ---------------------------------------------------------------------
 //  劇情對白:無線電、廣播、錄音 (每台電腦依關卡進度各自播放)
 // ---------------------------------------------------------------------
-const TALK_COL = { 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a' };
+const TALK_COL = { 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a', 觀測員: '#ffd9a0' };
 function zmTalk(lines, clear) { if (!lines) return; if (clear || !ZM.talk) ZM.talk = []; ZM.talk.push(...lines); }
 function zmTalkTick() {
   const el = zmEl('zmTalk', 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:6;pointer-events:none;max-width:min(680px,86vw);padding:8px 16px;border-radius:6px;background:rgba(8,12,15,.72);font:500 16px/1.5 "Microsoft JhengHei",system-ui,sans-serif;color:#fff;text-align:center;opacity:0;transition:opacity .25s'), t = game.time;
