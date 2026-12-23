@@ -1848,7 +1848,7 @@ function zmDirector(dt) {
     ZM.hordeLeft += Math.round(D.horde * (cab ? 0.7 : ZM.finEnd ? 1.25 : 1)); ZM.hordeSpot = null;
     zmHordeFx(); NET.ev({ t: 'zhd' });
   }
-  if (ZM.hordeLeft > 0 && t > ZM.hordeSpT) {
+  if (ZM.hordeLeft > 0 && t > ZM.hordeSpT && !cvFull()) {
     ZM.hordeSpT = t + (cvSiege() ? 0.2 : 0.3);
     if (!ZM.hordeSpot || t > ZM.hordeSpotT) { ZM.hordeSpot = cvHordeSpot() || zmHiddenSpot(26, 60, Math.random() < 0.6); ZM.hordeSpotT = t + (cvSiege() ? 1.4 : 2.5); }
     for (let k = 0; k < 2 && ZM.hordeLeft > 0; k++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, ZM.hordeSpot, true)) break; ZM.hordeLeft--; }

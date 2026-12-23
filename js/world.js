@@ -589,6 +589,7 @@ function buildMap(def) {
     for (const f of ['-x', '+x', '-z', '+z']) decorateFace(b, f, faceRuns(cx, cz, ww, hh, f));
   }
   def.build();
+  flushBags();               // 地圖自己沒畫的沙包在這裡補畫,不然會變成看不見的牆
   buildCollisionGrid();
   addRubble(320);
   buildFar(def);

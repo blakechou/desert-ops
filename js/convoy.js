@@ -13,6 +13,8 @@ const cvOn = () => isZm() && !!zmCh().convoy && CUR_MAP === 'strait';
 const cvPh = () => (ZM.cv && ZM.cv.ph) || 0;               // 0 還沒 1 上車中 2 行駛中 3 結束
 const cvDriver = () => { const C = ZM.cv; return C && C.drv && C.drv.alive ? C.drv : null; };
 const cvAboard = () => zmSv().filter(s => s.alive && s.zTk);
+const CV_FULL = 0.78;                                       // 守廣場、過橋時,場上的一般喪屍最多用到名額的這個比例
+const cvFull = () => { if (!cvSiege() && !(cvOn() && zxBridgeRun())) return false; let n = 0, m = 0; for (const z of actors) if (z.zkind === 'common') { m++; if (z.alive) n++; } return n >= m * CV_FULL; };
 const cvSiege = () => cvOn() && ZM.stage === zmCh().siege;  // 發電機發動 → 按下升橋鈕
 
 function cvClear() {
@@ -84,7 +86,7 @@ function cvSiegeTick(t) {
   const hold = !!ZM.finEnd;
   S.dir = S.n < 4 ? S.n : (S.dir + 1 + (Math.random() * 3 | 0)) % 4; S.n++;
   S.t = t + (hold ? rand(6.5, 8.5) : rand(8, 10.5));
-  ZM.hordeLeft = Math.min(Math.round(D.horde * 1.25), ZM.hordeLeft + Math.round(D.horde * (hold ? 0.8 : 0.55))); ZM.hordeSpot = null; ZM.hordeSpT = t;
+  ZM.hordeLeft = Math.min(Math.round(D.horde * 1.05), ZM.hordeLeft + Math.round(D.horde * (hold ? 0.68 : 0.47))); ZM.hordeSpot = null; ZM.hordeSpT = t;
   const m = CV_DIR[S.dir][0] + '來了一群!'; HUD.hint(m, 2); NET.ev({ t: 'hi', s: m, d: 2 });
   if (S.n % 3 === 1) { Snd.play('zScream', { vol: 0.7, rev: 0.4 }); NET.ev({ t: 'zcs' }); }
 }
@@ -105,17 +107,17 @@ const zmChFin = () => (zmCh().story[ZM.stage] || {}).fin || zmD().fin;
 // ---------------------------------------------------------------------
 //  2. 橋上的屍群與巨屍 (主機)
 // ---------------------------------------------------------------------
-function cvBridgeStart() { ZM.bz = { t: 0, brute: false }; ZM.sg = null; for (let x = -18; x < 226; x += rand(8, 13)) { const z = rand(-5.2, 5.2); if (boxFree(x, z, 0.5, 0.05, 1.8)) { const q = zmFreeCommon(); if (!q) break; zmSpawnAt(q, { x, y: 0, z }, false); } } }
+function cvBridgeStart() { ZM.bz = { t: 0, brute: false }; ZM.sg = null; for (let x = -18; x < 226; x += rand(17, 24)) { const z = rand(-5.2, 5.2); if (boxFree(x, z, 0.5, 0.05, 1.8)) { const q = zmFreeCommon(); if (!q) break; zmSpawnAt(q, { x, y: 0, z }, false); } } }
 function cvBridgeTick(t) {
   const B = ZM.bz || (ZM.bz = { t: 0, brute: false }), sv = zmSv().filter(zmUp), D = zxDef().zmBridge; if (!sv.length || t < B.t) return;
-  B.t = t + 0.7; ZM.hordeLeft = Math.min(ZM.hordeLeft, Math.round(zmD().horde * 0.9));
+  B.t = t + 0.7; ZM.hordeLeft = Math.min(ZM.hordeLeft, Math.round(zmD().horde * 0.77));
   if (!B.brute) {                                          // 巨屍守在橋中段
     const z = ZM.brute, far = (x) => sv.every(s => Math.hypot(s.pos.x - x, s.pos.z) > 45);
     if (z) { if (z.alive && far(z.pos.x)) zmRecycle(z); const x = [150, 196, 226].find(far); if (!z.alive && x != null && zmSpawnAt(z, { x, y: 0, z: -0.5 }, false)) { B.brute = true; const m = '橋上有巨屍擋路!'; HUD.center('', m, 3.5, '#ff5a3a'); NET.ev({ t: 'hi', s: m, d: 3 }); } }
   }
   const lead = Math.max(...sv.map(s => s.pos.x)); if (lead < -58 || lead > D.gap[0]) return;
   let n = 0; for (const z of actors) if (z.zkind === 'common' && z.alive && z.pos.x > lead - 4 && z.pos.x < D.gap[0] && Math.abs(z.pos.z) < 8) n++;
-  if (n >= 18 + 3 * zmScale()) return;
+  if (n >= 3 + 3 * zmScale() || cvFull()) return;
   for (let k = 0; k < 8; k++) {
     const x = lead + rand(45, 100), z = rand(-5.4, 5.4); if (x > D.gap[0] - 6 || !boxFree(x, z, 0.5, 0.05, 1.8)) continue;
     if (x - lead < 75 && sv.some(s => los(s.pos.x, s.pos.y + s.eyeH, s.pos.z, x, 1.3, z))) continue;

@@ -29,8 +29,11 @@ function cratesAt(list) { for (const [x, z, s, y] of list) crate(x, z, s, y || 0
 function barrelsAt(list) { for (const [x, z, red] of list) addBarrel(x, z, red); }
 function flushBags() {
   if (!bagMatrices.length) return;
-  const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 8), MATS.burlap, bagMatrices.length);
-  bagMatrices.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; scene.add(im);
+  const g = new THREE.SphereGeometry(1, 14, 8), P = g.attributes.position, C = new Float32Array(P.count * 3);   // 材質有開頂點顏色:沒給的話整顆是黑的
+  for (let i = 0; i < P.count; i++) C.fill(0.72 + 0.28 * clamp(P.getY(i) + 0.5, 0, 1), i * 3, i * 3 + 3);         // 底面暗一點,疊起來有層次
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  const im = new THREE.InstancedMesh(g, MATS.burlap, bagMatrices.length);
+  bagMatrices.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; for (const m of cullSplit(im)) scene.add(m); im.dispose(); bagMatrices.length = 0;   // 切格:整批的包圍球會算錯,鏡頭一轉就整批不見
 }
 function pointLights(list, color = 0xffc880, power = 1.6, dist = 15) { for (const [x, y, z] of list) { const l = new THREE.PointLight(color, power, dist, 2); l.position.set(x, y, z); scene.add(l); } }
 // 貨櫃 (6 × 2.4 × 2.6 m),可堆疊
