@@ -1006,6 +1006,7 @@ $('netHost').onclick = () => NET.hostRoom();
 $('netJoin').onclick = () => NET.joinRoom($('netCode').value);
 $('netCode').onkeydown = e => { if (e.key === 'Enter') NET.joinRoom($('netCode').value); };
 $('netLeave').onclick = () => NET.leave();
+ROOMS.init();
 document.querySelectorAll('.opt[data-k="map"], .opt[data-k="mode"], .opt[data-k="size"], .opt[data-k="wins"], .opt[data-k="diff"], .opt[data-k="brn"], .opt[data-k="brteam"], .opt[data-k="zmch"]').forEach(g => g.addEventListener('click', () => setTimeout(() => { if (NET.host) NET.lobbyCast(); }, 0)));
 // 訓練營是 2v2 小場地:選它時每隊人數自動改成 2
 { const yb = document.querySelector('.opt[data-k="map"] button[data-v="yard"]'); if (yb) yb.addEventListener('click', () => { const b = document.querySelector('.opt[data-k="size"] button[data-v="2"]'); if (b && !b.classList.contains('on')) b.click(); }); }

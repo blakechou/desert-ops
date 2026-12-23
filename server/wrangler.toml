@@ -1,0 +1,16 @@
+# 沙漠行動的房間列表與中繼金鑰小服務
+# 金鑰不寫在這裡:用 wrangler secret put TURN_KEY_ID / TURN_KEY_API_TOKEN 設定
+name = "desert-ops-rooms"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ORIGINS = "https://blakechou.github.io,http://localhost:8765"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]

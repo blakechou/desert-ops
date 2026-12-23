@@ -34,7 +34,7 @@ const NET = {
     for (const k of ['mode', 'map', 'diff', 'size', 'wins']) { const g = document.querySelector(`.opt[data-k="${k}"]`); if (g) g.style.opacity = this.client ? 0.45 : ''; if (g) g.style.pointerEvents = this.client ? 'none' : ''; }
     $('mapBsp').style.display = on ? 'none' : '';
     if (game.state==='boot') $('startBtn').disabled=true;
-    this.renderLobby();
+    ROOMS.draw(); this.renderLobby();
   },
 
   // ---------------- 房間視窗 (左 CT / 右 T) ----------------
@@ -116,19 +116,21 @@ const NET = {
 
   // ---------------- 建立 / 加入 / 離開 ----------------
   pingOf(a) { const v = this.host ? (a === player ? 0 : a.netm ? a.netm.rtt : -1) : a.ping; return v === 0 ? '主機' : v > 0 ? v : '—'; },
-  hostRoom() {
-    if (this.role || this.peer) return;
+  async hostRoom() {
+    if (this.role || this.peer || this.opening) return;
     if (game.state === 'boot') { this.status('請等遊戲載入完成再建立房間', true); return; }
     if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
     this.name = this.nameVal();
     if (optVal('map') === 'bsp') document.querySelector('.opt[data-k="map"] button[data-v="dust"]').click();
     const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
-    this.status('正在建立房間…');
-    const peer = this.peer = new Peer(this.PREFIX + code, PEER_OPT);
+    this.status('正在建立房間…'); this.opening = true;
+    const opt = await ROOMS.peerOpt(); this.opening = false;
+    const peer = this.peer = new Peer(this.PREFIX + code, opt);
     peer.on('open', () => {
-      this.role = 'host'; this.code = code; this.startWorker(); this.ui(); this.showLobby(true);
+      if (this.role) return;                                   // 重新連上配對服務也會觸發 open
+      this.role = 'host'; this.code = code; ROOMS.newKey(); this.startWorker(); this.ui(); this.showLobby(true);
       // 心跳:15 秒沒有任何訊息就當作斷線,角色交還電腦
-      this.hb = setInterval(() => { const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
+      this.hb = setInterval(() => { ROOMS.tick(); const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
     });
     peer.on('connection', c => this.onConn(c));
     peer.on('disconnected', () => { if (this.host) setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { /* 忽略 */ } }, 1500); });
@@ -138,16 +140,17 @@ const NET = {
       else console.warn('peer', e.type);
     });
   },
-  joinRoom(code) {
-    if (this.role || this.peer) return;
+  async joinRoom(code) {
+    if (this.role || this.peer || this.opening) return;
     if (game.state === 'boot') { this.status('請等遊戲載入完成再加入房間', true); return; }
     if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
     code = (code || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{4,6}$/.test(code)) { this.status('請輸入 5 碼房間代碼', true); return; }
-    this.name = this.nameVal(); this.status('連線中…');
-    const peer = this.peer = new Peer(PEER_OPT);
+    this.name = this.nameVal(); this.status('連線中…'); this.opening = true;
+    const opt = await ROOMS.peerOpt(); this.opening = false;
+    const peer = this.peer = new Peer(opt);
     const fail = s => { if (this.role) return; try { peer.destroy(); } catch (e) { /* 忽略 */ } this.peer = null; this.status(s, true); };
-    const to = setTimeout(() => fail('連不上房間:對方可能已關閉,或兩邊網路不允許點對點連線 (可換個網路再試)'), 15000);
+    const to = setTimeout(() => fail('連不上房間:對方可能已關閉,' + (ROOMS.ice ? '或網路擋住了連線 (可換個網路再試)' : '或兩邊網路不允許點對點連線 (可換個網路再試)')), ROOMS.ice ? 25000 : 15000);
     peer.on('open', () => {
       const c = peer.connect(this.PREFIX + code, { reliable: true, serialization: 'json' });
       c.on('open', () => {
@@ -163,6 +166,7 @@ const NET = {
     peer.on('error', e => { clearTimeout(to); if (this.role) { if (e.type !== 'peer-unavailable') console.warn('peer', e.type); return; } fail(e.type === 'peer-unavailable' ? '找不到這個房間代碼 (主機關閉了或代碼打錯)' : '連線錯誤:' + e.type); });
   },
   leave() {
+    if (this.host) ROOMS.unlist();
     const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
     for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
     this.members = []; this.lobby = []; this.set = null; this.ing = false; KeyArt.show(optVal('mode'));

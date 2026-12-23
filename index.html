@@ -274,7 +274,7 @@ input[type=range]{width:150px}
 #brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
 @media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
-<link rel="stylesheet" href="menu.css?v=4">
+<link rel="stylesheet" href="menu.css?v=5">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -351,8 +351,10 @@ input[type=range]{width:150px}
         <div class="mCard" id="netRow">
           <div class="mCardH">多人連線</div>
           <div class="netLine"><input id="netName" maxlength="12" placeholder="你的名字"><button class="btn" id="netHost" type="button">建立房間</button></div>
+          <label id="netPubL" class="hide"><input type="checkbox" id="netPub" checked> 公開在房間列表,任何人都能加入 (不勾就只能用代碼)</label>
           <div class="netLine"><input id="netCode" maxlength="6" placeholder="房間代碼"><button class="btn" id="netJoin" type="button">加入房間</button><button class="btn hide" id="netLeave" type="button">離開房間</button></div>
           <div id="netInfo"></div>
+          <div id="roomBox" class="hide"><div class="roomH">公開房間<button class="btn" id="roomRe" type="button">重新整理</button></div><div id="roomList" aria-live="polite"></div></div>
         </div>
         <details class="mCard" id="displaySettings">
           <summary>畫面與操作　<span id="qualityNote">高畫質</span></summary>
@@ -473,8 +475,9 @@ input[type=range]{width:150px}
 <script src="js/bsp.js?v=19"></script>
 <script src="js/hud15.js?v=24"></script>
 <script src="js/post.js?v=28"></script>
-<script src="js/net.js?v=70"></script>
-<script src="js/ui.js?v=71"></script>
+<script src="js/net.js?v=71"></script>
+<script src="js/rooms.js?v=1"></script>
+<script src="js/ui.js?v=72"></script>
 <script src="js/touch.js?v=27"></script>
 </body>
 </html>

@@ -163,3 +163,13 @@ html.zmplay #targetName{font-size:12px;opacity:.65;letter-spacing:1px}
 .keyArt i.on{opacity:1;transform:none}
 .keyArt i[data-m=de],.keyArt i[data-m=war],.keyArt i[data-m=br]{background-position:78% 40%}.keyArt i[data-m=cs]{background-position:72% 40%}
 @media(prefers-reduced-motion:reduce){.keyArt i{transform:none;transition:opacity .2s}}
+
+/* 公開房間列表 */
+#netPubL{display:block;margin:8px 0 0;font-size:12.5px;line-height:1.5;color:#b7c8ce;cursor:pointer}#netPubL.hide{display:none}#netPubL input{vertical-align:-2px;margin:0 5px 0 0}
+#roomBox{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.roomH{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#eee;margin-bottom:7px}.roomH .btn{padding:4px 10px;font-size:12px}
+#roomList{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.roomRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;text-align:left;font-family:inherit;color:#eee;background:#050709b3;border:1px solid var(--line);border-radius:2px;padding:7px 10px;cursor:pointer}
+.roomRow:hover:not(:disabled),.roomRow:focus-visible{border-color:var(--accent)}.roomRow:disabled{opacity:.5;cursor:default}
+.roomRow b{display:block;font-size:14px}.roomRow small{display:block;font-size:12px;color:#a9bac1;margin-top:2px}.roomN{text-align:right;white-space:nowrap;font-size:14px}
+.roomNone{font-size:13px;color:#a9bac1;padding:6px 0;line-height:1.6}
