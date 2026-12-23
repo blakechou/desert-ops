@@ -192,6 +192,15 @@ function setQuality(q) {
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
 }
+// 點光源 / 聚光燈:照不到這個像素的燈直接跳過 (three 原本會每盞都算完整反光,再乘以 0)。畫面不變,燈多的地圖省很多
+{
+  const C = THREE.ShaderChunk, k = 'lights_fragment_begin', re = 'RE_Direct( directLight, geometry, material, reflectedLight );';
+  const cut = (from, to, f) => { const i = C[k].indexOf(from), j = C[k].indexOf(to); if (i >= 0 && j > i) C[k] = C[k].slice(0, i) + f(C[k].slice(i, j)) + C[k].slice(j); };
+  cut('#if ( NUM_POINT_LIGHTS > 0 )', '#if ( NUM_SPOT_LIGHTS > 0 )', q => q.replace('pointLight = pointLights[ i ];', `pointLight = pointLights[ i ];
+		vec3 plV = pointLight.position - geometry.position;
+		if ( pointLight.color != vec3( 0.0 ) && ( pointLight.distance <= 0.0 || pointLight.decay <= 0.0 || dot( plV, plV ) < pointLight.distance * pointLight.distance ) ) {`).replace(re, re + '\n\t\t}').replace('vec3 plV = ', 'plV = ').replace('PointLight pointLight;', 'PointLight pointLight;\n\tvec3 plV;'));
+  cut('#if ( NUM_SPOT_LIGHTS > 0 )', '#if ( NUM_DIR_LIGHTS > 0 )', q => q.replace(re, 'if ( directLight.visible ) { ' + re + ' }'));
+}
 const muzzleLight = new THREE.PointLight(0xffb060, 0, 10, 2);
 scene.add(muzzleLight);
 const boomLight = new THREE.PointLight(0xff8a3a, 0, 40, 2);
