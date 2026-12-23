@@ -132,13 +132,15 @@ const Dread = (() => {
   // 大量小物件分段批次，避免單一 instance buffer 過大，同時維持極低 draw call。
   function instances(g, m, list, chunk = 192, colorFn = null, external = false) {
     if (!external) geo(g);
-    for (let off = 0; off < list.length; off += chunk) {
-      const num = Math.min(chunk, list.length - off), im = new THREE.InstancedMesh(g, m, num);
+    const by = new Map(), cell = 80; for (const p of list) { const k = list.length < 12 || list.length * g.attributes.position.count < 6000 ? '' : cullKey(p.x, p.z, cell); if (!by.has(k)) by.set(k, []); by.get(k).push(p); }   // 依位置分批,鏡頭外的整批略過
+    for (const list of by.values()) for (let off = 0; off < list.length; off += chunk) {
+      const num = Math.min(chunk, list.length - off), im = new THREE.InstancedMesh(g, m, num), ms = [];
       for (let i = 0; i < num; i++) {
-        const p = list[off + i]; applyPlacement(dummy, p); im.setMatrixAt(i, dummy.matrix);
+        const p = list[off + i]; applyPlacement(dummy, p); im.setMatrixAt(i, dummy.matrix); ms.push(dummy.matrix.clone());
         if (colorFn) im.setColorAt(i, colorFn(p, off + i));
       }
-      im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = !m.transparent; im.receiveShadow = true; add(im);
+      im.instanceMatrix.needsUpdate = true; { const [s, dim] = cullSphere(g, ms); im.geometry = external ? cullGeo(g, s) : geo(cullGeo(g, s));   // 外部模型的頂點資料是共用的,不能在這裡釋放
+        cullAdd(im, s, cullFar(dim)); } im.castShadow = !m.transparent; im.receiveShadow = true; add(im);
     }
   }
 
@@ -443,7 +445,7 @@ const Dread = (() => {
   function tick(dt) {
     if (!root) return;
     if (!(dt > 0)) dt = 0; else if (dt > .1) dt = .1; clock += dt;
-    if (fireMat) fireMat.uniforms.time.value = clock;
+    if (fireMat) { fireMat.uniforms.time.value = clock; fireMat.uniforms.uH.value = innerHeight * renderer.getPixelRatio(); }
     if (fogMat) fogMat.uniforms.time.value = clock;
     if (flyMat) flyMat.uniforms.time.value = clock;
     if (driftMat) driftMat.uniforms.time.value = clock;

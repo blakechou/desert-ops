@@ -1144,6 +1144,7 @@ function zmStreetDetails(w) {
     m.setColorAt(m.count++, new THREE.Color(shade, shade, shade));
   };
   if(CUR_MAP!=='aquarium')zmStreetProps(batch,place,random,count);
+  { const old = new Set(w.batches), out = []; for (const m of w.batches) { out.push(...cullSplit(m)); scene.remove(m); m.dispose(); } ZM.meshes = ZM.meshes.filter(m => !old.has(m)); out.forEach(zmAddMesh); w.batches = out; }   // 街景零件切格,看不到的不畫
   const canvas = makeCanvas(64, 64), c = canvas.getContext('2d'), fade = c.createRadialGradient(32, 32, 0, 32, 32, 32);
   fade.addColorStop(0, '#000000a8'); fade.addColorStop(0.46, '#00000060'); fade.addColorStop(1, '#00000000');
   c.fillStyle = fade; c.fillRect(0, 0, 64, 64);
@@ -2473,7 +2474,7 @@ function zmTick(dt) {
   InfectedDamage.tick(dt); Dread.tick(dt); CINE.tick(dt);
   zmSpitTick(dt); zmPoolTick(dt);
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
-  for (const z of actors) if (z.zkind && !z.alive && z.model.visible && z.deathT > 15 && !nearCam(z.pos, 22)) z.model.visible = false;
+  for (const z of actors) if (z.zkind && !z.alive && z.model.visible && (z.deathT > 9 && !nearCam(z.pos, 20) || z.deathT > 4 && !nearCam(z.pos, 45))) z.model.visible = false;
   if(ZM.campaign) campaignTick(ZM.campaign);
   metroTick(); zmDoorAnim(dt); zmCageAnim(); zmGateTick(); zmGatesTick(); zmTalkTick(); zmPuzTick(); zmShockTick(dt); zmAmbience(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt); zxVis(dt);
   { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }

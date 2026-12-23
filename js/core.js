@@ -137,7 +137,9 @@ const DIFF = {
 //  渲染器 (PBR + ACES 色調映射 + 柔和陰影)
 // ======================================================================
 const canvas = $('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// 有後製時畫面最後只是貼一張圖,畫布本身不需要多重取樣 (高解析度螢幕上很浪費)
+const CANVAS_AA = (() => { try { const g = document.createElement('canvas').getContext('webgl2'), ok = g && g.getExtension('EXT_color_buffer_float'); const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !ok; } catch (e) { return true; } })();
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: CANVAS_AA, powerPreference: 'high-performance' });
 // 顯示卡暫時掉線 (手機切 App、記憶體不足) 時允許恢復,不要一直黑 / 白畫面
 canvas.addEventListener('webglcontextlost', e => e.preventDefault());
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -177,9 +179,12 @@ function updateSun(c) {
   sun.target.position.set(x, 0, z);
   sun.position.set(x + SUN_DIR.x * 130, SUN_DIR.y * 130, z + SUN_DIR.z * 130);
 }
+// 電腦版:跑不順時自動稍微降低 3D 畫面的解析度 (文字與介面不受影響),順了再升回來 (見 ui.js autoRes)
+const AUTORES = { q: '', lv: 0, steps: [1, 0.86, 0.74, 0.64], sum: 0, n: 0, bad: 0, good: 0, hold: 0, before: 0, upAt: -99 };
 function setQuality(q) {
   const size = q === 'high' ? 4096 : q === 'low' ? 1024 : 2048;
-  renderer.setPixelRatio(q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : q === 'low' ? Math.min(window.devicePixelRatio || 1, 2) * 0.5 : 1);
+  if (AUTORES.q !== q) { AUTORES.q = q; if (AUTORES.lv > 2 && typeof POST !== 'undefined') POST.aoOn = true; AUTORES.lv = 0; }
+  renderer.setPixelRatio(AUTORES.steps[AUTORES.lv] * (q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : q === 'low' ? Math.min(window.devicePixelRatio || 1, 2) * 0.5 : 1));
   const cv = renderer.domElement; renderer.setSize(cv.clientWidth || innerWidth, cv.clientHeight || innerHeight, false);
   if (typeof POST !== 'undefined') { POST.hi = q === 'high'; POST.resize(); }
   if (sun.shadow.mapSize.x !== size) {

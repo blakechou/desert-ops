@@ -837,6 +837,7 @@ function spawnPoints(team) {
   return shuffle(pts);
 }
 function startMatch() {
+  GPUMEM.due = 3;   // 開局畫幾格之後,釋放上一局 / 上一張地圖的模型與貼圖
   if (ZM.weather) zmClear();
   if (game.mode === 'zm') game.map = zmChOf(game.zmCh).map;   // 屍潮求生:地圖依章節固定
   setWorld(game.map === 'bsp' && game.mode !== 'cs' ? 'bsp' : 'builtin');

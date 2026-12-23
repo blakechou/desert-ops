@@ -63,7 +63,8 @@ void main(){
 }`;
 const POST_COPY = `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }`;
 const POST_FINAL = `
-uniform sampler2D tMain, tB1, tB2, tB3; uniform float exposure, bloom, time, hurt, sat, aspect, sunI, cine; uniform vec3 sunPos; uniform vec2 res; varying vec2 vUv;
+uniform sampler2D tMain, tB1, tB2, tB3; uniform float exposure, bloom, time, hurt, sat, aspect, sunI, cine; uniform vec3 sunPos; uniform vec2 res; uniform float fxAll; varying vec2 vUv;
+float luma(vec3 c){ return dot(min(c, vec3(4.0)), vec3(0.299, 0.587, 0.114)); }
 vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 color){
   const mat3 IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
@@ -74,6 +75,17 @@ float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453
 void main(){
   vec2 d = vUv - 0.5; float ca = 0.00006 + hurt * 0.010 + cine * dot(d, d) * 0.0042;
   vec3 c = vec3(texture2D(tMain, vUv + d * ca).r, texture2D(tMain, vUv).g, texture2D(tMain, vUv - d * ca).b);
+  // 手和槍的邊緣抗鋸齒 (alpha = 1 的地方;場景在合成時已經做過)。取代很吃顯示卡的 4 倍多重取樣
+  vec2 px = 1.0 / res;
+  vec4 NW = texture2D(tMain, vUv + vec2(-1.0, -1.0) * px), NE = texture2D(tMain, vUv + vec2(1.0, -1.0) * px), SW = texture2D(tMain, vUv + vec2(-1.0, 1.0) * px), SE = texture2D(tMain, vUv + px), MM = texture2D(tMain, vUv);
+  if (max(fxAll, max(MM.a, max(max(NW.a, NE.a), max(SW.a, SE.a)))) > 0.5) {
+    float a = luma(NW.rgb), b = luma(NE.rgb), e = luma(SW.rgb), f = luma(SE.rgb), m = luma(MM.rgb), lo = min(m, min(min(a, b), min(e, f))), hi = max(m, max(max(a, b), max(e, f)));
+    if (hi - lo > max(0.012, hi * 0.11)) {
+      vec2 dir = vec2(-((a + b) - (e + f)), (a + e) - (b + f)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((a + b + e + f) * 0.03125, 0.0078125)), -8.0, 8.0) * px;
+      vec3 A = 0.5 * (texture2D(tMain, vUv - dir / 6.0).rgb + texture2D(tMain, vUv + dir / 6.0).rgb), B = A * 0.5 + 0.25 * (texture2D(tMain, vUv - dir * 0.5).rgb + texture2D(tMain, vUv + dir * 0.5).rgb);
+      float l = luma(B); c = (l < lo || l > hi) ? A : B;
+    }
+  }
   vec3 b = texture2D(tB1, vUv).rgb * 0.5 + texture2D(tB2, vUv).rgb * 0.3 + texture2D(tB3, vUv).rgb * 0.25;
   c += b * bloom + texture2D(tB2, vUv).rgb * vec3(0.12, 0.03, 0.0) * bloom;   // 底片暈光 (亮部外圍泛紅)
   if (cine > 0.0) {   // 變形鏡頭的橫向拉絲
@@ -196,7 +208,7 @@ void main(){
   float mu = max(dot(vd, sunV), 0.0);
   c += sunCol * (pow(mu, 6.0) * 0.9 + 0.08) * (1.0 - exp(-dist * 0.0035)) * hazeI;
   c += sunCol * texture2D(tRays, vUv).r * rayI;
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c, 0.0);   // alpha 0 = 場景 (已抗鋸齒),手和槍畫上去會變成 1
 }`;
 
 const _sunS = new V3();
@@ -215,7 +227,7 @@ const POST = {
     this.m.aoMix = mk(POST_AOMIX, { tScene: { value: null }, tAO: { value: null }, tRays: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, useAO: { value: 1 },
       rayI: { value: 0 }, hazeI: { value: 0.6 }, sunCol: { value: new V3() }, sunV: { value: new V3() }, projInv: { value: new THREE.Matrix4() } });
     this.m.rays = mk(POST_RAYS, { tDepth: { value: null }, sunUv: { value: new THREE.Vector2() }, aspect: { value: 1 } });
-    this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, cine: { value: 0 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() } });
+    this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, cine: { value: 0 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() }, fxAll: { value: 0 } });
     this.ok = true;
     this.resize();
   },
@@ -225,9 +237,9 @@ const POST = {
     if (this.rt) { this.rt.dispose(); for (const l of this.lv) { l.a.dispose(); l.b.dispose(); } }
     const opt = d => ({ type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: d, stencilBuffer: false });
     const tryRT = make => { const r = make(); renderer.setRenderTarget(r); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); renderer.setRenderTarget(null); if (st === gl.FRAMEBUFFER_COMPLETE) return r; r.dispose(); return null; };
-    this.rt = (this.hi && tryRT(() => { const r = new THREE.WebGLMultisampleRenderTarget(w, h, opt(true)); r.samples = 4; return r; })) || tryRT(() => new THREE.WebGLRenderTarget(w, h, Object.assign(opt(true), { stencilBuffer: true }))) || tryRT(() => new THREE.WebGLRenderTarget(w, h, opt(true)));   // 帶 stencil 才會配到 24 位元深度 (預設 16 位元,中低畫質遠處會閃爍)
+    this.rt = tryRT(() => new THREE.WebGLRenderTarget(w, h, Object.assign(opt(true), { stencilBuffer: true }))) || tryRT(() => new THREE.WebGLRenderTarget(w, h, opt(true)));   // 帶 stencil 才會配到 24 位元深度 (預設 16 位元,中低畫質遠處會閃爍)
     if (!this.rt) { const o = opt(true); o.type = THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(w, h, o); this.ldr = true; }
-    // 場景緩衝 (帶深度貼圖,給 AO 用);視角模型另外畫在有多重取樣的 this.rt 上
+    // 場景緩衝 (帶深度貼圖,給 AO 用);視角模型另外畫在 this.rt 上 (邊緣在 final 做抗鋸齒)
     if (this.rtS) { this.rtS.dispose(); this.rtS.depthTexture && this.rtS.depthTexture.dispose(); this.aoA.dispose(); this.aoB.dispose(); }
     this.rtS = null;
     if (this.hi && !this.ldr) {
@@ -300,7 +312,7 @@ const POST = {
     sp.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, front ? (playing ? ENV.sunVis : 1) : 0);
     U.tMain.value = this.rt.texture; U.tB1.value = this.lv[0].a.texture; U.tB2.value = this.lv[1].a.texture; U.tB3.value = this.lv[2].a.texture;
     U.bloom.value = this.hi ? (infected ? 0.62 : 0.42) : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
-    U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h);
+    U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h); U.fxAll.value = this.hi && !(this.rtS && this.aoOn !== false) ? 1 : 0;
     U.cine.value = infected ? 1 : 0; U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
     this.pass(m.final, null);
   },

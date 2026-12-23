@@ -805,7 +805,8 @@ function update(dt) {
       if (d2 > lodR * lodR && a.alive && (PERF.fn + a.nid) % (d2 > 4 * lodR * lodR ? 4 : 2)) continue;
       animateModel(a, a._adt); a._adt = 0; continue;
     } else if (a._culled) { if (a._culled === 1) a.model.visible = true; a._culled = 0; }
-    if (a._noSh) actorShadow(a, true);
+    if (game.mode === 'zm') actorShadow(a, a.alive ? (a.pos.x - cx) ** 2 + (a.pos.z - cz) ** 2 < 1600 : a.deathT < 1.5);   // 屍潮:遠處的、已經倒地的不投影子 (腳下還有接觸陰影)
+    else if (a._noSh) actorShadow(a, true);
     a._adt = 0;
     animateModel(a, dt);
   }
@@ -822,7 +823,7 @@ function render() {
   sky.position.copy(camera.position);
   SKY_U.skyTime.value = game.time;
   if (isZm() && inGame()) zmWeatherView();
-  updateSun(camera.position);
+  updateSun(camera.position); cullTick(); if (GPUMEM.due) { if (GPUMEM.due === 3) gpuWarm(); if (!--GPUMEM.due) gpuSweep(); }
   Snd.listen(camera);
   if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && player.zTk !== 2 && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }
   renderer.clear();
@@ -830,6 +831,17 @@ function render() {
   if (inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && player.zTk !== 2 && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope')) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 let frameDt = 0.016;
+function autoResSet(lv) { AUTORES.lv = lv; setQuality(game.quality); fitView(true); if (typeof POST !== 'undefined') POST.aoOn = lv < 3; }
+function autoRes(raw) {
+  const A = AUTORES; if (raw <= 0 || raw > 0.25 || game.time < 3) { A.sum = A.n = 0; return; }
+  A.sum += raw; if (++A.n < 40) return;
+  const ft = A.sum / A.n, now = performance.now() / 1000; A.sum = A.n = 0;
+  if (A.before) {   // 剛降過:沒有變快就代表不是解析度的問題,還原,一段時間內不再試
+    const gain = ft < A.before * 0.95; A.before = 0; if (!gain) { A.hold = now + 45; autoResSet(A.lv - 1); return; }
+  }
+  if (ft > 1 / 48) { A.good = 0; if (++A.bad >= 2 && now > A.hold && A.lv < A.steps.length - 1) { A.bad = 0; if (now - A.upAt < 20) A.hold2 = now + 120; A.before = ft; autoResSet(A.lv + 1); } }
+  else { A.bad = 0; if (ft < 1 / 57 && A.lv > 0 && now > (A.hold2 || 0)) { if (++A.good >= 12) { A.good = 0; A.upAt = now; autoResSet(A.lv - 1); } } else A.good = 0; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if(game.state==='menu'){last=now;return;}
@@ -842,6 +854,7 @@ function frame(now) {
     if (PERF.ft > 1 / 38) PERF.cullR = Math.max(lo, PERF.cullR - 15); else if (PERF.ft < 1 / 52) PERF.cullR = Math.min(hi, PERF.cullR + 10);
     PERF.cullR = Math.min(PERF.cullR, hi);
   }
+  if (!TOUCH.on && inGame() && !game.paused) autoRes(rawDt);
   if (TOUCH.on && PERF.fn % 60 === 0) {
     const base = inGame() && actors.length > 70 ? 1 : 0;
     let lv = Math.max(PERF.lv, base);

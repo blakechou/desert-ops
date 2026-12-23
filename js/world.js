@@ -179,7 +179,9 @@ function mergeGeos(list) {
   return m;
 }
 function flushStatic() {
-  for (const [mat, list] of STATIC) {
+  const cells = [];
+  if (cullBig()) { const c = new THREE.Vector3(); for (const [mat, list] of STATIC) { const by = new Map(), few = list.length < 4 || list.reduce((n, g) => n + (g.index ? g.index.count : g.attributes.position.count) / 3, 0) < 3000; for (const g of list) { g.computeBoundingBox(); g.boundingBox.getCenter(c); const k = few ? '' : cullKey(c.x, c.z, 130); if (!by.has(k)) by.set(k, []); by.get(k).push(g); } for (const l of by.values()) cells.push([mat, l]); } } else cells.push(...STATIC);   // 長地圖:面數多的切成 130 公尺一格 (切太細反而增加繪製次數)
+  for (const [mat, list] of cells) {
     if (!mat.vertexColors) { mat.vertexColors = true; mat.needsUpdate = true; }
     const mesh = new THREE.Mesh(mergeGeos(list), mat);
     mesh.castShadow = !mat.transparent; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;

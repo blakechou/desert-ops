@@ -9,6 +9,7 @@ function barrelMats() {
   if (BARREL.geo) return;
   BARREL.geo = new THREE.CylinderGeometry(BRL_R, BRL_R, BRL_H, 16).translate(0, BRL_H / 2, 0);
   BARREL.ring = new THREE.CylinderGeometry(BRL_R + 0.015, BRL_R + 0.015, 0.05, 16);
+  BARREL.rings = mergeGeos([0.04, 0.33, 0.66, 0.97].map(y => BARREL.ring.clone().translate(0, y, 0)));   // 四個環合成一個,少畫三次
   BARREL.mat = std({ color: 0xb3261c, roughness: 0.55, metalness: 0.35 });
   BARREL.ringMat = std({ color: 0x3a3a38, roughness: 0.5, metalness: 0.6 });
   BARREL.stripe = std({ color: 0xe8c23a, roughness: 0.6 });
@@ -17,7 +18,7 @@ function barrelMats() {
 function barrelMesh() {
   barrelMats();
   const g = new THREE.Group(), b = new THREE.Mesh(BARREL.geo, BARREL.mat); b.castShadow = b.receiveShadow = true; g.add(b);
-  for (const y of [0.04, 0.33, 0.66, 0.97]) { const r = new THREE.Mesh(BARREL.ring, BARREL.ringMat); r.position.y = y; g.add(r); }
+  g.add(new THREE.Mesh(BARREL.rings, BARREL.ringMat));
   const s = new THREE.Mesh(BARREL.ring, BARREL.stripe); s.scale.set(1.002, 3, 1.002); s.position.y = 0.5; g.add(s);
   return g;
 }

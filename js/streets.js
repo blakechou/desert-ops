@@ -17,6 +17,7 @@ function cityDress() {
   const batch = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.setColorAt(0, col.setRGB(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); CITY.batches.push(m); return m; };
   const place = (m, x, y, z, yaw, sx, sy, sz, shade = 1) => { if (m.count >= m.instanceMatrix.count) return; o.position.set(x, y, z); o.rotation.set(0, yaw, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); m.setMatrixAt(m.count, o.matrix); m.setColorAt(m.count++, col.setRGB(shade, shade, shade)); };
   zmStreets(batch, place, random, [], true);
+  { const out = []; for (const m of CITY.batches) { out.push(...cullSplit(m)); scene.remove(m); m.dispose(); } out.forEach(m => scene.add(m)); CITY.batches = out; }
 }
 function zmStreets(batch, place, random, signs, clean = false) {
   const low = game.quality === 'low', tunnel = CUR_MAP === 'tunnel';
