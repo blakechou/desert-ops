@@ -6,7 +6,7 @@
 //   · 小服務沒設定或連不到時,照舊只用代碼與直連
 // ======================================================================
 const ROOMS = {
-  api: '',            // 小服務網址;空白 = 列表與中繼都停用
+  api: 'https://desert-ops-rooms.desert-ops-play.workers.dev',   // 小服務網址;空白 = 列表與中繼都停用
   key: '', list: [], state: '', beat: 0, iceT: 0, ice: null, listed: '', busy: false,
   get on() { return !!this.api; },
   get pub() { const c = $('netPub'); return !!c && c.checked; },
