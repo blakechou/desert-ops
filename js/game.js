@@ -509,7 +509,7 @@ function throwGrenade(a) {
   else {
     const f = fwd(a.yaw, a.pitch + 0.12), pos = eyePos(a).addScaledVector(f, 0.4);
     const vel = f.clone().multiplyScalar(17 + 15 * pw).add(new V3(a.vel.x * 0.6, a.vel.y * 0.3 + 1.5 + 1.5 * pw, a.vel.z * 0.6));
-    const mesh = itemMesh(type); scene.add(mesh);
+    const mesh = nadeMesh(type, 1.5); scene.add(mesh);
     grenades.push({ type, pos, vel, t: type === 'smoke' ? 1.8 : 1.5, owner: a, mesh, bounceT: 0, gid: ++NET.gid });
     NET.ev({ t: 'th', a: a.nid });
   }
@@ -670,8 +670,15 @@ function bombExplode() {
 //  地上的裝備 (武器、投擲物、C4、拆彈器)
 // ======================================================================
 const items = [];
+// 地上與飛行中的投擲物:照實際尺寸只有幾公分,幾步外就看不見,所以放大一點、暗處也留一點亮度
+const NADE_LIFT = 0.035; let NADEMAT = null;
+function nadeMesh(id, k) {
+  const m = itemMesh(id); if (m.userData.gold) return m;
+  if (!NADEMAT) { NADEMAT = WGMAT.clone(); NADEMAT.metalness = 0.15; NADEMAT.emissive.setHex(0x2c3a16); }
+  m.material = NADEMAT; m.scale.setScalar(k); return m;
+}
 function spawnItem(kind, id, pos, vel, from, w) {
-  const mesh = brItemMesh(kind, id) || itemMesh(id, w && w.sil); scene.add(mesh);
+  const mesh = brItemMesh(kind, id) || (kind === 'nade' ? nadeMesh(id, 1.9) : itemMesh(id, w && w.sil)); scene.add(mesh);
   const it = { kind, id, w, mesh, pos: pos.clone(), vel: vel.clone(), t: game.time, from, rest: false, spin: rand(-6, 6), nid: ++NET.nid };
   mesh.rotation.y = rand(0, TAU); items.push(it); return it;
 }
@@ -747,7 +754,7 @@ function updateItems(dt) {
     } else if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
     else if (it.kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
     else if (it.kind === 'nade') { it.mesh.rotation.x = Math.PI / 2; }
-    it.mesh.position.copy(it.pos);
+    it.mesh.position.copy(it.pos); if (it.kind === 'nade' && it.rest) it.mesh.position.y += NADE_LIFT;
     if (BR_KINDS[it.kind] && it.rest) it.mesh.rotation.x = it.mesh.rotation.z = 0;
     for (const a of actors) {
       if (!a.alive || (game.mode === 'zm' && !a.isBot)) continue;   // 屍潮:真人要按住 E 才撿

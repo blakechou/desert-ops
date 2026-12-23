@@ -615,7 +615,7 @@ const NET = {
         else if (kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
         else if (kind === 'nade') it.mesh.rotation.x = Math.PI / 2;
       }
-      it.pos.set(x, y, z); it.mesh.position.copy(it.pos); if (it.w) { it.w.clip = clip; it.w.res = res; }
+      it.pos.set(x, y, z); it.mesh.position.copy(it.pos); if (kind === 'nade') it.mesh.position.y += NADE_LIFT; if (it.w) { it.w.clip = clip; it.w.res = res; }
     }
     for (let i = items.length - 1; i >= 0; i--) if (!seen.has(items[i].nid)) removeItem(items[i]);
     // 飛行中的投擲物
@@ -623,7 +623,7 @@ const NET = {
     for (const r of s.G) {
       const [gid, type, x, y, z] = r; gs.add(gid);
       let g = grenades.find(q => q.gid === gid);
-      if (!g) { const mesh = itemMesh(type); scene.add(mesh); g = { gid, type, pos: new V3(x, y, z), tgt: new V3(x, y, z), mesh }; grenades.push(g); mesh.position.copy(g.pos); }
+      if (!g) { const mesh = nadeMesh(type, 1.5); scene.add(mesh); g = { gid, type, pos: new V3(x, y, z), tgt: new V3(x, y, z), mesh }; grenades.push(g); mesh.position.copy(g.pos); }
       g.tgt.set(x, y, z);
     }
     for (let i = grenades.length - 1; i >= 0; i--) if (!gs.has(grenades[i].gid)) { scene.remove(grenades[i].mesh); grenades.splice(i, 1); }

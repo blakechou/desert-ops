@@ -126,7 +126,7 @@ const actMats = () => actMats.M || (actMats.M = { band: std({ map: rfPaint('actB
 const ActVM = {
   g: null, k: 0,
   build() {
-    this.key = player.team + player.skin; if (this.g) vmScene.remove(this.g);
+    this.key = player.team + player.skin; if (this.g) vmScene.remove(this.g); this.nm = null; this.nid = null;   // 換了外觀就重建雙手,手榴彈也要重新掛上,不然手會是空的
     this.g = new THREE.Group(); this.g.scale.setScalar(0.75); vmScene.add(this.g); this.L = new VMHand(-1, player.team, player.skin); this.R = new VMHand(1, player.team, player.skin);
     for (const h of [this.L, this.R]) this.g.add(h.g, h.arm);
     const M = actMats(); this.wraps = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05 + i * 0.0012, 0.0512 + i * 0.0012, 0.05, 20, 1, true), M.band); m.material.side = THREE.DoubleSide; this.g.add(m); this.wraps.push(m); }
