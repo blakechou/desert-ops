@@ -65,22 +65,30 @@ function zxScreenFx() {
 //  格林機槍 (MAPDEFS.zmGuns)
 // ---------------------------------------------------------------------
 function zxGunScene(root) {
-  const L = zxDef().zmGuns || []; ZM.guns = [];
+  const L = zxDef().zmGuns || []; ZM.guns = []; if (L.length) { gatCasings(root); gatSoundInit(); }
   const M = zmMats();
-  if (!M.gunB) { M.gunB = std({ color: 0x2a2e2c, metalness: 0.7, roughness: 0.4 }); M.gunO = std({ color: 0x4a5236, metalness: 0.3, roughness: 0.6 }); M.gunH = new THREE.MeshBasicMaterial({ color: 0xff6a20, transparent: true, opacity: 0 }); }
+  if (!M.gunB) { M.gunB = std({ color: 0x2a2e2c, metalness: 0.7, roughness: 0.4 }); M.gunO = std({ color: 0x4a5236, metalness: 0.3, roughness: 0.6 }); M.gunH = new THREE.MeshBasicMaterial({ color: 0xff4a12, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }); M.gunC = std({ color: 0xb98a3c, metalness: 0.8, roughness: 0.35 }); }
   L.forEach((D, i) => {
     const g = new THREE.Group(); g.position.set(D.x, D.y, D.z); root.add(g);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 0.9, 12), M.gunO); base.position.y = 0.45; g.add(base);
     const yawG = new THREE.Group(); yawG.position.y = 1.05; g.add(yawG);
     const pitchG = new THREE.Group(); yawG.add(pitchG);
-    lb(pitchG, 0.5, 0.42, 0.7, M.gunO, 0, 0, 0.15); lb(pitchG, 0.9, 0.06, 0.6, M.gunO, 0, 0.32, 0.25);
+    lb(pitchG, 0.5, 0.42, 0.7, M.gunO, 0, 0, 0.15); lb(pitchG, 0.26, 0.1, 0.62, M.gunB, 0, 0.25, 0.12); lb(pitchG, 0.34, 0.05, 0.2, M.gunO, 0, 0.32, 0.3);
+    // 馬達、彈箱、供彈帶、握把、準星
+    const cy = (r, h, m, x, y, z, ax) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), m); if (ax === 'x') o.rotation.z = Math.PI / 2; else if (ax === 'z') o.rotation.x = Math.PI / 2; o.position.set(x, y, z); o.castShadow = true; pitchG.add(o); return o; };
+    cy(0.11, 0.42, M.gunB, 0.2, 0.16, 0.02, 'z'); cy(0.17, 0.12, M.gunB, 0, 0, -0.28, 'z');
+    lb(pitchG, 0.34, 0.42, 0.52, M.gunO, -0.52, -0.1, 0.2); lb(pitchG, 0.36, 0.04, 0.54, M.gunB, -0.52, 0.12, 0.2);
+    for (let k = 0; k < 9; k++) { const u = k / 8, b = cy(0.017, 0.15, M.gunC, -0.47 + u * 0.24, 0.15 + Math.sin(u * Math.PI) * 0.12, 0.06, 'z'); b.rotation.z = u; }
+    for (const s of [-1, 1]) { cy(0.022, 0.2, M.gunB, s * 0.17, 0.08, 0.66); cy(0.018, 0.16, M.gunB, s * 0.17, 0.16, 0.58, 'z'); }
+    lb(pitchG, 0.02, 0.12, 0.02, M.gunB, 0, 0.35, -0.12);
     for (const s of [-1, 1]) lb(pitchG, 0.05, 0.3, 0.3, M.gunB, s * 0.32, -0.05, 0.55);
     const barrels = new THREE.Group(); barrels.position.set(0, 0, -0.2); pitchG.add(barrels);
     for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6).rotateX(Math.PI / 2), M.gunB); b.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.75); barrels.add(b); }
     for (const z of [-0.2, -1.3]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12).rotateX(Math.PI / 2), M.gunB); r.position.z = z; barrels.add(r); }
     const heat = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 10, 1, true).rotateX(Math.PI / 2), M.gunH.clone()); heat.position.z = -0.8; barrels.add(heat);
-    const flash = new THREE.Sprite(flashSpriteMat); flash.scale.setScalar(0.9); flash.position.set(0, 0, -1.65); flash.visible = false; barrels.add(flash);
-    ZM.guns.push({ i, D, x: D.x, y: D.y, z: D.z, yaw: D.yaw, pitch: 0, user: null, heat: 0, over: 0, firing: false, acc: 0, spin: 0, trT: 0, g, yawG, pitchG, barrels, heatM: heat.material, flash });
+    const flash = new THREE.Sprite(flashSpriteMat.clone()); flash.position.set(0, 0, -1.8); flash.visible = false; pitchG.add(flash);
+    const flame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: flash.material.map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, side: THREE.DoubleSide })); flame.position.set(0, 0, -2.25); flame.visible = false; pitchG.add(flame);
+    ZM.guns.push({ i, D, x: D.x, y: D.y, z: D.z, yaw: D.yaw, pitch: 0, user: null, heat: 0, over: 0, firing: false, acc: 0, spin: 0, g, yawG, pitchG, barrels, heatM: heat.material, flash, flame, rec: 0, kick: 0, climb: 0, jx: 0, jy: 0, flT: 0, vAcc: 0 });
   });
 }
 const zxGunPivot = G => new V3(G.x, G.y + 1.05, G.z);
@@ -99,7 +107,7 @@ function zxGunMount(a, G) {
   if (a === player) HUD.hint('格林機槍:滑鼠瞄準 · 按住左鍵掃射 · 槍管過熱要停一下 · E 離開', 4);
   return true;
 }
-function zxGunLeave(a) { const G = ZM.guns && ZM.guns[a.zTur]; if (G && G.user === a) { G.user = null; G.firing = false; } a.zTur = -1; a.zTurF = false; }
+function zxGunLeave(a) { const G = ZM.guns && ZM.guns[a.zTur]; if (G && G.user === a) { G.user = null; G.firing = G.trig = false; } a.zTur = -1; a.zTurF = false; }
 function zxGunUse(p) {
   if (p.zTur >= 0) { zxGunLeave(p); if (NET.client) NET.send({ t: 'ztu', g: -1 }); return true; }
   const G = zxGunNear(p); if (!G) return false;
@@ -115,62 +123,9 @@ function zxGunPlayer(p, dt) {
   G.yaw = p.yaw; G.pitch = p.pitch;
   const s = zxGunSeat(G); p.pos.set(s.x, s.y, s.z); p.vel.set(0, 0, 0); p.onGround = true; setCrouch(p, false);
   const want = !!mouse.left && game.state === 'live';
-  p.zTurF = want; if (!NET.client) G.firing = want && game.time >= G.over;
+  p.zTurF = want; 
   if (NET.client && game.time > (p.zTurSend || 0)) { p.zTurSend = game.time + 0.066; NET.send({ t: 'ztu', g: G.i, y: r2n(G.yaw), p: r2n(G.pitch), f: want ? 1 : 0 }); }
   return true;
-}
-function zxGunCamera(p) {
-  const G = ZM.guns && ZM.guns[p.zTur]; if (!G) return false;
-  const P = zxGunPivot(G), d = fwd(G.yaw, G.pitch), f0 = fwd(G.yaw, 0);
-  camera.position.set(P.x - f0.x * 1.7, P.y + 1.35 - d.y * 0.5, P.z - f0.z * 1.7);
-  camera.lookAt(P.x + d.x * 60, P.y + d.y * 60 + 0.5, P.z + d.z * 60);
-  return true;
-}
-// 主機:開火 (所有使用者)
-function zxGunHost(dt) {
-  const t = game.time;
-  for (const G of ZM.guns || []) {
-    const u = G.user;
-    if (u && (!u.alive || u.downed || u.zmPin || u.zTur !== G.i)) { if (u.zTur === G.i) u.zTur = -1; G.user = null; }
-    if (G.user && G.user.isRemote) { G.firing = !!G.user.zTurF && t >= G.over; if (t - (G.user.zTurSeen || 0) > 1.2) G.firing = false; }
-    if (!G.user) G.firing = false;
-    if (G.firing && t < G.over) G.firing = false;
-    if (G.firing) {
-      G.acc += dt;
-      while (G.acc >= ZX_GUN_RATE) {
-        G.acc -= ZX_GUN_RATE; G.heat += 0.0115;
-        const [o, d] = zxGunMuzzle(G); d.x += rand(-0.018, 0.018); d.y += rand(-0.014, 0.014); d.z += rand(-0.018, 0.018); d.normalize();
-        const r = traceShot(G.user, o, d, 130);
-        if (r.hit && r.hit.actor.zkind) applyDamage(r.hit.actor, G.user, ZX_GUN_DMG * (r.hit.part === 'head' ? 1.6 : 1), r.hit.part, '格林機槍', 1, d, true);
-        else if (r.wall && Math.random() < 0.3) fxImpact(r.end.clone(), r.wall.n || new V3(0, 1, 0), r.wall.box && r.wall.box.mat);
-        if (Math.random() < 0.5) addTracer(o.clone(), r.end);
-        if (G.heat >= 1) { G.heat = 1; G.over = t + 2.6; G.firing = false; if (G.user) hintA(G.user, '槍管過熱了!等它冷卻…', 1.6); break; }
-      }
-    } else { G.acc = 0; }
-    if (!G.firing) G.heat = Math.max(0, G.heat - dt * (t < G.over ? 0.36 : 0.3));
-  }
-}
-// 畫面:轉向、槍管轉動、火光、聲音 (主機與客人都做)
-function zxGunVis(dt) {
-  const t = game.time;
-  for (const G of ZM.guns || []) {
-    const mine = G.user === player && player.zTur === G.i;
-    const fire = mine ? (NET.client ? player.zTurF && t >= G.over : G.firing) : G.firing;
-    if (!G.user && !fire) { G.yaw += angDiff(G.yaw, G.D.yaw) * Math.min(1, dt * 1.5); G.pitch *= 1 - Math.min(1, dt * 1.5); }
-    G.yawG.rotation.y = G.yaw - G.D.yaw + G.D.yaw; G.g.rotation.y = 0; G.pitchG.rotation.x = G.pitch;
-    G.spin = Math.min(1, Math.max(0, G.spin + (fire ? dt * 4 : -dt * 1.2)));
-    G.barrels.rotation.z += dt * 40 * G.spin;
-    G.heatM.opacity = Math.max(0, G.heat - 0.35) * 0.9;
-    G.flash.visible = fire && Math.random() < 0.7; if (G.flash.visible) { G.flash.material.rotation = Math.random() * TAU; G.flash.scale.setScalar(rand(0.6, 1.1)); }
-    if (fire && t > G.trT) {
-      G.trT = t + 0.075;
-      const [o] = zxGunMuzzle(G);
-      Snd.play('gun_m249', { pos: o.clone(), vol: mine ? 0.75 : 1, range: 30, curve: 1.1, rev: 0.25, rate: rand(1.1, 1.25), group: 'zxGun', limit: 4 });
-      if (NET.client || !mine) { const [oo, d] = zxGunMuzzle(G); d.x += rand(-0.02, 0.02); d.y += rand(-0.015, 0.015); d.normalize(); const w = rayWorld(oo, d, 130); addTracer(oo.clone(), oo.clone().addScaledVector(d, w ? w.t : 130)); }
-      if (mine) shake = Math.max(shake, 0.05);
-      if (Math.random() < 0.4) PS.soft.spawn(o.clone(), new V3(rand(-0.3, 0.3), rand(0.3, 0.8), rand(-0.3, 0.3)), [0.6, 0.58, 0.55], rand(0.3, 0.6), 0.25, 1.2, 0.5, -0.02, 0.6);
-    }
-  }
 }
 // 電腦操作機槍:瞄準最近、看得到的殭屍
 function zxBotGun(b, dt) {
