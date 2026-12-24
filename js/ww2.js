@@ -135,11 +135,8 @@ function ww2Arty(dt) {
 // ---------------------------------------------------------------------
 let WW2_PLANE_GEO = null;
 function ww2Plane() {
-  const g = new THREE.Group(), m = std({ color: 0x4a4f44, roughness: 0.8 });
-  if (!WW2_PLANE_GEO) WW2_PLANE_GEO = [new THREE.CylinderGeometry(0.7, 0.4, 11, 10).rotateX(Math.PI / 2), new THREE.BoxGeometry(15, 0.25, 2.2), new THREE.BoxGeometry(5, 0.2, 1.2), new THREE.BoxGeometry(0.2, 2, 1.4)];
-  const add = (geo, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); };
-  add(WW2_PLANE_GEO[0], 0, 0, 0); add(WW2_PLANE_GEO[1], 0, 0, -0.8); add(WW2_PLANE_GEO[2], 0, 0.3, 4.6); add(WW2_PLANE_GEO[3], 0, 1.1, 4.8);
-  return g;
+  if (!WW2_PLANE_GEO) WW2_PLANE_GEO = LOOK.plane(0x5b6048, true);
+  const g = WW2_PLANE_GEO.clone(); g.traverse(o => { o.castShadow = false; }); return g;
 }
 function ww2Ambient(dt) {
   // 機群從海上飛向內陸

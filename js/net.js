@@ -517,7 +517,7 @@ const NET = {
     v.alive = false; v.hp = 0; v.deathT = 0; v.vel.set(0, 0, 0); v.reloading = false; v.zoom = 0; v.planting = null; v.sched = [];
     v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs; v.deathBlast = WW2_BOOM.has(d.w); v._bd = null;
     if (d.cut && v.zkind) InfectedDamage.finish(v, d.cut);
-    if (v.zkind) CINE.pool(v.pos, d.cut ? 2 : 1.45);
+    if (!v.isHostage && !v.drop && !v.veh) CINE.pool(v.pos, d.cut ? 2 : 1.45);
     if (v.zkind && k === player) HUD15.hit(true);
     if (d.hs && !v.isHostage) headBurst(v, null);
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });

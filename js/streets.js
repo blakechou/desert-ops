@@ -11,7 +11,8 @@ function facadeLift(p, n) {
 }
 function cityClear() { for (const m of CITY.batches) { scene.remove(m); m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); m.dispose(); } CITY.batches = []; CITY.key = ''; }
 function cityDress() {
-  const ok = !BSPW && !['zm', 'br', 'war'].includes(game.mode) && CITY_MAPS.includes(CUR_MAP), key = ok ? CUR_MAP + game.quality : '';
+  LOOK.litter();
+  const ok = !BSPW && !isZm() && CITY_MAPS.includes(CUR_MAP), key = ok ? CUR_MAP + game.quality : '';
   if (key === CITY.key) return; cityClear(); if (!ok) return; CITY.key = key;
   let seed = 12761; const o = new THREE.Object3D(), col = new THREE.Color(), random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const batch = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.setColorAt(0, col.setRGB(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); CITY.batches.push(m); return m; };

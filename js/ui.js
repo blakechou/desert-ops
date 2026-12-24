@@ -813,7 +813,7 @@ function update(dt) {
   }
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
-  updateTracers(dt);
+  updateTracers(dt); if (!isZm()) LOOK.tick(dt);
   muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 50);
   boomLight.intensity = Math.max(0, boomLight.intensity - dt * 14);
   updateCamera(dt); updateVM(dt); ActVM.tick(dt);
@@ -823,7 +823,7 @@ function update(dt) {
 function render() {
   sky.position.copy(camera.position);
   SKY_U.skyTime.value = game.time;
-  if (isZm() && inGame()) zmWeatherView();
+  if (!inGame()) LOOK.off(); else if (isZm()) zmWeatherView(); else LOOK.view();
   updateSun(camera.position); cullTick(); if (GPUMEM.due) { if (GPUMEM.due === 3) gpuWarm(); if (!--GPUMEM.due) gpuSweep(); }
   Snd.listen(camera);
   if (POST.ok) { POST.render(inGame() && player && player.alive && !player.drop && !(player.downed && game.mode !== 'zm') && !(game.mode === 'zm' && (zmCine() || zmCanHeavy(player))) && !player.gun && !(player.zTur >= 0) && player.zTk !== 2 && !(player.veh && player.seat === 0) && !(player.zoom > 0 && curW(player) && curW(player).def.zoom === 'scope'), frameDt); return; }

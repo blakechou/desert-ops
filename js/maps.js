@@ -98,7 +98,10 @@ function gantryCrane(x, z, ry) {
 }
 
 // 有開口 (門、窗) 的牆:axis 'x' = 牆沿 x 延伸、位於 z=c;holes = [[a, b, y0, y1], ...]
+// 房屋外牆與窗洞的清單:look.js 依此貼上窗框、門框與牆面污漬 (只有畫面)
+const WALLHOLES = []; let WH_BOX = null;
 function holeWall(axis, c, a1, a2, holes, H, mat = 'wall2', t = 0.5) {
+  if (WH_BOX) WALLHOLES.push({ axis, c, a1, a2, holes, H, mat, t, y: BLOCK_Y, box: WH_BOX });
   const cuts = new Set([a1, a2]);
   for (const [a, b] of holes) { cuts.add(clamp(a, a1, a2)); cuts.add(clamp(b, a1, a2)); }
   const xs = [...cuts].sort((p, q) => p - q);
@@ -835,7 +838,7 @@ function loadBuiltinMap(id) {
   extraMats();
   for (const o of BUILTIN_OBJS) { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
   BUILTIN_OBJS = [];
-  boxes.length = 0; boxes.push(FLOOR);
+  boxes.length = 0; boxes.push(FLOOR); WALLHOLES.length = 0; WH_BOX = null;
   bagMatrices.length = 0; DECOR.clear(); STATIC.clear();
   _seed = 1337;
   NAV.nodes = []; NAV.grid = []; NAV.step = def.navStep || 2;

@@ -301,19 +301,19 @@ const POST = {
       }
     }
     // 曝光適應:進入室內/暗處時慢慢變亮
-    const infected = playing && isZm();
-    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : (infected ? 1.42 : 1) + 0.38 * ENV.indoor) : 1;
+    const infected = playing && isZm(), film = playing ? LOOK.film() : 0;
+    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : (infected ? 1.42 : 1.14) + 0.38 * ENV.indoor) : 1;
     this.exposure += (tgt - this.exposure) * Math.min(1, dt * (tgt > this.exposure ? 0.9 : 2.2));
     const dead = playing && !player.alive, low = playing && player.alive && player.hp <= 25;
-    const st = dead ? 0.35 : low ? 0.72 : infected ? 0.93 : 1.01; this.sat += (st - this.sat) * Math.min(1, dt * 3);
+    const st = dead ? 0.35 : low ? 0.72 : infected ? 0.93 : playing ? 0.98 : 1.01; this.sat += (st - this.sat) * Math.min(1, dt * 3);
     // 太陽在畫面上的位置
     const sp = U.sunPos.value; sp.copy(camera.position).addScaledVector(SUN_DIR, 500).project(camera);
     const front = sp.z < 1 && Math.abs(sp.x) < 1.6 && Math.abs(sp.y) < 1.6;
     sp.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5, front ? (playing ? ENV.sunVis : 1) : 0);
     U.tMain.value = this.rt.texture; U.tB1.value = this.lv[0].a.texture; U.tB2.value = this.lv[1].a.texture; U.tB3.value = this.lv[2].a.texture;
-    U.bloom.value = this.hi ? (infected ? 0.62 : 0.42) : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
+    U.bloom.value = this.hi ? (infected ? 0.62 : playing ? 0.5 : 0.42) : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
     U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h); U.fxAll.value = this.hi && !(this.rtS && this.aoOn !== false) ? 1 : 0;
-    U.cine.value = infected ? 1 : 0; U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
+    U.cine.value = film; U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
     this.pass(m.final, null);
   },
 };

@@ -4,11 +4,11 @@
 //  載入失敗時 buildActorModel 會退回程式產生的舊模型。
 // ======================================================================
 const CAST = {
-  V: 3, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3'],
+  V: 4, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3', 't0', 't1', 't2', 't3', 'us44', 'de44', 'h0'],
   data: {}, mats: {}, job: null, corpses: null,
   // 一般感染者:八種服裝輪流套在四個體型上
   common: ['m1', 'm2', 'f1', 'f2', 'm2', 'f1', 'm1', 'f2'],
-  // 一次最多三個角色,失敗會再試 (手機網路或伺服器忙線時不會少載)
+  // 一次最多四個角色,失敗會再試 (手機網路或伺服器忙線時不會少載)
   load() {
     if (this.job) return this.job;
     const q = this.names.slice(), work = async () => {
@@ -16,7 +16,7 @@ const CAST = {
         try { await this.one(n); break; } catch (e) { if (k === 3) console.warn('角色載入失敗', n, e); else await new Promise(r => setTimeout(r, 300 << k)); }
       }
     };
-    return this.job = Promise.all([work(), work(), work()]);
+    return this.job = Promise.all([work(), work(), work(), work()]);
   },
   async one(n) {
     const base = 'assets/cast/' + n, q = '?v=' + this.V;
@@ -83,7 +83,8 @@ const CAST = {
       if (sk.zkind !== 'common') return sk.zkind;
       return this.common[ZK.common.skins.indexOf(si) & 7];
     }
-    return team === 'CT' && si < 4 ? 's' + si : null;
+    if (team === 'H') return 'h0';
+    return si === 4 ? (team === 'CT' ? 'us44' : 'de44') : si < 4 ? (team === 'CT' ? 's' : 't') + si : null;
   },
   mat(n, sk, o) {
     const D = this.data[n], lin = c => new THREE.Color(c[0], c[1], c[2]).convertSRGBToLinear();

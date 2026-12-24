@@ -472,7 +472,7 @@ function killActor(v, k, wid, hs, dir, sever) {
   if (bomb.defuser === v) cancelDefuse();
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
   if (v.zkind && sever) InfectedDamage.finish(v, sever, dir);
-  if (v.zkind) CINE.pool(v.pos, sever ? 2 : 1.45);
+  if (!v.drop && !v.veh) CINE.pool(v.pos, sever ? 2 : 1.45);
   if (v.zkind && k === player) HUD15.hit(true);
   if (hs && !v.isHostage) headBurst(v, dir);
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
@@ -768,7 +768,7 @@ function updateItems(dt) {
 function clearRoundObjects() {
   for (const it of items) scene.remove(it.mesh); items.length = 0;
   for (const g of grenades) scene.remove(g.mesh); grenades.length = 0;
-  clearSmokes();
+  clearSmokes(); if (!isZm()) CINE.clearPools();
   if (bomb.mesh) scene.remove(bomb.mesh); if (bomb.led) bomb.led.visible = false;
   Object.assign(bomb, { state: 'none', carrier: null, item: null, mesh: null, defuser: null, planter: null, site: null, wasPlanted: false });
 }

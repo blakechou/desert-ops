@@ -10,7 +10,7 @@ const _aY = new V3(0, 1, 0), _aq = new THREE.Quaternion(), _aq2 = new THREE.Quat
 //  變形:0 張嘴 1 齜牙 (原本就有) 2 眼珠左右 3 眼珠上下 4 皺眉 5 嘴角
 const EYE_R = 0.0153, EYE_Z = -0.094, eyeY = n => n === 's1' ? 0.1005 : 0.1425;
 function actMorphs(n, D) {
-  if (D.acted || !/^s\d$/.test(n)) return; D.acted = true;
+  if (D.acted || !/^([st]\d|us44|de44|h0)$/.test(n)) return; D.acted = true;
   const g = D.head, P = g.attributes.position.array, I = g.index.array, N = P.length / 3, cy = eyeY(n), cz = EYE_Z;
   const gx = new Float32Array(N * 3), gy = gx.slice(), brow = gx.slice(), smile = gx.slice(), ga = (d, s) => Math.exp(-d * d / (2 * s * s));
   // 眼球是獨立的一塊:整塊頂點都落在同一個球面上
@@ -30,7 +30,7 @@ function actMorphs(n, D) {
 // 眼皮:兩片繞著眼球轉的弧面,下緣有一道睫毛;顏色取自上眼皮的貼圖
 const LID = {};
 function actLids(n, D, face) {
-  if (n === 's2') return null;                           // 戴防毒面具,看不到
+  if (n === 's2' || n === 't2') return null;             // 戴防毒面具、雪鏡,看不到
   if (!LID[n]) {
     const P = D.head.attributes.position.array, U = D.head.attributes.uv.array, cy = eyeY(n), im = D.map.image, c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d', { willReadFrequently: true }), C = [0, 0, 0]; let k = 0;
     for (let i = 0; i < P.length / 3 && k < 40; i++) { const dx = Math.abs(Math.abs(P[i * 3]) - 0.035), dy = P[i * 3 + 1] - cy, dz = P[i * 3 + 2] - EYE_Z; if (dx > 0.012 || dy < 0.011 || dy > 0.019 || dz > -0.012) continue; const v = D.map.flipY ? 1 - U[i * 2 + 1] : U[i * 2 + 1]; x.drawImage(im, U[i * 2] * im.width, v * im.height, 1, 1, 0, 0, 1, 1); const q = x.getImageData(0, 0, 1, 1).data; for (let j = 0; j < 3; j++) C[j] += q[j]; k++; }

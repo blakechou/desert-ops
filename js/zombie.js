@@ -1226,6 +1226,7 @@ function zmContact(w) {
   shadow.instanceMatrix.needsUpdate = true;
 }
 function zmWeatherStart() {
+  LOOK.off();
   InfectedAudio.prepare();
   // 只在屍潮求生模式預備音樂，不延長主選單載入。
   if(!HordeMusic.buffer)setTimeout(()=>{if(isZm() && inGame())HordeMusic.prepare();},350);

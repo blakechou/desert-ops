@@ -382,7 +382,8 @@ function addPallet(x, z) {
 }
 function addRubble(n) {
   if (!boxes.some(b => !b.floor && b.min.y === 0 && b.max.y - b.min.y >= 3)) return;
-  const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), MATS.rock, n);
+  const geo = new THREE.DodecahedronGeometry(1, 0); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));   // 材質開了頂點顏色,沒有這份資料會整顆變黑
+  const im = new THREE.InstancedMesh(geo, MATS.rock, n);
   const tall = boxes.filter(b => !b.floor && b.min.y === 0 && b.max.y - b.min.y >= 3);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new V3(), p = new V3();
   let k = 0, tries = 0;

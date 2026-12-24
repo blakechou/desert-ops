@@ -108,14 +108,7 @@ function brMakePlane(ax, az, bx, bz, alt, spd, t0) {
   const len = Math.hypot(bx - ax, bz - az);
   BR.plane = { ax, az, bx, bz, alt, spd, t0, len, dx: (bx - ax) / len, dz: (bz - az) / len, yaw: Math.atan2(-(bx - ax), -(bz - az)) };
   if (!BR.planeMesh) {
-    const g = new THREE.Group(), m = std({ color: 0x8b9488, roughness: 0.6, metalness: 0.35 }), dk = std({ color: 0x2b2f2c, roughness: 0.5, metalness: 0.4 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.4, 18, 16), m); body.rotation.x = Math.PI / 2; g.add(body);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.7, 16, 10, 0, TAU, 0, Math.PI / 2), m); nose.rotation.x = -Math.PI / 2; nose.position.z = -9; g.add(nose);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(26, 0.35, 3.2), m); wing.position.set(0, 0.9, -1.5); g.add(wing);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(8, 0.25, 2), m); tail.position.set(0, 1.2, 8); g.add(tail);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.5, 2.4), m); fin.position.set(0, 3, 8); g.add(fin);
-    for (const x of [-7, 7]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 3, 12), dk); e.rotation.x = Math.PI / 2; e.position.set(x, 0.3, -2.5); g.add(e); const p = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 0.1), dk); p.position.set(x, 0.3, -4.1); p.userData.prop = true; g.add(p); }
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    const g = LOOK.plane();
     BR.planeMesh = g; scene.add(g);
   }
   BR.planeMesh.visible = true; BR.planeMesh.rotation.set(0, BR.plane.yaw, 0);

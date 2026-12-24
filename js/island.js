@@ -56,11 +56,12 @@ function brHouseAt(cx, cz, w, d, floors, mat) {
     }
     return out;
   };
+  WH_BOX = { x: cx, z: cz, kind: 'house' };
   const dN = [cx - 0.9 + w * 0.12, cx + 0.9 + w * 0.12], dS = [cx - 0.9 - w * 0.15, cx + 0.9 - w * 0.15];
   holeWall('x', z1, x1, x2, [[dN[0], dN[1], 0, 2.4]].concat(win(x1, x2, dN)), top, mat, t);
   holeWall('x', z2, x1, x2, [[dS[0], dS[1], 0, 2.4]].concat(win(x1, x2, dS)), top, mat, t);
   holeWall('z', x1, z1, z2, floors > 1 ? win(z1 + 5, z2) : win(z1, z2), top, mat, t);
-  holeWall('z', x2, z1, z2, win(z1, z2), top, mat, t);
+  holeWall('z', x2, z1, z2, win(z1, z2), top, mat, t); WH_BOX = null;
   if (floors > 1) {
     const L = 4.2, sz1 = z1 + 0.5, sz2 = sz1 + L, sx2 = x1 + 1.5;
     stairs(x1 + 0.15, sz1, sx2, sz2, '+z', H, 'wood');
@@ -85,6 +86,7 @@ function brWarehouse(cx, cz, w, d, alongX = true, mat = 'wall2') {
   brReserve(x1, z1, x2, z2);
   addBlock(x1, z1, x2, z2, 0.04, 'concrete', 0, { ao: false });
   const hi = (a1, a2) => { const o = []; for (let a = a1 + 2; a < a2 - 3; a += 5) o.push([a, a + 2.2, 4.0, 5.2]); return o; };
+  WH_BOX = { x: cx, z: cz, kind: 'barn' };
   if (alongX) {
     holeWall('z', x1, z1, z2, [[cz - 2, cz + 2, 0, 4.2]], H, mat, 0.4); holeWall('z', x2, z1, z2, [[cz - 2, cz + 2, 0, 4.2]], H, mat, 0.4);
     holeWall('x', z1, x1, x2, hi(x1, x2).concat([[cx + 3, cx + 4.6, 0, 2.4]]), H, mat, 0.4); holeWall('x', z2, x1, x2, hi(x1, x2), H, mat, 0.4);
@@ -92,6 +94,7 @@ function brWarehouse(cx, cz, w, d, alongX = true, mat = 'wall2') {
     holeWall('x', z1, x1, x2, [[cx - 2, cx + 2, 0, 4.2]], H, mat, 0.4); holeWall('x', z2, x1, x2, [[cx - 2, cx + 2, 0, 4.2]], H, mat, 0.4);
     holeWall('z', x1, z1, z2, hi(z1, z2).concat([[cz + 3, cz + 4.6, 0, 2.4]]), H, mat, 0.4); holeWall('z', x2, z1, z2, hi(z1, z2), H, mat, 0.4);
   }
+  WH_BOX = null;
   slab(x1 - 0.3, z1 - 0.3, x2 + 0.3, z2 + 0.3, H + 0.35, 0.35, 'concrete');
   const n = Math.max(2, Math.floor((alongX ? w : d) / 7));
   for (let i = 0; i < n; i++) {
