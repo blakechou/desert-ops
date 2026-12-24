@@ -578,20 +578,25 @@ addEventListener('keydown', e => {
 const BR_MATE_COLS = ['#ffd84a', '#5fc8ff', '#7dff8a', '#ff9e4a'];
 function brMateCol(a) { const i = actors.filter(o => o.squad === a.squad).indexOf(a); return BR_MATE_COLS[Math.max(0, i) % 4]; }
 const BR_TAGS = new Map();
+const TAG_W = 560, TAG_H = 96, TAG_F = 46;
+const NAMEK = { v: 1, set(v) { this.v = [0.75, 1, 1.35].includes(+v) ? +v : 1; document.documentElement.style.setProperty('--nk', this.v); try { localStorage.setItem('dust15nk', this.v); } catch (e) { /* 忽略 */ } } };
+{ let v = 1; try { v = localStorage.getItem('dust15nk') || 1; } catch (e) { /* 忽略 */ } NAMEK.set(v); document.querySelectorAll('.opt[data-k="nk"] button').forEach(b => { b.classList.toggle('on', +b.dataset.v === NAMEK.v); b.addEventListener('click', () => NAMEK.set(b.dataset.v)); }); }
 function brTag(a) {
   if (!a._tag) {
-    const c = makeCanvas(256, 64), mat = new THREE.SpriteMaterial({ map: canvasTex(c, { srgb: true }), depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false });
-    a._tag = new THREE.Sprite(mat); a._tag.renderOrder = 20; a._tag.scale.set(2.4, 0.6, 1); a._tag.userData.c = c; scene.add(a._tag);
+    const c = makeCanvas(TAG_W, TAG_H), mat = new THREE.SpriteMaterial({ map: canvasTex(c, { srgb: true }), depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false });
+    a._tag = new THREE.Sprite(mat); a._tag.center.set(0.5, 0); a._tag.renderOrder = 20; a._tag.userData.c = c; scene.add(a._tag);
     BR_TAGS.set(a, a._tag);
   }
   return a._tag;
 }
 function brTagDraw(a, key) {
   const s = brTag(a); if (s.userData.key === key) return s; s.userData.key = key;
-  const c = s.userData.c, g = c.getContext('2d'), down = a.downed; g.clearRect(0, 0, 256, 64);
-  g.font = 'bold 26px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = down ? '#ff6a5a' : tagCol(a);
-  const txt = (down ? '倒地 ' : '') + a.name; g.strokeText(txt, 128, 28); g.fillText(txt, 128, 28);
-  g.beginPath(); g.moveTo(116, 38); g.lineTo(140, 38); g.lineTo(128, 56); g.closePath(); g.stroke(); g.fill();
+  const c = s.userData.c, g = c.getContext('2d'), down = a.downed, X = TAG_W / 2; g.clearRect(0, 0, TAG_W, TAG_H);
+  const txt = (down ? '倒地 ' : '') + a.name, talk = VOICE.talking(a.name), F = px => { g.font = `700 ${px}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif`; return g.measureText(txt).width; };
+  const w0 = F(TAG_F), room = TAG_W - 20 - (talk ? 100 : 0), w = w0 > room ? F(TAG_F * room / w0) : w0;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = 'rgba(0,0,0,.8)'; g.fillStyle = down ? '#ff6a5a' : tagCol(a); g.strokeText(txt, X, 36); g.fillText(txt, X, 36);
+  g.beginPath(); g.moveTo(X - 13, 70); g.lineTo(X + 13, 70); g.lineTo(X, 90); g.closePath(); g.stroke(); g.fill();
+  if (talk) { g.fillStyle = '#8dff7a'; g.lineWidth = 6; for (let i = 0; i < 3; i++) { const h = [18, 34, 24][i], x = X + w / 2 + 12 + i * 11; g.strokeRect(x, 36 - h / 2, 6, h); g.fillRect(x, 36 - h / 2, 6, h); } }
   s.material.map.needsUpdate = true; return s;
 }
 // 頭上名牌:吃雞組隊的隊友,以及所有模式中加入連線的真人隊友
@@ -604,10 +609,11 @@ function brTags() {
     const mate = game.mode === 'br' ? a.squad === player.squad : a.team === player.team;
     const show = ig && a !== player && a.alive && !a.isHostage && a.drop !== 'plane' && !a.zAboard && !(game.mode === 'zm' && zmCine()) && mate && (squads || !a.isBot || game.mode === 'zm');
     if (!show) { if (a._tag) a._tag.visible = false; continue; }
-    const s = brTagDraw(a, (a.downed ? 'd' : 'u') + a.name + tagCol(a)); s.visible = true;
-    const d = camera.position.distanceTo(a.pos), zm = game.mode === 'zm', k = zm ? clamp(d / 19, 0.16, 5) : clamp(d / 14, 1, 7); s.material.opacity = zm ? 0.82 : 1;
-    s.scale.set(2.4 * k * 0.8, 0.6 * k * 0.8, 1);
-    s.position.set(a.pos.x, a.pos.y + (a.downed ? 0.9 : a.drop ? 3 : 2.25) + k * 0.12, a.pos.z);
+    const s = brTagDraw(a, (a.downed ? 'd' : 'u') + (VOICE.talking(a.name) ? 't' : '') + a.name + tagCol(a)); s.visible = true;
+    // 畫面上的字維持固定大小 (約螢幕高的 2%),開鏡放大時不會跟著變大;遠處略小
+    const d = camera.position.distanceTo(a.pos), zm = game.mode === 'zm', em = d * 0.031 * NAMEK.v * Math.tan(camera.fov * Math.PI / 360) / 0.7536 * clamp(1.12 - d / 260, 0.72, 1.1), h = em * TAG_H / TAG_F; s.material.opacity = zm ? 0.9 : 1;
+    s.scale.set(h * TAG_W / TAG_H, h, 1);
+    s.position.set(a.pos.x, a.pos.y + (a.downed ? 0.75 : a.drop ? 2.6 : 2.0), a.pos.z);
   }
 }
 // ---------------------------------------------------------------------

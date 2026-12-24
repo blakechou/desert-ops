@@ -41,7 +41,7 @@ Object.assign(HUD15, {
     if (bomb.carrier === p) { const s = inSite(p); L.push([s ? '可以安裝 C4' : '攜帶 C4', s && t % .6 < .3 ? '#fff' : '#ffb06a']); }
     if (p.hasKit) L.push(['拆彈器', '#8fbdf2']);
     let y = by - 70 * u; g.textAlign = 'left'; g.font = `600 ${13 * u}px ${NEO.C}`;
-    for (const [s, c, k] of L) { const tw = g.measureText(s).width + (k ? 22 * u : 0); g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(bx, y - 15 * u, tw + 20 * u, 21 * u); g.fillStyle = c; g.fillRect(bx, y - 15 * u, 2 * u, 21 * u); g.fillText(s, bx + 10 * u, y); if (k) { g.fillStyle = NEO.dim; g.fillText(k, bx + tw + 1 * u, y); } y -= 26 * u; }
+    for (const [s, c, k] of L) { const tw = g.measureText(s).width + (k ? 10 * u + g.measureText(KB.label('Key' + k)).width : 0); g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(bx, y - 15 * u, tw + 20 * u, 21 * u); g.fillStyle = c; g.fillRect(bx, y - 15 * u, 2 * u, 21 * u); g.fillText(s, bx + 10 * u, y); if (k) { g.fillStyle = NEO.dim; g.fillText(KB.label('Key' + k), bx + tw + 1 * u, y); } y -= 26 * u; }
     g.restore();
   },
   neoRadar() {
@@ -74,7 +74,7 @@ Object.assign(HUD15, {
     g.restore(); this.rBottom = cy + R; this.rRight = cx + R;
   },
   neoDeaths() {
-    const g = this.g, u = Math.max(.62, this.unit()), now = performance.now(), W = this.cv.width; this.deaths = this.deaths.filter(d => now - d.t < 6000); let y = (TOUCH.active ? 70 : 22) * u;
+    const g = this.g, u = Math.max(.62, this.unit()) * (1 + .18 * NAMEK.v), now = performance.now(), W = this.cv.width; this.deaths = this.deaths.filter(d => now - d.t < 6000); let y = (TOUCH.active ? 70 : 22) * u;
     const X = { he: '手榴彈', bomb: 'C4', fall: '墜落', gas: '毒圈', bleed: '流血', car: '撞擊', veh: '車輛爆炸', tank: '坦克砲', air: '空襲', rpg: '火箭筒' }, col = a => a.team === 'CT' ? NEO.CT : a.team === 'T' ? NEO.T : '#e6e0d8';
     g.save(); g.textBaseline = 'middle'; g.textAlign = 'left';
     for (const d of this.deaths) {

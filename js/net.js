@@ -128,11 +128,12 @@ const NET = {
     const peer = this.peer = new Peer(this.PREFIX + code, opt);
     peer.on('open', () => {
       if (this.role) return;                                   // 重新連上配對服務也會觸發 open
-      this.role = 'host'; this.code = code; ROOMS.newKey(); this.startWorker(); this.ui(); this.showLobby(true);
+      this.role = 'host'; this.code = code; ROOMS.newKey(); this.startWorker(); this.ui(); this.showLobby(true); VOICE.start();
       // 心跳:15 秒沒有任何訊息就當作斷線,角色交還電腦
       this.hb = setInterval(() => { ROOMS.tick(); const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
     });
     peer.on('connection', c => this.onConn(c));
+    peer.on('call', c => VOICE.onCall(c));
     peer.on('disconnected', () => { if (this.host) setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { /* 忽略 */ } }, 1500); });
     peer.on('error', e => {
       if (e.type === 'unavailable-id' && !this.role) { peer.destroy(); this.peer = null; this.hostRoom(); return; }
@@ -166,6 +167,7 @@ const NET = {
     peer.on('error', e => { clearTimeout(to); if (this.role) { if (e.type !== 'peer-unavailable') console.warn('peer', e.type); return; } fail(e.type === 'peer-unavailable' ? '找不到這個房間代碼 (主機關閉了或代碼打錯)' : '連線錯誤:' + e.type); });
   },
   leave() {
+    VOICE.stop();
     if (this.host) ROOMS.unlist();
     const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
     for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
@@ -204,7 +206,7 @@ const NET = {
   },
   drop(m) {
     const i = this.members.indexOf(m); if (i < 0) return;
-    this.members.splice(i, 1);
+    this.members.splice(i, 1); VOICE.hangup(m);
     if (m.actor) { this.toBot(m.actor); chat(`<span class="c${m.team}">${esc(m.name)}</span> 離開了遊戲,由電腦接手`); this.ev({ t: 'ro', ro: this.roster() }); }
     this.lobbyCast();
   },
@@ -263,6 +265,7 @@ const NET = {
       return;
     }
     if (!m.ok) return;
+    if (VOICE.hostRecv(m, d)) return;
     if (d.t === 'pref') { if (!(m.actor && inGame())) { m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; } this.lobbyCast(); return; }
     if (d.t === 'join') {
       if (!inGame() || (m.actor && m.started)) return;
@@ -378,7 +381,8 @@ const NET = {
     this.lastRx = performance.now();
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
-    if (t === 'lob') { const first=!this.set; this.lobby = d.list || []; this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); return; }
+    if (t === 'lob') { const first=!this.set; this.lobby = d.list || []; this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); if(first)VOICE.start(); return; }
+    if (VOICE.clientRecv(d)) return;
     if (t === 'cm') { CHAT.show(String(d.n || '').slice(0, 24), d.tm, CHAT.clean(d.s), !!d.q); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
     if (t === 'st') { this.onStart(d); return; }

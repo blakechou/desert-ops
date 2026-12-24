@@ -274,7 +274,7 @@ input[type=range]{width:150px}
 #brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
 @media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
-<link rel="stylesheet" href="menu.css?v=6">
+<link rel="stylesheet" href="menu.css?v=7">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -356,10 +356,12 @@ input[type=range]{width:150px}
           <div id="netInfo"></div>
           <div id="roomBox" class="hide"><div class="roomH">公開房間<button class="btn" id="roomRe" type="button">重新整理</button></div><div id="roomList" aria-live="polite"></div></div>
         </div>
+        <div class="sideBtns"><button class="btn" id="keyOpen" type="button">快捷鍵設定</button><button class="btn" id="vOpen" type="button">語音設定</button></div>
         <details class="mCard" id="displaySettings">
           <summary>畫面與操作　<span id="qualityNote">高畫質</span></summary>
           <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高</button><button data-v="mid">中</button><button data-v="low">低 (手機)</button></div></div>
           <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">電影風 (與屍潮求生相同)</button><button data-v="cs">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
+          <div class="row"><label class="k">人名大小</label><div class="opt" data-k="nk"><button data-v="0.75">小</button><button data-v="1" class="on">中</button><button data-v="1.35">大</button></div></div>
           <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
           <div class="row touchOnly"><label class="k">觸控瞄準靈敏度</label><input type="range" id="tsens" min="0.3" max="2.5" step="0.05" value="1"><span id="tsensV">1.00</span></div>
           <div class="row touchOnly"><label class="k">瞄準輔助</label><div class="opt" data-k="aimast"><button data-v="1" class="on">開 (準心壓到敵人會減速)</button><button data-v="0">關</button></div></div>
@@ -374,15 +376,7 @@ input[type=range]{width:150px}
         <details class="mCard">
           <summary>操作說明</summary>
           <div id="tkeys"><b>手機操作</b>:左半邊拖曳 = 移動 (輕推是靜步) · 右半邊拖曳 = 轉視角 · <b>開火</b>按住可邊打邊瞄 · <b>瞄準</b> = 開鏡/滅音器/連發 · <b>使用</b> = 撿裝備、拆 C4 (按住)、帶人質 · 下方數字鈕切換武器 · 右上 <b>Ⅱ</b> 暫停。建議橫放手機、畫質選「低」。</div>
-          <div class="keys">
-            <div><b>W A S D</b>移動</div><div><b>滑鼠</b>瞄準</div><div><b>左鍵</b>開火</div>
-            <div><b>右鍵</b>開鏡/滅音器</div><div><b>空白鍵</b>跳躍 / 跳傘</div><div><b>C / Ctrl</b>蹲下</div>
-            <div><b>Shift</b>靜步走</div><div><b>R</b>換彈</div><div><b>B</b>購買選單</div>
-            <div><b>&lt; &gt;</b>買子彈</div><div><b>G</b>丟棄武器</div><div><b>E</b>撿裝備 / 拆 C4</div>
-            <div><b>M</b>大地圖 (吃雞)</div><div><b>5</b>拿出 C4</div><div><b>1 2 3 4</b>切換武器</div>
-            <div><b>Enter / Y</b>打字聊天</div><div><b>U</b>隊伍聊天</div><div><b>Z X V</b>無線電</div><div><b>Q</b>上一把武器</div><div><b>Tab</b>計分板</div>
-            <div><b>N</b>夜視鏡</div><div><b>Esc</b>暫停</div><div><b>滾輪</b>切換武器</div>
-          </div>
+          <div class="keys" id="keyHelp"></div>
         </details>
       </aside>
     </div>
@@ -394,6 +388,8 @@ input[type=range]{width:150px}
   <div class="sub" style="margin:12px 0 18px" id="pauseSub">點擊下方按鈕繼續遊戲</div>
   <button class="btn go" id="resumeBtn">繼續遊戲</button><br>
   <button class="btn" id="roomBtn" style="margin-top:14px">房間成員</button>
+  <button class="btn" id="keyOpen2" style="margin-top:14px">快捷鍵設定</button>
+  <button class="btn" id="vOpen2" style="margin-top:14px">語音設定</button><br>
   <button class="btn" id="quitBtn" style="margin-top:14px">回到主選單</button>
 </div></div>
 <div id="lobby" class="overlay hide"><div class="panel lobPanel">
@@ -408,8 +404,16 @@ input[type=range]{width:150px}
   </div>
   <div id="lobSet"></div>
   <div id="lobChat"><div id="lobChatLog"></div><div class="netLine"><input id="lobChatIn" maxlength="100" autocomplete="off" placeholder="跟房間裡的人聊天"><button class="btn" id="lobChatGo" type="button">送出</button></div></div>
-  <div class="lobBtns"><button class="btn" id="lobLeave" type="button">離開房間</button><button class="btn" id="lobMenu" type="button">修改遊戲設定</button><button class="btn go" id="lobGo" type="button">開始對戰</button></div>
+  <div class="lobBtns"><button class="btn" id="lobLeave" type="button">離開房間</button><button class="btn" id="vOpen3" type="button">語音</button><button class="btn" id="lobMenu" type="button">修改遊戲設定</button><button class="btn go" id="lobGo" type="button">開始對戰</button></div>
 </div></div>
+<div id="keyBox" class="overlay dlg hide" role="dialog" aria-label="快捷鍵設定"><div class="panel"><h2>快捷鍵設定</h2><p class="note" id="keyNote" role="status"></p><div id="keyList"></div><div class="ft"><button class="btn" id="keyReset" type="button">全部恢復預設</button><button class="btn pri" id="keyDone" type="button">完成</button></div></div></div>
+<div id="voiceDlg" class="overlay dlg hide" role="dialog" aria-label="語音設定"><div class="panel"><h2>語音</h2><p id="vState" role="status"></p>
+  <div class="vr"><button class="btn pri" id="vMic" type="button">開啟麥克風</button><span class="vm"><i id="vMeter"></i></span></div>
+  <div class="vr"><label>說話方式</label><div class="opt" id="vMode"><button data-v="ptt" type="button">按住才說</button><button data-v="open" type="button">一直開著</button></div></div>
+  <div class="vr"><label>聽到的音量</label><input type="range" id="vVol" min="0" max="1" step="0.05" value="1"><span id="vVolV">100%</span></div>
+  <div class="vr" id="vAllRow"><label>對戰時</label><div class="opt" id="vAll"><button data-v="0" type="button">只有隊友聽得到</button><button data-v="1" type="button">所有人都聽得到</button></div></div>
+  <h3>房間裡的人</h3><div id="vList"></div><div class="ft"><button class="btn pri" id="vDone" type="button">完成</button></div></div></div>
+<div id="voiceHud" aria-live="off"></div>
 <div id="over" class="overlay hide"><div class="panel" style="text-align:center;max-width:560px">
   <h1 id="overTitle" style="font-size:38px">比賽結束</h1>
   <div class="sub" id="overSub" style="font-size:18px;margin:14px 0 20px"></div>
@@ -418,6 +422,7 @@ input[type=range]{width:150px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/keybind.js?v=1"></script>
 <script src="js/chat.js?v=1"></script>
 <script src="js/core.js?v=32"></script>
 <script src="js/textures.js?v=27"></script>
@@ -439,7 +444,7 @@ input[type=range]{width:150px}
 <script src="js/gold.js?v=22"></script>
 <script src="js/game.js?v=56"></script>
 <script src="js/ai.js?v=30"></script>
-<script src="js/br.js?v=19"></script>
+<script src="js/br.js?v=20"></script>
 <script src="js/island.js?v=5"></script>
 <script src="js/valley.js?v=1"></script>
 <script src="js/normandy.js?v=6"></script>
@@ -476,11 +481,12 @@ input[type=range]{width:150px}
 <script src="js/dread.js?v=2"></script>
 <script src="js/bsp.js?v=19"></script>
 <script src="js/hud15.js?v=25"></script>
-<script src="js/hudneo.js?v=1"></script>
+<script src="js/hudneo.js?v=2"></script>
 <script src="js/post.js?v=30"></script>
-<script src="js/net.js?v=74"></script>
+<script src="js/net.js?v=75"></script>
 <script src="js/rooms.js?v=1"></script>
 <script src="js/ui.js?v=74"></script>
-<script src="js/touch.js?v=27"></script>
+<script src="js/touch.js?v=28"></script>
+<script src="js/voice.js?v=1"></script>
 </body>
 </html>

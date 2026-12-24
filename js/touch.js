@@ -18,6 +18,7 @@ const TOUCH = {
       <div id="tJoyBase"><div id="tJoyKnob"></div></div>
       <div class="tb big" id="tFire">開火</div>
       <div class="tb" id="tFireL">開火</div>
+      <div class="tb hide" id="tMic">麥克風</div>
       <div class="tb" id="tJump">跳</div>
       <div class="tb" id="tCrouch">蹲</div>
       <div class="tb" id="tAlt">瞄準</div>
@@ -60,6 +61,7 @@ const TOUCH = {
     btn('tBuy', () => { if (!P()) return; if (islandMode()) { brShowMap(!BR.mapOpen); return; } RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
     btn('tDrop', () => { if (!P() || !player.alive) return; const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } });
     btn('tRadio', () => { if (!P()) return; const n = RadioUI.open ? (RadioUI.open % 3) + 1 : 1; if (RadioUI.open === 3) RadioUI.close(); else RadioUI.show(n); });
+    btn('tMic', () => { if (VOICE.mic) { if (VOICE.mode === 'open') VOICE.micOff(true); else VOICE.tgl = !VOICE.tgl; } else VOICE.micOn().then(ok => { if (ok) VOICE.tgl = true; else if (VOICE.err) VOICE.say(VOICE.err); }); });
     btn('tChat', () => {}, () => CHAT.open(false));
     btn('tScore', () => { $('scoreboard').classList.remove('hide'); HUD.scoreboard(); }, () => { $('scoreboard').classList.add('hide'); });
     btn('tPause', () => this.pause());
