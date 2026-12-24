@@ -4,7 +4,7 @@
 // ======================================================================
 // 煙塵受環境光影響:夜裡、坑道裡的煙不會自己發亮
 const FX_LUM = { value: 1 };
-function fxLum() { FX_LUM.value = isZm() ? clamp(hemi.intensity * .55 + sun.intensity * .2 * (1 - ENV.indoor), .2, 1) : 1; }
+function fxLum() { FX_LUM.value = isZm() ? clamp(hemi.intensity * .55 + sun.intensity * .2 * (1 - ENV.indoor), .2, 1) : BSPW ? 1 : clamp(hemi.intensity * .6 + sun.intensity * .22 * (1 - ENV.indoor * .5), .6, 1); }
 const PS_VS = `
 uniform float scale; attribute float size; attribute float alpha; attribute vec3 pcolor; attribute float rot;
 varying float vA; varying vec3 vC; varying float vR;

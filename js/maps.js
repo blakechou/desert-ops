@@ -833,7 +833,7 @@ function applyTheme(th) {
 function loadBuiltinMap(id) {
   const def = MAPDEFS[id] || MAPDEFS.dust;
   id = MAPDEFS[id] ? id : 'dust'; CK.def = def;
-  applyMapData(def); applyTheme(def.theme);
+  applyMapData(def); applyTheme(LOOK.theme(def.theme, id));
   if (CUR_MAP === id) return false;
   extraMats();
   for (const o of BUILTIN_OBJS) { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }

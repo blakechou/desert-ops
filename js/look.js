@@ -5,8 +5,48 @@
 // ======================================================================
 const LOOK = {
   shadow: null, o: new THREE.Object3D(), inv: new THREE.Quaternion(), base: null, bits: [], key: '',
-  // 底片調色的強度:對戰要看得清楚敵人,只用屍潮的一半
-  film() { return isZm() ? 1 : 0.5; },
+  // 底片調色的強度 (原版 BSP 地圖有自己的光照圖,減半)
+  film() { return isZm() ? 1 : BSPW ? 0.5 : 0.95; },
+  // 各地圖的電影天光:低角度的太陽、長影子、染色的雲與霧。太陽多半從側面 (東西向) 來,兩隊都不會一直逆光
+  MOOD: {
+    dust: { sun: 0xffb070, sunI: 3.0, hemi: [0xa6b8d6, 0x84664e, 0.86], fog: 0xb08a6c, fogD: 0.0042, sunDir: [-0.82, 0.47, 0.34], haze: 0.34,   // 沙漠黃昏
+      sky: { zen: [0.16, 0.26, 0.46], hor: [0.9, 0.62, 0.42], gnd: [0.45, 0.35, 0.26], glow: [1, 0.6, 0.28], glowI: 1.2, cld: [0.44, 0.4, 0.46], cldLit: [1, 0.7, 0.44], cldK: 0.5 } },
+    town: { sun: 0xffc791, sunI: 2.7, hemi: [0xa6bad6, 0x6c6258, 0.84], fog: 0xa5a5a8, fogD: 0.0058, sunDir: [0.8, 0.44, 0.36], haze: 0.36,   // 起薄霧的清晨
+      sky: { zen: [0.26, 0.36, 0.52], hor: [0.86, 0.74, 0.62], gnd: [0.38, 0.36, 0.34], glow: [1, 0.74, 0.46], glowI: 1.2, cld: [0.56, 0.58, 0.64], cldLit: [1, 0.84, 0.66], cldK: 0.62 } },
+    harbor: { sun: 0xffa266, sunI: 2.6, hemi: [0x9cb0cc, 0x5c5858, 1.04], fog: 0x77787f, fogD: 0.0058, sunDir: [-0.8, 0.4, 0.4], haze: 0.3,   // 港口的冷色暮光
+      sky: { zen: [0.12, 0.18, 0.3], hor: [0.7, 0.5, 0.42], gnd: [0.26, 0.26, 0.28], glow: [1, 0.52, 0.26], glowI: 1.3, cld: [0.28, 0.3, 0.36], cldLit: [0.95, 0.6, 0.42], cldK: 0.78 } },
+    yard: { sun: 0xffa964, sunI: 3.0, hemi: [0xa2b2d0, 0x86664a, 0.8], fog: 0xb58f70, fogD: 0.0046, sunDir: [0.74, 0.6, 0.32], haze: 0.22,   // 悶熱的傍晚
+      sky: { zen: [0.2, 0.28, 0.46], hor: [0.95, 0.64, 0.4], gnd: [0.46, 0.36, 0.27], glow: [1, 0.58, 0.26], glowI: 1.0, cld: [0.48, 0.42, 0.46], cldLit: [1, 0.7, 0.42], cldK: 0.6 } },
+    island: { sun: 0xffba7c, sunI: 2.8, hemi: [0xa2b8da, 0x7c664e, 0.82], fog: 0xa8988c, fogD: 0.0021, sunDir: [-0.78, 0.42, 0.38], haze: 0.2,   // 吃雞島:傍晚
+      sky: { zen: [0.16, 0.27, 0.48], hor: [0.84, 0.64, 0.48], gnd: [0.42, 0.35, 0.28], glow: [1, 0.64, 0.32], glowI: 1.4, cld: [0.44, 0.43, 0.5], cldLit: [1, 0.74, 0.5], cldK: 0.55 } },
+    valley: { sun: 0xffc58a, sunI: 2.6, hemi: [0xa4bad8, 0x5c6444, 0.8], fog: 0x9ea6a8, fogD: 0.0019, sunDir: [0.8, 0.4, 0.34], haze: 0.22,   // 山谷日出、晨霧
+      sky: { zen: [0.2, 0.32, 0.52], hor: [0.84, 0.7, 0.56], gnd: [0.36, 0.37, 0.33], glow: [1, 0.72, 0.42], glowI: 1.4, cld: [0.5, 0.52, 0.58], cldLit: [1, 0.8, 0.58], cldK: 0.55 } },
+    normandy: { sun: 0xdfe2e2, sunI: 1.7, hemi: [0x9fb0bf, 0x545a4a, 0.86], fog: 0x87929a, fogD: 0.0023, sunDir: [-0.66, 0.46, 0.42], haze: 0.06,   // 登陸日:鉛灰色的厚雲、海霧
+      sky: { zen: [0.3, 0.35, 0.4], hor: [0.62, 0.66, 0.68], gnd: [0.33, 0.35, 0.34], glow: [0.95, 0.9, 0.8], glowI: 0.45, cld: [0.36, 0.4, 0.45], cldLit: [0.78, 0.79, 0.78], cldK: 1.0 } },
+    somme: { haze: 0.24 }
+  },
+  // 會起伏反光的水面:shoreZ 給海岸線的 z,靠岸處有一道道浪花 (只有外觀)
+  water(color, shoreZ = null) {
+    const m = std({ color, roughness: .2, metalness: .02, envMapIntensity: 1 });
+    m.onBeforeCompile = s => {
+      s.uniforms.wT = SKY_U.skyTime;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP = (modelMatrix * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 wP; uniform float wT;
+        float wH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float wN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + 1.0), f.x), f.y); }
+        float wW(vec2 p){ return wN(p * 0.13 + vec2(wT * 0.10, -wT * 0.22)) * 1.5 + wN(p * 0.41 + vec2(-wT * 0.3, -wT * 0.42)) * 0.62 + wN(p * 1.3 + vec2(wT * 0.7, -wT * 0.5)) * 0.2; }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float d = length(wP - cameraPosition), k = 1.0 / (1.0 + d * 0.010), e = 0.22 + d * 0.006; float h0 = wW(wP.xz);
+          vec3 n = normalize(vec3((h0 - wW(wP.xz + vec2(e, 0.0))) / e * 0.55 * k, 1.0, (h0 - wW(wP.xz + vec2(0.0, e))) / e * 0.55 * k)); normal = normalize((viewMatrix * vec4(n, 0.0)).xyz); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { float h = wW(wP.xz); diffuseColor.rgb *= 0.7 + h * 0.34; float fo = smoothstep(1.62, 1.95, h + wN(wP.xz * 2.6) * 0.22) * 0.5;
+          ${shoreZ === null ? '' : `float q = wP.z - ${shoreZ.toFixed(1)}; float r = fract(q * 0.085 + wT * 0.07 + wN(wP.xz * vec2(0.05, 0.02)) * 0.9); fo += smoothstep(0.72, 0.98, r) * smoothstep(1.0, 0.985, r) * smoothstep(62.0, 6.0, q) * (0.35 + 0.65 * wN(wP.xz * 1.7));`}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.66, 0.66), clamp(fo, 0.0, 0.85)); }`);
+    };
+    return m;
+  },
+  theme(th, id) { const m = !isZm() && this.MOOD[id]; return m ? Object.assign({}, th, m) : th; },
   init() {
     if (this.shadow) return;
     const c = makeCanvas(64, 64), g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -32,7 +72,7 @@ const LOOK = {
   // 還原手上武器的燈光 (回選單、進屍潮、載入原版地圖)
   rest() { const b = this.base; if (!b) return; this.base = null; vmSun.position.copy(b.p); vmSun.color.copy(b.c); vmSun.intensity = b.i; vmFill.color.copy(b.fc); vmFill.intensity = b.fi; },
   off() { this.rest(); if (this.shadow) this.shadow.visible = false; },
-  tick(dt) { for (const p of CINE.pools) if (p.t < 7) { p.t += dt; const k = 1 - Math.exp(-p.t * .55); p.m.scale.set(p.s * k, p.s * k * .86, 1); } },
+  tick(dt) { fxLum(); for (const p of CINE.pools) if (p.t < 7) { p.t += dt; const k = 1 - Math.exp(-p.t * .55); p.m.scale.set(p.s * k, p.s * k * .86, 1); } },
   // 牆腳的碎石與紙屑
   litter() {
     const ok = !BSPW && !isZm(), key = ok ? CUR_MAP + game.quality : ''; if (key === this.key) return; this.key = key;

@@ -270,9 +270,9 @@ MAPDEFS.normandy = {
 // 海面與河面 (只是外觀;人在水裡會變慢)
 function ndSea() {
   WW2.ships = [];
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2400).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2f4d56 }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 2400).rotateX(-Math.PI / 2), LOOK.water(0x2b444c, 400));
   sea.position.set(0, ND_SEA, 405 + 1200); sea.receiveShadow = true; scene.add(sea);
-  const river = new THREE.Mesh(new THREE.PlaneGeometry(900, 52).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x34473d }));
+  const river = new THREE.Mesh(new THREE.PlaneGeometry(900, 52).rotateX(-Math.PI / 2), LOOK.water(0x33463c));
   river.position.set(0, ND_RIVER_Y, -300); scene.add(river);
   // 遠方海上的艦隊剪影
   const shipM = new THREE.MeshStandardMaterial({ color: 0x59606a, roughness: 0.8 });
