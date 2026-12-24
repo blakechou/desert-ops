@@ -215,7 +215,7 @@ const NET = {
     const skin = game.mode === 'war' && warWW2() ? 4 : m.skin >= 0 && m.skin < 4 ? m.skin : Math.floor(Math.random() * 4);
     let a = actors.find(b => b.isBot && b.reservedFor === m) || actors.find(b => b.isBot && !b.isHostage && !b.zkind && b.team === m.team && b.alive) || actors.find(b => b.isBot && !b.isHostage && !b.zkind && b.team === m.team);
     if (a) {
-      scene.remove(a.model); a.model = buildActorModel(m.team, skin); a.model.visible = a.alive; a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
+      scene.remove(a.model); a.model = buildActorModel(m.team, skin, m.name); a.model.visible = a.alive; a.model.position.copy(a.pos); a.model.rotation.set(0, a.yaw, 0);
       a.skin = skin; a.isBot = false;
       if (bomb.defuser === a) cancelDefuse();
       a.planting = null; a.path = null; a.goals = []; a.target = null; a.order = null; a.curGoal = null; a.pickGoal = null;
@@ -444,7 +444,7 @@ const NET = {
     ro.forEach((r, i) => {
       let a = actors[i];
       const [name, team, skin, f, spot, squad] = r;
-      if (a && (a.team !== team || (a.skin !== skin && !(f & 2)))) { scene.remove(a.model); a.model = buildActorModel(team, skin); a.skin = skin; a.team = team; a.model.visible = a !== player; }
+      if (a && (a.team !== team || (a.skin !== skin && !(f & 2)) || (skin === 4 && CAST.ww2Var(a.name) !== CAST.ww2Var(name)))) { scene.remove(a.model); a.model = buildActorModel(team, skin, name); a.skin = skin; a.team = team; a.model.visible = a !== player; }
       if (!a) { a = makeActor(name, team, !!(f & 1), skin); a.alive = false; a.model.visible = a !== player; a.netBuf = []; a.tp = -1; actors[i] = a; }
       a.nid = i; a.name = name; a.isBot = !!(f & 1); a.isHostage = !!(f & 2); a.isRemote = !!(f & 4) || !!(f & 8); a.spot = spot; a.squad = squad | 0; a.skill = DIFF.normal;
       if (a.isHostage) a.weapons = [null, null, null, null, null];
@@ -518,7 +518,7 @@ const NET = {
     v.deathDir = d.dd || 1; v.deathRoll = d.dr || 0; v.deathHS = !!d.hs; v.deathBlast = WW2_BOOM.has(d.w); v._bd = null;
     if (d.cut && v.zkind) InfectedDamage.finish(v, d.cut);
     if (!v.isHostage && !v.drop && !v.veh) CINE.pool(v.pos, d.cut ? 2 : 1.45);
-    if (v.zkind && k === player) HUD15.hit(true);
+    if (k === player && v !== player) HUD15.hit(true);
     if (d.hs && !v.isHostage) headBurst(v, null);
     if (!v.isHostage) Snd.play('bodyFall', { pos: v.pos.clone(), vol: 0.9, delay: 0.35, range: 6, curve: 1.8, rev: 0.05 });
     if (game.mode === 'war' && !v.isHostage) ww2OnKill(v, d.w, d.hs, null);

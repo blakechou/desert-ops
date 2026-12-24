@@ -380,83 +380,7 @@ function gunRPG() {
   B(0.02, 0.06, 0.08, S2, 0.05, 0.11, -0.25);                                   // 瞄具
   return ud(g, { lh: [0, -0.06, -0.3], muzzle: [0, 0.06, -1.05], eject: null, casing: null });
 }
-// ======================================================================
-//  二戰槍械 (1944):木製槍托、藍鋼槍管
-// ======================================================================
-function gunGarand() {
-  const { g, B, Cz, P } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood;
-  P([[-0.36, 0.0], [-0.36, -0.06], [-0.1, -0.03], [-0.04, -0.07], [0.02, -0.07], [0.03, -0.03], [0.52, -0.012], [0.52, 0.018], [0.0, 0.016]], 0.05, W);   // 一體式木托
-  B(0.042, 0.045, 0.22, S, 0, 0.03, -0.06);                                     // 機匣
-  Cz(0.011, 0.011, 0.5, S, 0, 0.035, -0.44); Cz(0.016, 0.016, 0.05, S2, 0, 0.026, -0.66);   // 槍管 + 準星座
-  B(0.03, 0.03, 0.025, S2, 0, 0.065, 0.03); B(0.006, 0.02, 0.006, S2, 0, 0.068, -0.66);     // 照門 / 準星
-  NM(B(0.012, 0.014, 0.06, S2, 0.026, 0.045, -0.08), 'bolt');                               // 拉柄
-  B(0.006, 0.004, 0.05, S, 0, -0.05, -0.01);                                   // 扳機護弓
-  return ud(g, { lh: [0, -0.03, -0.3], muzzle: [0, 0.035, -0.7], eject: [0.0, 0.07, -0.06], casing: 'big' });
-}
-function gunK98(scope) {
-  const { g, B, Cz, Cx, P, add } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood, K = GM.black;
-  P([[-0.37, 0.0], [-0.37, -0.065], [-0.1, -0.03], [-0.05, -0.075], [0.015, -0.075], [0.03, -0.03], [0.5, -0.012], [0.5, 0.016], [0.0, 0.014]], 0.05, W);
-  Cz(0.019, 0.019, 0.2, S, 0, 0.03, -0.05, 14); Cz(0.011, 0.009, 0.48, S, 0, 0.033, -0.42); Cz(0.014, 0.014, 0.03, S2, 0, 0.03, -0.66);
-  NM(Cx(0.005, 0.005, 0.05, S, 0.035, 0.03, 0.02), 'bolt'); NM(add(new THREE.SphereGeometry(0.011, 8, 6), S, 0.06, 0.02, 0.02), 'bolt');   // 下彎拉柄
-  B(0.006, 0.016, 0.006, S2, 0, 0.05, -0.65);
-  if (scope) { Cz(0.016, 0.016, 0.18, K, 0, 0.09, -0.05, 14); Cz(0.017, 0.022, 0.05, K, 0, 0.09, -0.16, 14); Cz(0.02, 0.016, 0.04, K, 0, 0.09, 0.05, 14); Cz(0.02, 0.02, 0.003, GM.glass, 0, 0.09, -0.186, 14); B(0.014, 0.04, 0.014, S2, 0, 0.062, 0.0); B(0.014, 0.04, 0.014, S2, 0, 0.062, -0.1); }
-  B(0.006, 0.004, 0.05, S, 0, -0.05, -0.01);
-  return ud(g, { lh: [0, -0.03, -0.28], muzzle: [0, 0.033, -0.68], eject: [0.03, 0.04, -0.04], casing: 'big' });
-}
-function gunThompson() {
-  const { g, B, Cz, Cy, P } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood, K = GM.black;
-  B(0.045, 0.055, 0.26, S, 0, 0.02, -0.08);                                    // 機匣
-  Cz(0.016, 0.016, 0.22, S, 0, 0.03, -0.33); for (let i = 0; i < 6; i++) Cz(0.019, 0.019, 0.008, S2, 0, 0.03, -0.25 - i * 0.022, 14);   // 散熱鰭
-  Cz(0.018, 0.022, 0.04, S2, 0, 0.03, -0.46);                                   // 槍口補償器
-  NM(B(0.03, 0.17, 0.05, K, 0, -0.1, -0.1, 0.05), 'mag');                                  // 直彈匣
-  P([[0.02, -0.03], [-0.015, -0.03], [-0.045, -0.12], [-0.01, -0.125]], 0.032, W);   // 握把
-  P([[0.0, 0.04], [0.0, -0.03], [0.04, -0.03], [0.04, -0.06], [0.16, -0.06], [0.16, 0.0]], 0.03, W).position.z -= 0.18;   // 前握把
-  P([[-0.06, 0.04], [-0.06, -0.03], [-0.32, -0.08], [-0.33, 0.035]], 0.044, W);    // 槍托
-  B(0.006, 0.004, 0.05, S, 0, -0.035, -0.02); NM(B(0.024, 0.01, 0.014, S2, 0.032, 0.035, -0.12), 'bolt');
-  return ud(g, { lh: [0, -0.07, -0.33], muzzle: [0, 0.03, -0.49], eject: [0.03, 0.04, -0.08] });
-}
-function gunMP40() {
-  const { g, B, Cz, Cx, P } = gunKit(), S = GM.steel, S2 = GM.steel2, K = GM.black, Pb = GM.polymer;
-  Cz(0.024, 0.024, 0.3, S, 0, 0.02, -0.1, 16);                                  // 圓筒機匣
-  Cz(0.012, 0.012, 0.2, S, 0, 0.02, -0.34); Cz(0.016, 0.016, 0.03, S2, 0, 0.02, -0.45);
-  NM(B(0.03, 0.17, 0.034, K, 0, -0.1, -0.14), 'mag');                                      // 長直彈匣
-  B(0.04, 0.035, 0.08, Pb, 0, -0.02, -0.2);                                     // 護木
-  P([[0.03, -0.02], [-0.01, -0.02], [-0.035, -0.12], [0.0, -0.125]], 0.032, Pb);
-  Cx(0.004, 0.004, 0.06, S2, 0.0, 0.02, 0.1); B(0.01, 0.012, 0.24, S2, 0.028, -0.005, 0.15); B(0.01, 0.012, 0.24, S2, -0.028, -0.005, 0.15); B(0.07, 0.04, 0.012, S2, 0, -0.02, 0.27);   // 折疊托
-  NM(B(0.012, 0.012, 0.05, S2, 0.028, 0.035, -0.04), 'bolt');                               // 拉柄
-  return ud(g, { lh: [0, -0.06, -0.15], muzzle: [0, 0.02, -0.47], eject: [0.03, 0.03, -0.06] });
-}
-function gunSTG() {
-  const { g, B, Cz, P } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood;
-  B(0.044, 0.06, 0.34, S, 0, 0.015, -0.12); B(0.03, 0.02, 0.2, S2, 0, 0.055, -0.2); NM(B(0.024, 0.01, 0.014, S2, -0.032, 0.035, -0.15), 'bolt');   // 機匣 + 氣筒
-  Cz(0.012, 0.012, 0.18, S, 0, 0.025, -0.38); Cz(0.016, 0.016, 0.03, S2, 0, 0.025, -0.48);
-  NM(B(0.03, 0.17, 0.05, S2, 0, -0.1, -0.16, 0.22), 'mag');                                // 彎彈匣
-  P([[0.03, -0.03], [-0.01, -0.03], [-0.035, -0.12], [0.0, -0.125]], 0.034, W);
-  P([[-0.05, 0.03], [-0.05, -0.03], [-0.3, -0.075], [-0.31, 0.03]], 0.044, W);
-  return ud(g, { lh: [0, -0.02, -0.3], muzzle: [0, 0.025, -0.5], eject: [0.03, 0.04, -0.1] });
-}
-function gunBAR() {
-  const { g, B, Cz, Cy, P } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood;
-  B(0.048, 0.07, 0.36, S, 0, 0.01, -0.08); NM(B(0.024, 0.01, 0.014, S2, -0.034, 0.03, -0.14), 'bolt');
-  P([[0.0, 0.03], [0.0, -0.03], [0.2, -0.03], [0.2, 0.03]], 0.05, W).position.z -= 0.26;   // 前護木
-  Cz(0.013, 0.013, 0.3, S, 0, 0.02, -0.6); Cz(0.018, 0.018, 0.05, S2, 0, 0.02, -0.76);
-  NM(B(0.032, 0.11, 0.06, S2, 0, -0.08, -0.06), 'mag');                                    // 20 發彈匣
-  P([[0.06, -0.03], [0.02, -0.03], [-0.01, -0.12], [0.03, -0.125]], 0.034, W);
-  P([[-0.1, 0.03], [-0.1, -0.04], [-0.38, -0.09], [-0.39, 0.03]], 0.046, W);
-  for (const s of [-1, 1]) Cy(0.004, 0.004, 0.16, S2, s * 0.02, -0.06, -0.7);    // 兩腳架
-  return ud(g, { lh: [0, -0.03, -0.36], muzzle: [0, 0.02, -0.79], eject: [0.03, 0.04, -0.05], casing: 'big' });
-}
-function gunMG42() {
-  const { g, B, Cz, Cy, P } = gunKit(), S = GM.steel, S2 = GM.steel2, K = GM.black, Pb = GM.polymer;
-  B(0.05, 0.08, 0.3, S, 0, 0.01, -0.06); NM(B(0.046, 0.016, 0.2, S2, 0, 0.056, -0.05), 'cover'); NM(B(0.026, 0.012, 0.018, S2, 0.036, 0.0, -0.13), 'bolt');                                        // 機匣
-  Cz(0.03, 0.03, 0.34, S, 0, 0.02, -0.38, 14); for (let i = 0; i < 7; i++) B(0.062, 0.018, 0.022, GM.hole, 0, 0.02, -0.25 - i * 0.042);   // 打孔散熱套
-  Cz(0.026, 0.03, 0.05, S2, 0, 0.02, -0.58);                                    // 槍口
-  NM(B(0.1, 0.06, 0.08, S2, -0.04, -0.01, -0.03), 'mag'); for (let i = 0; i < 5; i++) NM(Cy(0.005, 0.005, 0.03, GM.brass, -0.1 - i * 0.012, -0.01, -0.03, 6), 'mag');   // 彈鏈
-  P([[0.02, -0.03], [-0.015, -0.03], [-0.045, -0.12], [-0.01, -0.125]], 0.032, Pb);
-  P([[-0.1, 0.035], [-0.1, -0.03], [-0.34, -0.075], [-0.35, 0.03]], 0.046, Pb);
-  for (const s of [-1, 1]) Cy(0.004, 0.004, 0.18, S2, s * 0.03, -0.07, -0.52);
-  return ud(g, { lh: [0, -0.01, -0.22], muzzle: [0, 0.02, -0.61], eject: [0.0, -0.06, -0.02] });
-}
+// 二戰槍械 (1944) 在 ww2guns.js
 function gunTube(kind) {
   const { g, add, B, Cz } = gunKit(), K = GM.black, S2 = GM.steel2, O = kind === 'pschreck' ? GM.greyGreen : GM.olive;
   Cz(0.045, 0.045, 1.25, O, 0, 0.06, -0.25, 16);
@@ -475,9 +399,9 @@ function buildGunTemplates() {
     m3: () => gunM3(false), xm1014: () => gunM3(true), scout: gunScout, awp: gunAWP, g3sg1: () => gunAutoSniper(false), sg550: () => gunAutoSniper(true), m249: gunM249,
     glock: () => gunPistol('glock'), usp: () => gunPistol('usp'), p228: () => gunPistol('p228'), deagle: () => gunPistol('deagle'), fiveseven: () => gunPistol('fiveseven'), elites: () => gunPistol('beretta'),
     knife: gunKnife, katana: gunKatana, axe: gunAxe, he: () => gunNade('he'), flash: () => gunNade('flash'), smoke: () => gunNade('smoke'), c4: gunC4, kit: gunKit2, rpg: gunRPG,
-    garand: gunGarand, k98: () => gunK98(false), k98s: () => gunK98(true), springfield: () => gunK98(true), thompson: gunThompson, mp40: gunMP40, stg44: gunSTG, bar: gunBAR, mg42: gunMG42,
-    colt: () => gunPistol('usp'), p38: () => gunPistol('p228'),
-    lee: () => gunK98(false), gew98: () => gunK98(false), smles: () => gunK98(true), gew98s: () => gunK98(true), lewis: gunBAR, mg08: gunMG42, webley: () => gunPistol('deagle'), luger: () => gunPistol('p228'), bazooka: () => gunTube('bazooka'), pschreck: () => gunTube('pschreck'),
+    garand: gunGarand, k98: () => gunK98(false), k98s: () => gunK98(true), springfield: () => gunK98(true), thompson: gunThompson, mp40: gunMP40, stg44: gunSTG, bar: () => gunBAR(), mg42: () => gunMG42(),
+    colt: () => gunWW2Pistol('colt'), p38: () => gunWW2Pistol('p38'),
+    lee: () => gunK98('lee'), gew98: () => gunK98('gew98'), smles: () => gunK98('smles'), gew98s: () => gunK98('gew98s'), lewis: () => gunBAR('lewis'), mg08: () => gunMG42('mg08'), webley: () => gunPistol('deagle'), luger: () => gunWW2Pistol('p38'), bazooka: () => gunTube('bazooka'), pschreck: () => gunTube('pschreck'),
   };
   // 每把槍第一次出現在手中或地面時才建立，之後共用模板。
   for (const id in mk) Object.defineProperty(GUN_T,id,{
@@ -499,7 +423,7 @@ function bakeGun(id, sil) {
   const key = id + (sil ? '_s' : ''); if (WGUN[key]) return WGUN[key];
   const tpl = GUN_T[id]; tpl.updateMatrixWorld(true);
   const list = [];
-  tpl.traverse(o => { if (!o.isMesh) return; if (o.name === 'sil' && !sil) return; let p = o.parent, vis = true; while (p && p !== tpl) { if (p.name === 'sil') vis = sil; p = p.parent; } if (!vis) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); list.push([g, avgColor(o.material)]); });
+  tpl.traverse(o => { if (!o.isMesh) return; if ((o.name === 'sil' && !sil) || o.userData.fine) return; let p = o.parent, vis = true; while (p && p !== tpl) { if (p.name === 'sil') vis = sil; p = p.parent; } if (!vis) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); list.push([g, avgColor(o.material)]); });
   let n = 0; for (const [g] of list) n += g.attributes.position.count;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
   let o = 0;
@@ -790,10 +714,10 @@ function infectedIris() {
   ZEYE_TEX=canvasTex(c,{srgb:true,repeat:false});
   return ZEYE_TEX;
 }
-function buildActorModel(team, si) {
+function buildActorModel(team, si, name) {
   const zsk = SKINS[team] && SKINS[team][si];
   if (GOLD.ready && !(zsk && zsk.zkind)) { const gm = goldActorModel(team, si); if (gm) return gm; }
-  const cast = typeof CAST !== 'undefined' ? CAST.get(team, si) : null;
+  const cast = typeof CAST !== 'undefined' ? CAST.get(team, si, si === 4 ? CAST.ww2Var(name) : 0) : null;
   const G = cast ? {} : charGeometry(team, si), mat = cast ? null : charMat(team, si), root = new THREE.Group(); root.rotation.order = 'YXZ';
   const sk = buildSkeleton(root);
   root.updateMatrixWorld(true);
@@ -932,6 +856,13 @@ function vmDynArm(r1, r2, team, si) {
     { geo: loft([ring(0.05, r1 + 0.002), ring(0.07, r1 + 0.009), ring(0.11, r1 + 0.008), ring(0.45, r2 * 1.04), ring(0.75, r2 * 1.08), ring(1.05, r2 * 1.12)], 18), r: 'shirt', m: I4 }];
   return new THREE.Mesh(mergeParts(P), charMat(team, si));
 }
+// 二戰士兵握刀的手:真手模型,虎口朝刀尖
+const KNP = { p: [0.02, 0.028, 0.04], palm: [-0.85, 0.5, 0], f: [-0.4, -0.7, -0.55], c: 'fist', e: [0.2, -0.1, 0.4] };
+function knifeHand(team, si) {
+  const g = new THREE.Group(), h = new VMHand(1, team, si); h.pose(HP(KNP.p, KNP.palm, KNP.f, KNP.c));
+  const w = new V3(0, -0.006, 0.056).applyQuaternion(h.g.quaternion).add(h.g.position), e = new V3().fromArray(KNP.e), d = e.sub(w), L = d.length();
+  h.arm.position.copy(w); h.arm.quaternion.setFromUnitVectors(new V3(0, 0, 1), d.multiplyScalar(1 / L)); h.arm.scale.set(1, 1, L); g.add(h.g, h.arm); return g;
+}
 const _vmA = new V3(), _vmB = new V3(), _vmZ = new V3(0, 0, 1);
 function buildVM(id, team, si) {
   const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
@@ -945,7 +876,7 @@ function buildVM(id, team, si) {
   else if (type !== 'grenade' && !d.dual) inner.rotation.set(0, -0.06, -0.04);
   const parts = VMH.split(gun), parts2 = gun2 ? VMH.split(gun2) : null, rig = VMH.uses(id);   // 有關節的雙手由 VMH 掛上
   if (d.melee) inner.rotation.set(0, 0, 0);
-  const hands = rig ? new THREE.Group() : vmHands(id, team, si); inner.add(hands);
+  const hands = rig ? new THREE.Group() : id === 'knife' && SKINS[team][si] && SKINS[team][si].ww2 && CAST.hand ? knifeHand(team, si) : vmHands(id, team, si); inner.add(hands);
   const mz = v3a(T.muzzle), mzs = T.silMuzzle ? v3a(T.silMuzzle) : mz;
   const mkFlash = () => {
     const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.flash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));

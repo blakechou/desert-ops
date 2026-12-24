@@ -169,9 +169,9 @@ const HUD15 = {
     g.clearRect(0, 0, W, H);
     if (!inGame() || !p) return;
     const t = game.time, FH = 24 * S, y = H - FH * 1.5, alive = p.alive, MIN = 100 / 255;
+    if (this.neo()) { this.drawNeo(dt); return; }                 // 各模式共用的新介面 (hudneo.js)
     this.drawRadar(); this.drawDeaths();
-    if (alive && isZm()) { this.drawVitals(dt); this.drawCrosshair(dt, curW(p)); }
-    else if (alive) {
+    if (alive) {
       // ---- 血量 ----
       if (p.hp !== this.lastHp) { this.hpFade = 1; this.lastHp = p.hp; }
       this.hpFade = Math.max(0, this.hpFade - dt * 0.5);
@@ -212,7 +212,7 @@ const HUD15 = {
     }
     // ---- 計時 (下方中間) ----
     const planted = bomb.state === 'planted', rem = game.state === 'freeze' ? ROUND_TIME : Math.max(0, game.roundEnd - t);
-    if (!planted && !(game.mode === 'zm' && !ZM.finEnd)) {
+    if (!planted) {
       const rs = Math.ceil(game.state === 'end' || game.state === 'over' ? 0 : rem), mm = Math.floor(rs / 60), ss = rs % 60;
       const tc = rem < 15 && game.state === 'live' ? HUDCOL.low : HUDCOL.normal, ta = tc === HUDCOL.low ? (t % 1 < 0.5 ? 1 : 0.5) : MIN + 0.15;
       let x = W / 2 - (24 + 20 * 3 + 10) * S / 2;
@@ -222,7 +222,6 @@ const HUD15 = {
       x += 10 * S; this.num(x, y, ss < 10 ? 0 : Math.floor(ss / 10), 1, tc, ta); this.num(x + 20 * S, y, ss % 10, 1, tc, ta);
     }
     // ---- 金錢 (右下,彈藥上方) ----
-    if (game.mode === 'zm') { this.drawBuckets(); return; }          // 屍潮求生沒有金錢
     if (this.lastMoney !== null && p.money !== this.lastMoney) { this.mDelta = p.money - this.lastMoney; this.mDeltaT = 1.5; }
     this.lastMoney = p.money; this.mDeltaT = Math.max(0, this.mDeltaT - dt);
     const my = H - FH * 3, mcol = this.mDeltaT > 0 ? (this.mDelta > 0 ? [0, 220, 0] : HUDCOL.red) : HUDCOL.normal, ma = this.mDeltaT > 0 ? 1 : MIN + 0.15;

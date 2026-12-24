@@ -43,9 +43,11 @@ function handQ(palm, fing, out = new THREE.Quaternion()) {
   return out.setFromRotationMatrix(_hm.makeBasis(_hx, _hy, _hz));
 }
 const HP = (p, palm, fing, curl) => ({ p: new V3(p[0], p[1], p[2]), q: handQ(palm, fing), c: CURL[curl] });
+const thumbBasis = (x, y, z) => { _hz.set(-x, -y, -z).normalize(); _hy.set(0.55, 0.75, 0); _hy.addScaledVector(_hz, -_hy.dot(_hz)).normalize(); _hx.crossVectors(_hy, _hz); return _hm.makeBasis(_hx, _hy, _hz); };
 class VMHand {
   constructor(side, team, si) {
     this.side = side; this.g = new THREE.Group(); const flip = new THREE.Group(); if (side > 0) flip.scale.x = -1; this.g.add(flip); this.item = new THREE.Group(); this.g.add(this.item);
+    const bare = SKINS[team][si]; if (bare && bare.ww2 && CAST.hand) { this.bare(flip, team); return; }
     const root = new THREE.Bone(), bones = [root], parts = [[]], el = (b, w, h, d, x, y, z, r = 'glove', p = 2.6, rx = 0, ry = 0) => parts[b].push(PART(superEll(w / 2, h / 2, d / 2, p, 14, 10), r, x, y, z, rx, ry));
     // 掌:手背、掌心肉、手腕、指節護片
     el(0, 0.080, 0.030, 0.094, 0, -0.015, 0.0); el(0, 0.034, 0.030, 0.062, -0.026, -0.006, 0.014, 'glove', 2.2, 0, 0.35); el(0, 0.026, 0.024, 0.066, 0.027, -0.006, 0.012, 'glove', 2.2);
@@ -72,6 +74,23 @@ class VMHand {
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
     const m = charMat(team, si).clone(); m.skinning = true; const sk = new THREE.SkinnedMesh(geo, m); sk.frustumCulled = false; sk.add(root); sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); flip.add(sk);
     this.arm = vmDynArm(0.031, 0.047, team, si); this.arm.frustumCulled = false; this.sh = new V3();
+    this.p = new V3(); this.q = new THREE.Quaternion(); this.c = CURL.open.slice();
+  }
+  // 裸手:人體底模的真手 (cast.js 載入),關節位置跟著模型走
+  bare(flip, team) {
+    const C = CAST.hand, bones = [new THREE.Bone()], inv = [new THREE.Matrix4()], root = bones[0], v = player && CAST.ww2Var(player.name) || 0; this.f = []; this.th = [];
+    C.joints.forEach((J, i) => {
+      let par = root, prev = null; const ch = [], R = new THREE.Matrix4(); if (i === 4) R.copy(thumbBasis(C.th[0], C.th[1], C.th[2]));
+      const Ri = R.clone().invert();
+      for (let j = 0; j < 3; j++) {
+        const b = new THREE.Bone(), p = new V3(J[j][0], J[j][1], J[j][2]); b.position.copy(p); if (prev) b.position.sub(prev).applyMatrix4(Ri);
+        inv.push(new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(R).invert()); par.add(b); bones.push(b); ch.push(b); par = b; prev = p;
+      }
+      if (i < 4) this.f.push(ch); else this.th = ch;
+    });
+    const skin = team === 'CT' ? [0xffffff, 0x7d6a60, 0xf2dccb][v] : [0xffffff, 0xfff0e8, 0xe6d2c4][v], cloth = team === 'CT' ? [0x74734c, 0xb49a62, 0xb8a06c][v] : [0x656e60, 0x717043, 0x827a60][v];
+    const m = CAST.mat('hand', null, { skinning: true, color: new THREE.Color(skin).convertSRGBToLinear() }), sk = new THREE.SkinnedMesh(C.hand, m); sk.frustumCulled = false; sk.add(root); sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4()); flip.add(sk);
+    this.arm = new THREE.Mesh(C.arm, CAST.mat('arm', null, { color: new THREE.Color(cloth).convertSRGBToLinear() })); this.arm.frustumCulled = false; this.sh = new V3();
     this.p = new V3(); this.q = new THREE.Quaternion(); this.c = CURL.open.slice();
   }
   pose(H) {
@@ -238,7 +257,7 @@ const VMH = {
     const d = WEAPONS[id], T = GUN_T[id].userData, c = hcfg(d), P = u.parts, L = T.lh, k = hkind(d), A = {};
     A.grip = HP([id === 'awp' || id === 'scout' ? 0.046 : 0.0185, -0.048, 0.030], [-1, 0.0, -0.12], [-0.05, -0.30, -0.95], 'grip');
     if (d.type === 'pistol') A.rest = HP([-0.024, -0.060, 0.020], [1, 0.05, -0.25], [0.12, -0.32, -0.94], 'support');
-    else if (['tmp', 'aug', 'thompson', 'rpg', 'bazooka', 'pschreck'].includes(id)) A.rest = HP([-0.018, L[1] + 0.005, L[2] + 0.018], [1, 0, -0.1], [0.1, 0.05, -1], 'fist');
+    else if (['tmp', 'aug', 'rpg', 'bazooka', 'pschreck'].includes(id)) A.rest = HP([-0.018, L[1] + 0.005, L[2] + 0.018], [1, 0, -0.1], [0.1, 0.05, -1], 'fist');
     else A.rest = HP([-0.004, L[1] - (['mp40'].includes(id) ? 0.0 : 0.008), L[2] + 0.015], [0.18, 1, 0.0], [0.86, 0.0, -0.5], 'cradle');
     const mg = P.mag;
     if (mg) {

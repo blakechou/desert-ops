@@ -274,7 +274,7 @@ input[type=range]{width:150px}
 #brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
 @media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
-<link rel="stylesheet" href="menu.css?v=5">
+<link rel="stylesheet" href="menu.css?v=6">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -359,7 +359,7 @@ input[type=range]{width:150px}
         <details class="mCard" id="displaySettings">
           <summary>畫面與操作　<span id="qualityNote">高畫質</span></summary>
           <div class="row"><label class="k">畫面品質</label><div class="opt" data-k="quality"><button data-v="high" class="on">高</button><button data-v="mid">中</button><button data-v="low">低 (手機)</button></div></div>
-          <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
+          <div class="row"><label class="k">HUD 樣式</label><div class="opt" data-k="hud"><button data-v="orig" class="on">電影風 (與屍潮求生相同)</button><button data-v="cs">原版 CS 1.6</button><button data-v="plus">加強版 (雷達)</button></div></div>
           <div class="row"><label class="k">滑鼠靈敏度</label><input type="range" id="sens" min="0.5" max="8" step="0.1" value="2.5"><span id="sensV">2.5</span></div>
           <div class="row touchOnly"><label class="k">觸控瞄準靈敏度</label><input type="range" id="tsens" min="0.3" max="2.5" step="0.05" value="1"><span id="tsensV">1.00</span></div>
           <div class="row touchOnly"><label class="k">瞄準輔助</label><div class="opt" data-k="aimast"><button data-v="1" class="on">開 (準心壓到敵人會減速)</button><button data-v="0">關</button></div></div>
@@ -429,14 +429,15 @@ input[type=range]{width:150px}
 <script src="js/maps.js?v=40"></script>
 <script src="js/citykit.js?v=2"></script>
 <script src="js/foliage.js?v=2"></script>
-<script src="js/terrain.js?v=5"></script>
+<script src="js/terrain.js?v=6"></script>
 <script src="js/fx.js?v=25"></script>
 <script src="js/body.js?v=26"></script>
-<script src="js/models.js?v=40"></script>
-<script src="js/handling.js?v=2"></script>
-<script src="js/cast.js?v=3"></script>
+<script src="js/models.js?v=41"></script>
+<script src="js/ww2guns.js?v=1"></script>
+<script src="js/handling.js?v=3"></script>
+<script src="js/cast.js?v=4"></script>
 <script src="js/gold.js?v=22"></script>
-<script src="js/game.js?v=55"></script>
+<script src="js/game.js?v=56"></script>
 <script src="js/ai.js?v=30"></script>
 <script src="js/br.js?v=19"></script>
 <script src="js/island.js?v=5"></script>
@@ -447,7 +448,7 @@ input[type=range]{width:150px}
 <script src="js/tank.js?v=4"></script>
 <script src="js/boom.js?v=2"></script>
 <script src="js/barrel.js?v=4"></script>
-<script src="js/war.js?v=15"></script>
+<script src="js/war.js?v=16"></script>
 <script src="js/warplus.js?v=7"></script>
 <script src="js/ww2.js?v=4"></script>
 <script src="js/streets.js?v=7"></script>
@@ -469,16 +470,17 @@ input[type=range]{width:150px}
 <script src="js/ropeway.js?v=1"></script>
 <script src="js/blizzard.js?v=1"></script>
 <script src="js/convoy.js?v=2"></script>
-<script src="js/acting.js?v=3"></script>
+<script src="js/acting.js?v=4"></script>
 <script src="js/cine.js?v=1"></script>
 <script src="js/look.js?v=2"></script>
 <script src="js/dread.js?v=2"></script>
 <script src="js/bsp.js?v=19"></script>
-<script src="js/hud15.js?v=24"></script>
+<script src="js/hud15.js?v=25"></script>
+<script src="js/hudneo.js?v=1"></script>
 <script src="js/post.js?v=30"></script>
-<script src="js/net.js?v=73"></script>
+<script src="js/net.js?v=74"></script>
 <script src="js/rooms.js?v=1"></script>
-<script src="js/ui.js?v=73"></script>
+<script src="js/ui.js?v=74"></script>
 <script src="js/touch.js?v=27"></script>
 </body>
 </html>

@@ -159,6 +159,7 @@ function warHideMeshes() {
 function warHide() {
   const tip = document.querySelector('.brMapTip'); if (tip && tip._w) { tip._w = 0; tip.textContent = tip._br; }
   warHideMeshes(); warPlusClear(); WAR.flags = []; WAR.winner = null; WAR.sq = {}; ww2Clear();
+  WAR.tk0 = 0;
   for (const id of ['warBar', 'warDeploy']) { const w = $(id); if (w) w.classList.add('hide'); }
   const ta = $('tAir'); if (ta) ta.classList.add('hide');
 }
@@ -633,7 +634,6 @@ function warEnsureBar() {
   let el = $('warBar');
   if (!el) {
     el = document.createElement('div'); el.id = 'warBar';
-    el.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;font:600 14px system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 2px #000';
     document.body.appendChild(el);
   }
   return el;
@@ -645,12 +645,9 @@ function warHUD() {
   el.classList.remove('hide'); $('brInfo').classList.add('hide');
   const tb = $('tBuy'); if (tb && tb.textContent !== '地圖') tb.textContent = '地圖';
   const p = player, t = game.time, rush = warRush();
-  const tkBox = (tm) => `<span style="display:inline-block;min-width:74px;padding:3px 8px;border-radius:6px;background:${tm === 'CT' ? 'rgba(40,90,190,.8)' : 'rgba(180,50,30,.8)'}">${warWW2() ? teamName(tm) : tm === 'CT' ? 'CT' : 'T'}${warLeader() ? ' 指揮官 ♥' : ''} <b style="font-size:18px">${rush && tm !== WAR.atk ? '守' : WAR.tk[tm]}</b></span>`;
-  const flags = WAR.flags.map(f => {
-    const open = warOpenFlag(f), bg = f.own === 'CT' ? '#3a7bff' : f.own === 'T' ? '#ff4a2a' : 'rgba(230,230,230,.85)';
-    const bd = f.cap === 'both' ? '#ffd040' : f.cap ? teamCol(f.cap) : 'rgba(0,0,0,.5)';
-    return `<span style="display:inline-block;width:26px;height:26px;line-height:26px;margin:0 2px;border-radius:50%;background:${bg};border:2px solid ${bd};color:${f.own ? '#fff' : '#222'};font-weight:800;opacity:${open ? 1 : 0.35}">${f.id}</span>`;
-  }).join('');
+  const maxTk = WAR.tk0 = Math.max(1, WAR.tk0 || 0, WAR.tk.CT, WAR.tk.T);
+  const tkBox = tm => { const d = rush && tm !== WAR.atk; return `<span class="side ${tm}"><i>${warWW2() ? teamName(tm) : tm === 'CT' ? '反恐小組' : '恐怖分子'}${warLeader() ? ' · 指揮官' : ''}</i><b>${d ? '守' : WAR.tk[tm]}</b><u><s style="width:${d ? 100 : clamp(WAR.tk[tm] / maxTk * 100, 0, 100)}%"></s></u></span>`; };
+  const flags = '<span class="fl">' + WAR.flags.map(f => `<span class="f ${f.own || 'N'}${warOpenFlag(f) ? '' : ' off'}${f.cap ? ' cap' : ''}">${f.id}<s style="width:${Math.round(Math.abs(f.prog) * 100)}%;background:${teamCol(f.prog > 0 ? 'CT' : 'T')}"></s></span>`).join('') + '</span>';
   let sub = warLeader() ? `擊殺敵方指揮官 ★ · 剩餘 ${fmtT(WAR.endT - t)}` : rush ? `第 ${Math.min(WAR.sector + 1, WAR.M.sectors.length)} / ${WAR.M.sectors.length} 區 · 剩餘 ${fmtT(WAR.endT - t)}` : `剩餘 ${fmtT(WAR.endT - t)}`;
   const ar = WAR.air[p.team] - t;
   sub += ar > 0 ? ` · 空襲 ${Math.ceil(ar)}s` : ' · <b style="color:#8f8">空襲就緒 (B)</b>';
@@ -668,7 +665,7 @@ function warHUD() {
   const ta = $('tAir'); if (ta) ta.classList.toggle('hide', !(p.alive && ar <= 0 && !p.downed));
   const tm = $('tMed'); if (tm) tm.classList.toggle('hide', !(p.alive && !p.downed && p.warCls === 'medic'));
   sub = warPlusHUD(p, sub);
-  const html = `<div>${tkBox('CT')} ${flags} ${tkBox('T')}</div><div style="margin-top:4px;font-size:13px">${sub}</div>`;
+  const html = `<div class="wr">${tkBox('CT')}${flags}${tkBox('T')}</div><div class="sb">${sub}</div>`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
   warDeployUI(!p.alive && game.state === 'live');
 }
@@ -678,7 +675,6 @@ function warDeployUI(on) {
   if (!on) { if (el) el.classList.add('hide'); return; }
   if (!el) {
     el = document.createElement('div'); el.id = 'warDeploy';
-    el.style.cssText = 'position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);z-index:30;background:rgba(10,14,20,.82);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 14px;color:#fff;font:600 13px system-ui,sans-serif;text-align:center;max-width:94vw';
     el.addEventListener('pointerdown', e => {
       const b = e.target.closest('[data-c],[data-sp]'); if (!b) return;
       e.preventDefault(); e.stopPropagation();
@@ -689,10 +685,10 @@ function warDeployUI(on) {
   el.classList.remove('hide'); $('deadInfo').classList.add('hide');
   const left = WAR.deadAt ? Math.max(0, warRespOf(player) - (game.time - WAR.deadAt)) : 0;
   const opts = warSpawnOpts(player);
-  const btn = (attr, v, lab, on, k) => `<span ${attr}="${v}" style="display:inline-block;margin:3px;padding:6px 10px;border-radius:6px;cursor:pointer;pointer-events:auto;background:${on ? '#d8a43a' : 'rgba(255,255,255,.12)'};color:${on ? '#111' : '#fff'}">${k ? `<small style="opacity:.7">${k}</small> ` : ''}${lab}</span>`;
+  const btn = (attr, v, lab, on, k) => `<span ${attr}="${v}" class="ch${on ? ' on' : ''}">${k ? `<small class="k">${k}</small> ` : ''}${lab}</span>`;
   const cls = WAR_CLS_KEYS.map((k, i) => btn('data-c', k, `${warC(k).name}<br><small style="font-weight:400">${warC(k).desc}</small>`, player.warCls === k, i + 1)).join('');
   const sp = [btn('data-sp', 'auto', '自動 (最前線)', !player.warSp || player.warSp === 'auto', 6)].concat(opts.slice(0, 6).map((o, i) => btn('data-sp', o.key, o.name, player.warSp === o.key, i + 7 <= 9 ? i + 7 : ''))).join('');
-  const html = `<div style="font-size:16px;color:#ffcf6a;margin-bottom:4px">${left > 0 ? Math.ceil(left) + ' 秒後部署' : '部署中…'}<small style="color:#bbb;font-size:12px"> (陣亡 ${player.deaths | 0} 次 · 等待 ${warRespOf(player)} 秒,最長 30 秒)</small></div><div>兵種</div><div>${cls}</div><div style="margin-top:4px">重生點</div><div>${sp}</div>`;
+  const html = `<div class="hd">${left > 0 ? Math.ceil(left) + ' 秒後部署' : '部署中…'}<small> (陣亡 ${player.deaths | 0} 次 · 等待 ${warRespOf(player)} 秒,最長 30 秒)</small></div><div class="lb">兵種</div><div>${cls}</div><div class="lb">重生點</div><div>${sp}</div>`;
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 function warSel(c, sp) {

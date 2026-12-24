@@ -4,7 +4,7 @@
 //  載入失敗時 buildActorModel 會退回程式產生的舊模型。
 // ======================================================================
 const CAST = {
-  V: 4, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3', 't0', 't1', 't2', 't3', 'us44', 'de44', 'h0'],
+  V: 5, names: ['m1', 'f1', 'm2', 'f2', 'riot', 'leaper', 'bloater', 'spitter', 'screamer', 'shocker', 'brute', 'mutant', 's0', 's1', 's2', 's3', 't0', 't1', 't2', 't3', 'us44', 'us44b', 'us44c', 'de44', 'de44b', 'de44c', 'h0', 'hand'],
   data: {}, mats: {}, job: null, corpses: null,
   // 一般感染者:八種服裝輪流套在四個體型上
   common: ['m1', 'm2', 'f1', 'f2', 'm2', 'f1', 'm1', 'f2'],
@@ -18,7 +18,31 @@ const CAST = {
     };
     return this.job = Promise.all([work(), work(), work(), work()]);
   },
+  // 第一人稱的裸手與袖子 (手與袖子共用一張貼圖)
+  async loadHand() {
+    const base = 'assets/cast/hand', q = '?v=' + this.V, img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + '_' + k + '.webp' + q; });
+    const [buf, color, normal, mask] = await Promise.all([fetch(base + '.bin' + q).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), img('c'), img('n'), img('m')]);
+    const L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), at = 4 + L;
+    const geo = d => {
+      const o = new THREE.BufferGeometry(), F = (T, r, k) => Float32Array.from(new T(buf, at + r[0], r[1]), x => x * k);
+      o.setAttribute('position', new THREE.BufferAttribute(F(Int16Array, d.p, 1 / 32000), 3)); o.setAttribute('normal', new THREE.BufferAttribute(F(Int8Array, d.n, 1 / 127), 3)); o.setAttribute('uv', new THREE.BufferAttribute(F(Uint16Array, d.uv, 1 / 65535), 2));
+      o.setIndex(new THREE.BufferAttribute(Uint16Array.from(new Uint16Array(buf, at + d.i[0], d.i[1])), 1)); return o;
+    };
+    const hand = geo(h.hand), arm = geo(h.arm), n = hand.attributes.position.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4), b = new Uint8Array(buf, at + h.hand.b[0], n * 3), w = new Uint8Array(buf, at + h.hand.w[0], n * 3);
+    for (let i = 0; i < n; i++) { const s = w[i * 3] + w[i * 3 + 1] + w[i * 3 + 2] || 1; for (let k = 0; k < 3; k++) { I[i * 4 + k] = b[i * 3 + k]; W[i * 4 + k] = w[i * 3 + k] / s; } }
+    hand.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); hand.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
+    // 手腕以上收進袖子裡,轉手腕時才不會穿出來
+    { const P = hand.attributes.position; for (let i = 0; i < n; i++) { const z = P.getZ(i); if (z > .056) { const k = 1 - .5 * sst(.056, .080, z); P.setXYZ(i, P.getX(i) * k, -.012 + (P.getY(i) + .012) * k, Math.min(z, .084)); } } }
+    const span = [this.span(hand), this.span(arm)]; arm.scale(1, 1, 1 / h.al);
+    const fit = im => { if (im.width <= 1024 || !matchMedia('(pointer: coarse)').matches) return im; const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 1024, 1024); return c; };
+    const tex = (im, srgb) => { const t = new THREE.Texture(fit(im)); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; t.needsUpdate = true; return t; }, T = { map: tex(color, 1), normal: tex(normal), mask: tex(mask) };
+    this.data.hand = Object.assign({ span }, T); this.data.arm = Object.assign({ span: [span[1], span[1]] }, T);
+    this.hand = { hand, arm, joints: h.joints, th: h.th };
+  },
+  // 二戰角色每人的長相與軍服:依名字固定分配,連線的每一台看到的都一樣
+  ww2Var(name) { let h = 7; for (const c of name || '') h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 3; },
   async one(n) {
+    if (n === 'hand') return this.loadHand();
     const base = 'assets/cast/' + n, q = '?v=' + this.V;
     const img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + '_' + k + '.webp' + q; });
     const [buf, color, normal, mask] = await Promise.all([fetch(base + '.bin' + q).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), img('c'), img('n'), img('m')]);
@@ -76,7 +100,7 @@ const CAST = {
     }
     return Math.sqrt(A / Math.max(B, 1e-6));
   },
-  nameOf(team, si) {
+  nameOf(team, si, v) {
     const sk = SKINS[team] && SKINS[team][si]; if (!sk) return null;
     if (sk.zkind) {
       if (sk.zmut) return 'mutant'; if (sk.zvar === 'riot') return 'riot';
@@ -84,7 +108,7 @@ const CAST = {
       return this.common[ZK.common.skins.indexOf(si) & 7];
     }
     if (team === 'H') return 'h0';
-    return si === 4 ? (team === 'CT' ? 'us44' : 'de44') : si < 4 ? (team === 'CT' ? 's' : 't') + si : null;
+    return si === 4 ? (team === 'CT' ? 'us44' : 'de44') + ['', 'b', 'c'][v || 0] : si < 4 ? (team === 'CT' ? 's' : 't') + si : null;
   },
   mat(n, sk, o) {
     const D = this.data[n], lin = c => new THREE.Color(c[0], c[1], c[2]).convertSRGBToLinear();
@@ -124,9 +148,9 @@ const CAST = {
     m.clone = () => this.mat(n, sk, Object.assign({}, o, { skinning: false }));   // three 的 clone 不會帶走著色器修改
     return m;
   },
-  get(team, si) {
-    const n = this.nameOf(team, si), D = n && this.data[n]; if (!D) return null;
-    const k = team + si, sk = SKINS[team][si];
+  get(team, si, v) {
+    const n = this.nameOf(team, si, v), D = n && this.data[n]; if (!D) return null;
+    const k = team + si + (v || ''), sk = SKINS[team][si];
     if (!this.mats[k]) this.mats[k] = { skin: this.mat(n, sk, { skinning: true }), head: this.mat(n, sk, { morphTargets: true }) };
     return { name: n, body: D.body, headGeo: D.head, skinM: this.mats[k].skin, headM: this.mats[k].head };
   },

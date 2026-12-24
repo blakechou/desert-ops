@@ -10,7 +10,7 @@ const _aY = new V3(0, 1, 0), _aq = new THREE.Quaternion(), _aq2 = new THREE.Quat
 //  變形:0 張嘴 1 齜牙 (原本就有) 2 眼珠左右 3 眼珠上下 4 皺眉 5 嘴角
 const EYE_R = 0.0153, EYE_Z = -0.094, eyeY = n => n === 's1' ? 0.1005 : 0.1425;
 function actMorphs(n, D) {
-  if (D.acted || !/^([st]\d|us44|de44|h0)$/.test(n)) return; D.acted = true;
+  if (D.acted || !/^([st]\d|(us|de)44[bc]?|h0)$/.test(n)) return; D.acted = true;
   const g = D.head, P = g.attributes.position.array, I = g.index.array, N = P.length / 3, cy = eyeY(n), cz = EYE_Z;
   const gx = new Float32Array(N * 3), gy = gx.slice(), brow = gx.slice(), smile = gx.slice(), ga = (d, s) => Math.exp(-d * d / (2 * s * s));
   // 眼球是獨立的一塊:整塊頂點都落在同一個球面上

@@ -16,7 +16,7 @@ function makeActor(name, team, isBot, skin) {
     slot: 1, lastSlot: 2, money: 800, kills: 0, deaths: 0, nextFire: 0, reloading: false, reloadEnd: 0, shellReload: false, switchEnd: 0, silEnd: 0,
     accum: 0, lastShot: -9, alt: 0, burstQueue: 0, burstNextT: 0, punchP: 0, punchY: 0, zoom: 0, rezoom: 0, rezoomAt: 0,
     stepT: 0, walkPhase: 0, deathT: 0, deathDir: 1, deathRoll: 0, flashT: 0, spottedUntil: 0, recoilSeed: Math.random() * 6, sched: [], heartT: 0,
-    blindUntil: 0, blindDur: 0, planting: null, model: buildActorModel(team, skin),
+    blindUntil: 0, blindDur: 0, planting: null, model: buildActorModel(team, skin, name),
     path: null, pathIdx: 0, goals: [], holdUntil: 0, holdYaw: 0, target: null, targetVis: false, lastSeen: new V3(), lastSeenT: -9, reactUntil: 0,
     errY: 0, errP: 0, burstLeft: 0, burstPause: 0, strafeDir: 1, strafeT: 0, thinkT: Math.random() * 0.2, alertUntil: 0, stuckT: 0, campCrouch: false,
     lastPos: new V3(), stuckCheckT: 0, skill: null, curGoal: null, pickGoal: null, aimHead: false, order: null, nadeT: 0, ctSetup: 0, smokeDone: false,
@@ -279,7 +279,7 @@ function shootOnce(a, w) {
           if (NET.host) NET.ev({ t:'zspray', p:res.end.toArray().map(r2n), d:dir.toArray().map(r2n), h:h.part==='head' });
         }
         applyDamage(h.actor, a, dmg, h.part, d.id, d.pen, dir, hitSnd.has(h.actor)); hitSnd.add(h.actor);
-        if (a === player && h.actor.zkind) HUD15.hit(false);
+        if (a === player && (h.actor.zkind || h.actor.team !== a.team || game.mode === 'br')) HUD15.hit(false);
         fxBlood(res.end, dir); h.actor.hitAt = game.time; h.actor.hitPart = h.part; h.actor.hitSide = Math.random() < 0.5 ? -1 : 1;
         if (k < 2) { const behind = rayWorld(res.end, dir, 2.4); if (behind && Math.random() < 0.7) addDecal(res.end.clone().addScaledVector(dir, behind.t), behind.n, 'blood', rand(0.45, 0.85)); }
         break;
@@ -473,7 +473,7 @@ function killActor(v, k, wid, hs, dir, sever) {
   v.deathDir = 1; v.deathRoll = rand(-0.5, 0.5); v.deathHS = !!hs; v.deathBlast = WW2_BOOM.has(wid); v._bd = null;
   if (v.zkind && sever) InfectedDamage.finish(v, sever, dir);
   if (!v.drop && !v.veh) CINE.pool(v.pos, sever ? 2 : 1.45);
-  if (v.zkind && k === player) HUD15.hit(true);
+  if (k === player && v !== player) HUD15.hit(true);
   if (hs && !v.isHostage) headBurst(v, dir);
   if (dir) { const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw); v.deathDir = fx * dir.x + fz * dir.z < 0 ? 1 : -1; }
   if (k && k !== v && isEnemy(k, v)) {

@@ -302,7 +302,7 @@ const HUD = {
     $('kitIcon').style.display = alive && p.hasKit ? '' : 'none';
     $('nvgIcon').style.display = alive && p.nvg ? '' : 'none'; $('nvgIcon').style.opacity = p.nvgOn ? 1 : 0.45;
     if (game.mode === 'cs') { const hs = actors.filter(a => a.isHostage); this.set('hostIcon', `人質 ${hs.filter(h => h.rescued).length} 救出 / ${hs.filter(h => h.alive && !h.rescued).length} 待救 / ${hs.filter(h => !h.alive && !h.rescued).length} 死亡`); }
-    $('hostIcon').style.display = game.mode === 'cs' ? '' : 'none';
+    $('hostIcon').style.display = game.mode === 'cs' && !HUD15.neo() ? '' : 'none';
     const nv = alive && p.nvg && p.nvgOn; if (nv !== this._nv) { this._nv = nv; canvas.style.filter = nv ? 'grayscale(1) brightness(1.35) contrast(1.2) sepia(1) hue-rotate(55deg) saturate(2.6)' : ''; $('nvgNoise').classList.toggle('hide', !nv); }
     const w = curW(p);
     if (w && w.def.mag) { this.set('clip', String(w.clip)); this.set('res', String(w.res)); $('ammoSep').style.display = ''; $('res').style.display = ''; }
@@ -594,7 +594,7 @@ function animateModel(a, dt) {
       else if (kt < 0.45) { const s = a.knifeDir || 1, k = kt < 0.1 ? sst(0, 0.1, kt) : kt < 0.24 ? 1 - 2 * sst(0.1, 0.24, kt) : -1 + sst(0.24, 0.45, kt); u.arms.rotation.y += k * 0.8 * s; u.spine.rotation.y += k * 0.35 * s; u.arms.rotation.x += Math.abs(k) * -0.15; }
     } }
   tpHandling(a, u, w);
-  if (isZm()) {
+  if (u.legs.L.ankle) {   // 各模式共用同一套走路、跑步步態
     a._backStep = back;
     u.hips.position.z = u.spine.position.z = 0;
     zmGait(a, u, dt, spd, ck);
@@ -731,7 +731,7 @@ function updateVM(dt) {
   VM.root.position.set(b[0] + VM.swayX + Math.cos(VM.bob) * bobA - sil * 0.05, b[1] + VM.swayY + breathe - (0.5 - 0.5 * Math.cos(VM.bob * 2)) * bobA - draw * 0.25 - VM.throwT * 0.3 - sil * 0.06 - plant * 0.05 - defuse * 0.5, b[2] + VM.kick * 0.045 * kickMul - svk * 0.2); VM.root.position.x -= svk * 0.09; VM.root.position.y += svk * 0.03;
   VM.root.rotation.set(VM.kick * 0.09 * kickMul - draw * 0.6 + VM.throwT * 2 + plant * 0.3, VM.swing * 1.2 + sil * 0.6, VM.swing * -0.6 + sil * 0.3 + svk * 0.7); VM.root.rotation.y += svk * 0.45;
   if (mel) VM.root.position.x -= b[0], VM.root.position.y -= b[1], VM.root.position.z -= b[2]; else { VM.root.position.x += gp[0]; VM.root.position.y += gp[1]; VM.root.position.z += gp[2]; VM.root.rotation.x += gp[3]; VM.root.rotation.y += gp[4]; VM.root.rotation.z += gp[5]; }
-  if (isZm()) {
+  {   // 走動時槍身的擺動
     VM.root.rotation.z += Math.sin(VM.bob + 0.4) * bobA * 1.45;
     VM.root.rotation.x += Math.sin(VM.bob * 2 - 0.65) * bobA * 0.52 + breathe * 0.9;
     VM.root.position.z += Math.cos(VM.bob * 2 + 0.4) * bobA * 0.42;
@@ -865,7 +865,7 @@ function frame(now) {
   }
   if (game.state !== 'boot') {
     // 單一錯誤不能讓整個遊戲停住:記下來,下一格照常跑
-    try { if (!game.paused && game.state !== 'over') { const wd = now < HITSTOP.until && !NET.client ? dt * 0.12 : dt; game.time += wd; update(wd); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); brTags(); }
+    try { if (!game.paused && game.state !== 'over') { const wd = now < HITSTOP.until && !NET.client ? dt * 0.12 : dt; game.time += wd; update(wd); } drawRadar(); if (game.mode === 'br') { brHUD(); brDrawMap(); } else if (game.mode === 'war') { warHUD(); brDrawMap(); } zmHUD(); gmHUD(); brTags(); }
     catch (e) { if (!frame.errN || frame.errN < 5) console.error(e); frame.errN = (frame.errN || 0) + 1; }
   }
   if (game.state !== 'boot') render();
@@ -890,7 +890,7 @@ document.querySelectorAll('.opt').forEach(grp => grp.addEventListener('click', e
     $('mapMsg').textContent = '';
   }
   updateMenuSummary();
-  if (grp.dataset.k === 'hud' && HUD15.cv) HUD15.setOn(btn.dataset.v === 'orig');
+  if (grp.dataset.k === 'hud' && HUD15.cv) HUD15.style(btn.dataset.v);
 }));
 const optVal = k => document.querySelector(`.opt[data-k="${k}"] button.on`).dataset.v;
 function updateMenuSummary(){
@@ -1073,7 +1073,7 @@ async function boot(){
     buildGunTemplates();
     await pause();progress('準備音效',86);
     await Snd.boot();
-    HUD15.init();HUD15.setOn(optVal('hud')==='orig');
+    HUD15.init();HUD15.style(optVal('hud'));
     game.state='menu';
     $('startBtn').disabled=false;
     $('loadMsg').textContent='準備完成';
