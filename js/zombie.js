@@ -400,14 +400,15 @@ ZM_CH[9] = ZM_CHAPTER_9;   // 設定在 islet.js
 ZM_CH[10] = ZM_CHAPTER_10; // 設定在 strait.js
 ZM_CH[11] = ZM_CHAPTER_11; // 設定在 yunling.js,纜車與洩洪在 ropeway.js
 ZM_CH[12] = ZM_CHAPTER_12; // 設定在 summit.js,失溫、暴風雪、引雷在 blizzard.js
-ZM_CHAPTER_9.next = '10'; ZM_CHAPTER_10.next = '11'; ZM_CHAPTER_11.next = '12';
+ZM_CH[13] = ZM_CHAPTER_13; // 設定在 jingcheng.js,噪音、鐘聲、歌劇院在 hush.js
+ZM_CHAPTER_9.next = '10'; ZM_CHAPTER_10.next = '11'; ZM_CHAPTER_11.next = '12'; ZM_CHAPTER_12.next = '13';
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
 const ZMC = { carry: null, room: null };   // 跨章節延續:倖存者的裝備、第一章的地下掩體位置
 const zmBlastN = () => (MAPDEFS[CUR_MAP] || {}).zmBlastName || '坍塌管架';
 const ZM_COLL = { fuel: { n: 4, item: '油桶', tgt: '發電機', heavy: true, col: 0xb8241c }, fuse: { n: 3, item: '保險絲', tgt: '配電箱', heavy: false, col: 0xe8c020 }, blast: { n: 3, item: '油桶', tgt: '坍塌管架', heavy: true, col: 0xb8241c }, parts: { n: 4, item: '零件', tgt: '軍用卡車', heavy: true, col: 0x5a6266 } };
 const zmEvac = k => k === 'heli' || k === 'boat' || k === 'train' || k === 'truck';
 const zmCh = () => zmChOf(ZM.ch);
-const ZM_ACTK = { key: 1, alarm: 1, radio: 1, heli: 1, boat: 1, train: 1, truck: 1, bridge: 1, cable: 1, flood: 1, storm: 1 };
+const ZM_ACTK = { key: 1, alarm: 1, radio: 1, heli: 1, boat: 1, train: 1, truck: 1, bridge: 1, cable: 1, flood: 1, storm: 1, show: 1 };
 const zmActText = (P, ing) => { const S = P && zmCh().story[P.i]; return S && S.act ? (ing ? S.act.replace(/^拿起/, '拿取') : S.act) : ''; };
 const zmFullRes = (w, s) => s ? 120 : (w.def.mag || 30) * 5;
 const zmSegD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz || 1, k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, 0, 1); return Math.hypot(a[0] + dx * k - p[0], a[1] + dz * k - p[1]); };
@@ -1017,6 +1018,7 @@ function zmBuildProps() {
   else if(CUR_MAP==='strait')ZM.campaign=straitScene();
   else if(CUR_MAP==='yunling')ZM.campaign=yunlingScene();
   else if(CUR_MAP==='yunding')ZM.campaign=yundingScene();
+  else if(CUR_MAP==='jingcheng')ZM.campaign=jingchengScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
@@ -1309,6 +1311,8 @@ function zmClear() {
 // 白天的地圖也要有末日感:厚雲、低彩度、壓低的天光,只留一道殘陽
 function zmMood(th) {
   const G = {
+    jingcheng: { sun: 0xf0d8c0, sunI: 1.0, hemi: [0xa0aebe, 0x575650, 0.68], fog: 0x68727c, fogD: 0.0135, sunDir: [0.75, 0.3, -0.35],
+      sky: { zen: [0.24, 0.29, 0.36], hor: [0.5, 0.52, 0.54], gnd: [0.28, 0.3, 0.32], glow: [1, 0.78, 0.56], glowI: 0.5, cld: [0.32, 0.36, 0.41], cldLit: [0.68, 0.64, 0.6], cldK: 1.1 } },
     yunding: { sun: 0xa8c0ea, sunI: 0.95, hemi: [0x8ea8cc, 0x566478, 0.6], fog: 0x232e3e, fogD: 0.0068, sunDir: [-0.45, 0.5, 0.42],
       sky: { zen: [0.05, 0.075, 0.13], hor: [0.2, 0.26, 0.36], gnd: [0.12, 0.15, 0.2], glow: [0.6, 0.72, 0.95], glowI: 0.3, cld: [0.11, 0.14, 0.2], cldLit: [0.34, 0.42, 0.55], cldK: 1.05 } },
     yunling: { sun: 0xdfe6ea, sunI: 1.15, hemi: [0xa4b4bc, 0x545c4c, 0.72], fog: 0x394347, fogD: 0.0036, sunDir: [-0.5, 0.42, 0.5],
@@ -1507,7 +1511,7 @@ function zmIntro() {
 //  殭屍:重生、思考、移動、攻撃
 // ---------------------------------------------------------------------
 function zmHiddenSpot(minD, maxD, ahead) {
-  const sv = zmSv().filter(zmUp), N = zyNodes() || ydNodes() || NAV.nodes; if (!sv.length || !N.length) return null;
+  const sv = zmSv().filter(zmUp), N = zyNodes() || ydNodes() || qtNodes() || NAV.nodes; if (!sv.length || !N.length) return null;
   { const q = zyHordeSpot(); if (q) return q; }
   const obj = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   const objD = Math.min(...sv.map(s => Math.hypot(s.pos.x - obj.x, s.pos.z - obj.z)));
@@ -1561,6 +1565,7 @@ function zmAggro(z, s) {
 }
 // 開槍、腳步聲:附近的殭屍會被吸引過來
 function zmHear(src, pos, radius) {
+  if (qtHear(src, pos, radius)) return;                          // 第十三章:鐘聲蓋過槍聲
   const r = radius * 0.6;
   for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < r) zmAggro(z, src && src.team === 'CT' ? src : null);
 }
@@ -1587,6 +1592,7 @@ function zmPickTarget(z) {
     if (z.zkind === 'leaper' && s.zmPin) continue;
     let d = Math.hypot(s.pos.x - z.pos.x, s.pos.z - z.pos.z);
     if (s.zTk === 2) d += 7;   // 駕駛坐在車廂裡
+    if (s.zBd) d += 40;        // 已經上車的打不到
     if (s.downed) d += 4; if (s.zBile > t) d -= 30; if (z.zkind === 'leaper' && !s.downed) d -= 3;
     if (d < bd) { bd = d; best = s; }
   }
@@ -1595,11 +1601,11 @@ function zmPickTarget(z) {
 function zmSees(z, s) { return los(z.pos.x, z.pos.y + 1.6 * (z.zScale || 1), z.pos.z, s.pos.x, s.pos.y + (s.crouch || s.downed ? 0.7 : 1.4), s.pos.z); }
 function zmThink(z) {
   if (zmCine()) return;
-  const t = game.time, tg = ydLure(z) || zmPickTarget(z);
+  const t = game.time, tg = ydLure(z) || qtLure(z) || zmPickTarget(z);
   if (!tg) { z.zst = 'idle'; z.target = null; return; }
   const d = Math.hypot(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z);
   if (z.zst !== 'chase') {
-    if (d < 8 || tg.zBile > t || z.zkind !== 'common' || (d < 26 && zmSees(z, tg))) zmAggro(z, tg); else return;
+    if (qtOn() ? qtWakes(z, tg, d) : d < 8 || tg.zBile > t || z.zkind !== 'common' || (d < 26 && zmSees(z, tg))) zmAggro(z, tg); else return;
   }
   z.target = tg;
   z.see = d < 45 && zmSees(z, tg);
@@ -1672,7 +1678,7 @@ function zmZombie(z, dt) {
     }
   } else {
     // 閒晃:慢慢走一段,停一下
-    if (t > z.wanderT) { z.wanderT = t + rand(2, 6); z.wanderA = Math.random() < 0.45 ? null : rand(0, TAU); }
+    if (t > z.wanderT) { z.wanderT = t + rand(2, 6); z.wanderA = Math.random() < (qtOn() ? 0.85 : 0.45) ? null : rand(0, TAU); }
     if (z.wanderA != null) { wx = Math.sin(z.wanderA) * -1; wz = -Math.cos(z.wanderA); spd = K.walk; if (!areaFree(z.pos.x + wx * 0.8, z.pos.z + wz * 0.8, 0.4, z.pos.y)) z.wanderA = null; }
   }
   if (face == null && (wx || wz)) face = yawTo(wx, wz);
@@ -1836,7 +1842,7 @@ function zmDirector(dt) {
   // 零星殭屍
   if (t > ZM.ambT) {
     ZM.ambT = t + rand(1.5, 3);
-    const live = zmLive('common'), cap = Math.round(D.amb * (ZM.finEnd ? 0.5 : 1));
+    const live = zmLive('common'), cap = Math.round(D.amb * (ZM.finEnd ? 0.5 : qtQuiet() ? 1.6 : 1));
     if (live < cap) {
       const P = zmHiddenSpot(24, 55, true);
       if (P) for (let i = 0, n = Math.min(3, cap - live, 1 + (Math.random() * 3 | 0)); i < n; i++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, P, false)) break; }
@@ -2019,7 +2025,7 @@ function zmAdvance(N, by) {
     if (zmEvac(N.kind) && N.kind === 'truck' && cvOn()) cvBoardStart();
     else if (zmEvac(N.kind)) { ZM.finT0 = t; ZM.finEnd = t + (N.kind === 'truck' && zmCh().parked ? (zmCh().bruteAt ? 32 : 42) + 4 * zmScale(zmN()) : zmD().fin + (N.kind === 'heli' || N.kind === 'truck' ? 30 : N.kind === 'train' ? 20 : 15)); ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'bridge') { ZM.finT0 = t; ZM.finEnd = t + zxBridgeSec(); ZM.hordeT = t + 3; ZM.hordeLeft += Math.round(zmD().horde * 1.6); ZM.hordeSpot = null; if (cvOn()) cvBridgeStart(); }
-    zyAdvance(N, t); ydAdvance(N, t);
+    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t);
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
     if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
@@ -2032,7 +2038,7 @@ const zmNextTxt = st => { const nx = zmCh().story[st + 1]; return nx ? '下一�
 function zmAlarmOff() {
   const P = ZM.pts[ZM.stage];
   if (P && zmEvac(P.kind)) { zmHeliFx(); return; }
-  zmGateOpen(); if (P) { zyAlarmOff(P); ydAlarmOff(P); }
+  zmGateOpen(); if (P) { zyAlarmOff(P); ydAlarmOff(P); qtAlarmOff(P); }
   const S = zmCh().story[ZM.stage] || {}, o = S.off || ['警報停了', '{next}']; zmTalk(S.offTalk, true);
   HUD.center(o[0], o[1].replace('{next}', zmNextTxt(ZM.stage)), 4, '#a6f07a');
   Snd.play('pickup', { vol: 0.6 });
@@ -2046,7 +2052,7 @@ function zmStageFx(st, fin) {
   if (P.kind === 'alarm') { ZM.finEnd = fin; ZM.finT0 = game.time; const on = S.on || ['警報響了!', '撐住 {s} 秒']; HUD.center(on[0], on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff8a5a'); ZM.sirenT = 0; Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
   if (P.kind === 'boat') { ZM.finEnd = fin; ZM.finT0 = game.time; { const B = zmBoatTxt(); HUD.center(B.on[0], B.on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff6a4a'); } Snd.play('zScream', { vol: 0.8, rev: 0.4 }); return; }
   if (P.kind === 'bridge') { zxBridgeFx(fin); return; }
-  if (zyStageFx(P, fin, S) || ydStageFx(P, fin)) return;
+  if (zyStageFx(P, fin, S) || ydStageFx(P, fin) || qtStageFx(P, fin)) return;
   if (P.kind === 'truck' && cvOn()) { if (NET.client) cvBoardFx(); return; }
   if (P.kind === 'truck' && zmTruckTxt().on) { ZM.finEnd = fin; ZM.finT0 = game.time; const T = zmTruckTxt(); HUD.center(T.on[0], T.on[1].replace('{s}', Math.round(fin - game.time)), 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.5 }); return; }
   if (P.kind === 'truck') { ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('聯絡上軍方了!', `「撐住,車隊 ${Math.round(fin - game.time)} 秒後到!」 — 無線電的雜訊聲把屍群全引過來了,守住檢查站!`, 5, '#ff6a4a'); Snd.play('zScream', { vol: 0.8, rev: 0.5 }); return; }
@@ -2137,6 +2143,7 @@ function zmShowOver(win) {
   if (win && ZM.ch==='10') $('overSub').insertAdjacentHTML('beforeend','<p>11:58　軍卡開上往內陸的公路。收音機裡斷斷續續傳來陸軍的呼叫：「東岸營區，還有人嗎？」</p><p>江予伸手要回答，又停住了。那個聲音，和三天前霧港的廣播一模一樣。</p>');
   if (win && ZM.ch==='11') $('overSub').insertAdjacentHTML('beforeend','<p>17:46　纜車停在雲層上面。氣象站的門沒有鎖，桌上的無線電開著，旁邊放著一盞還溫熱的手提燈。</p><p>江予拿起燈，亮了兩下。山谷對面，乾掉的湖底，有上百盞燈同時亮了兩下。</p>');
   if (win && ZM.ch==='12') $('overSub').insertAdjacentHTML('beforeend','<p>05:50　履帶車停在北坡的林線旁。東邊的雲亮了。十九天來，整座島第一次沒有任何聲音叫你們留在屋裡。</p><p>江予把無線電打開，只有雜訊。過了很久，有個很小的聲音：「……這裡是外海救援隊，還有人在嗎？」江予沒有馬上回答，先聽了三次換氣。每一次，都不一樣。</p>');
+  if (win && ZM.ch==='13') $('overSub').insertAdjacentHTML('beforeend','<p>07:04　電車穿過隧道，海的味道從敞開的車窗吹進來。沒有人說話，也沒有人需要說話。</p><p>無線電亮了。「這裡是北岸碼頭。我們看到車燈了。」江予數著換氣，一次、兩次、三次。岑卻盯著月台的方向：碼頭上站滿了人，每一個，都摀著耳朵。</p>');
   if (win && ZM.ch==='9') $('overSub').insertAdjacentHTML('beforeend','<p>10:31　交通艇駛出霧區。長汐艦的檢疫官一個一個點名，每一聲「到」都只有一個人回答。</p><p>海纜斷掉的那一刻，霧港最後一支電話也安靜了。</p>');
   if (win && ZM.metro) $('overSub').insertAdjacentHTML('beforeend','<p>02:13　警衛室的時鐘停了。門外，又響起三聲敲擊。</p>');
   $('againBtn').disabled = NET.client; $('againBtn').textContent = NET.client ? '等待主機開始下一局…' : (ZM.nextCh ? '進入' + zmChOf(ZM.nextCh).tag : '再來一次') + (NET.host ? ' (所有人)' : '');
@@ -2257,6 +2264,7 @@ function zmBotFuel(b) {
 }
 // 直升機降落後:往直升機跑,到了就待著
 function zmBotHeli(b) {
+  if (bdOn()) return bdBot(b);
   if (!zmHeliLanded() || b.downed || b.zmPin) return false;
   const P = ZM.pts[ZM.pts.length - 1];
   if (zmHeliIn(b)) { b.curGoal = null; b.path = null; b.holdUntil = game.time + 1; return true; }
@@ -2682,7 +2690,7 @@ function zmOutroCam(dt) {
   const k = game.time - O.t0;
   if (k > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; }
   if (cvOn() && ZM.cv) { const C = ZM.cv; O.cx = O.cx || C.x + 19; camera.position.set(O.cx, 2.1, 75.6); camera.lookAt(C.x, 1.9, C.z); return true; }
-  if (O.kind === 'truck') { const g = ZM.truck ? ZM.truck.position : new V3(P.x, 1, P.z); if (CUR_MAP === 'yunling') camera.position.set(P.x - 4.2, P.y + 2.3, P.z - 3.4); else if (CUR_MAP === 'yunding') { camera.position.set(P.x + 23, P.y + 4.6, P.z - 13); { const k = Math.min(g.x, P.x + 12); camera.lookAt(k * 0.6 + YD_ANT[0] * 0.4, P.y + 5, g.z * 0.6 + YD_ANT[1] * 0.4); } return true; } else camera.position.set(P.x - 4, P.y + 3.2, P.z + 9); camera.lookAt(g.x, g.y + 1.4, g.z); return true; }
+  if (O.kind === 'truck') { const g = ZM.truck ? ZM.truck.position : new V3(P.x, 1, P.z); if (CUR_MAP === 'yunling') camera.position.set(P.x - 4.2, P.y + 2.3, P.z - 3.4); else if (CUR_MAP === 'yunding') { camera.position.set(P.x + 23, P.y + 4.6, P.z - 13); { const k = Math.min(g.x, P.x + 12); camera.lookAt(k * 0.6 + YD_ANT[0] * 0.4, P.y + 5, g.z * 0.6 + YD_ANT[1] * 0.4); } return true; } else if (CUR_MAP === 'jingcheng') { camera.position.set(P.x + 15, 2.5, P.z - 1.2); camera.lookAt(Math.min(g.x, P.x + 40), 1.9, g.z); return true; } else camera.position.set(P.x - 4, P.y + 3.2, P.z + 9); camera.lookAt(g.x, g.y + 1.4, g.z); return true; }
   if (O.kind === 'train') { const T = zmTrainDef(), g = ZM.train && ZM.train.mesh ? ZM.train.mesh.position : new V3(-48, 0, 24); camera.position.set(T.E[0] - 9, 1.9, T.dz + 6.5); camera.lookAt(g.x + 4, 1.4, (T.z1 + T.z2) / 2); return true; }
   if (O.kind === 'boat') { const b = P.boat ? P.boat.position : new V3(P.x, 0, P.z - 8); camera.position.set(P.x + 9, P.y + 4.5, P.z + 5); camera.lookAt(b.x, b.y + 1.5, b.z); return true; }
   const H = ZM.heli, g = H && H.mesh ? H.mesh.position : new V3(P.x, P.y + 3, P.z);
@@ -3087,7 +3095,7 @@ function zmHeliMesh(wreck) {
 }
 function zmHeliHost() {
   const H = ZM.heli, t = game.time; if (!H) return;
-  if (t >= H.leave && !H.gone) H.gone = true;
+  if (t >= H.leave && !H.gone) { bdLast(); H.gone = true; }
 }
 // 搭船撤離的字幕 (章節可以換成自己的船與台詞)
 const zmBoatTxt = () => Object.assign({ name: '巡邏艇', on: ['引擎發動了!', '巡邏艇要暖機 {s} 秒 — 引擎聲把屍群全引過來了,守住碼頭!'], hold: '引擎暖機中 {s} 秒 — 守住碼頭!', ready: ['引擎暖機完成!', '所有活著的隊友快上船 (站到巡邏艇旁的碼頭邊) — 30 秒後就開船'], outro: '巡邏艇駛出港口,身後的城市燒成一片火海…' }, zmCh().boatTxt);
@@ -3104,7 +3112,7 @@ function zmHeliFx() {
 }
 function zmHeliStart() { if (!ZM.heli) { zmHeliFx(); NET.ev({ t: 'zhe', t0: r2n(ZM.heli.t0) }); } }
 const zmHeliLanded = () => !!ZM.heli && game.time - ZM.heli.t0 >= zmLandT();
-function zmHeliIn(a) { if (cvOn()) return !!a.zTk; if (zmEvK() === 'train') return zmInTrain(a); const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
+function zmHeliIn(a) { if (cvOn()) return !!a.zTk; if (bdOn()) return !!a.zBd; if (zmEvK() === 'train') return zmInTrain(a); const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
 function zmBoatMesh() { zmMats(); const g = ckLaunch(); zmAddMesh(g); return g; }
 function zmHeliVis(dt) {
   const H = ZM.heli, P = ZM.pts[ZM.pts.length - 1]; if (!P) return;

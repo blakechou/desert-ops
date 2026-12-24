@@ -13,7 +13,7 @@ const zxCurK = () => (ZM.pts[ZM.stage] || {}).kind;
 const zxNextK = () => (ZM.pts[ZM.stage + 1] || {}).kind;
 
 function zxClear() {
-  zyClear(); cvClear(); ydClear();
+  zyClear(); cvClear(); ydClear(); qtClear(); bdClear();
   if (ZM.bridgeBox) { const i = boxes.indexOf(ZM.bridgeBox); if (i >= 0) { boxes.splice(i, 1); buildCollisionGrid(); } }
   for (const R of ZM.rocks || []) if (R.m) scene.remove(R.m);
   for (const a of actors) { a.zTur = -1; a.zAdrT = 0; a.zAdr = 0; a.rkWind = 0; }
@@ -300,6 +300,7 @@ function zxTruckTick(dt) {
   if (cvOn()) return;                                     // 第十章:js/convoy.js 自己畫
   if (CUR_MAP === 'yunling' && ZM.truck) { zyEndTick(); return; }
   if (CUR_MAP === 'yunding' && ZM.truck) { ydEndTick(dt); return; }
+  if (CUR_MAP === 'jingcheng' && ZM.truck) { qtEndTick(); return; }
   const P = ZM.pts[ZM.pts.length - 1], g = ZM.truck; if (!P || !g) return;
   const t = game.time, run = ZM.stage >= ZM.pts.length - 1;
   let x = P.x;
@@ -407,12 +408,12 @@ function zxRockBoom(p, R) {
 //  每一格 (主機 + 客人)
 // ---------------------------------------------------------------------
 function zxVis(dt) {
-  zyVis(); cvVis(dt); ydVis(dt);
+  zyVis(); cvVis(dt); ydVis(dt); qtVis(dt); bdVis();
   zxScreenFx(); zxGunVis(dt); zxRockTick(dt); zxExitDoorTick(dt);
   if (ZM.bridge && ZM.bridge.raised && !ZM.bridgeBox) zxBridgeBlock();
 }
 function zxHost(dt) {
-  zxGunHost(dt); zxBridgeHost(); zyHost(dt); cvHost(dt); ydHost(dt);
+  zxGunHost(dt); zxBridgeHost(); zyHost(dt); cvHost(dt); ydHost(dt); qtHost(dt); bdHost();
   const t = game.time;
   for (const s of zmSv()) if (s.zTur >= 0 && (!s.alive || s.downed)) zxGunLeave(s);
 }
@@ -445,7 +446,7 @@ function zxBotThink(b) {
   if (b.downed || b.zmPin) return false;
   if (zyBotThink(b)) return true;
   if (cvBot(b)) return true;
-  if (ydBot(b)) return true;
+  if (ydBot(b) || qtBot(b)) return true;
   const D = zxDef().zmBridge, siege = !!zmCh().siege && (ZM.stage === zmCh().siege - 1 || ZM.stage === zmCh().siege), gunStage = zxNextK() === 'bridge' || zxNextK() === 'flood' || siege;
   if (D && zxBridgeRun()) {
     if (b.zTur >= 0) { if (ZM.finEnd - t > zxBridgeSec() - 25) return false; zxGunLeave(b); }
@@ -501,7 +502,7 @@ function zxHudTop(top, curK) {
     const L = zxPartsLeft(), miss = Object.keys(L).map(k => ZX_PART[k][0] + (L[k] > 1 ? ' ×' + L[k] : '')).join('、');
     return `<b style="color:#ffd27a">修好軍用卡車 (${ZM.fuel.got}/${ZM.fuel.need})</b> · 還缺:${miss} · 雷達紅點是零件`;
   }
-  return ydHudTop(zyHudTop(top));
+  return qtHudTop(ydHudTop(zyHudTop(top)));
 }
 function zxHudBits(p, bits) {
   const t = game.time;
@@ -509,7 +510,7 @@ function zxHudBits(p, bits) {
   if (zxGunNear(p)) bits.push('<b style="color:#ffd27a">按 E 操作格林機槍</b>');
   if (zxAdrOn(p)) bits.push(`<b style="color:#ffe27a">腎上腺素 ${Math.ceil(p.zAdrT - t)} 秒</b>`);
   else if (p.zAdr > 0) bits.push(`<b style="color:#ffe27a">T</b> 腎上腺素 ×${p.zAdr}`);
-  zyHudBits(p, bits); cvHudBits(p, bits); ydHudBits(p, bits);
+  zyHudBits(p, bits); cvHudBits(p, bits); ydHudBits(p, bits); qtHudBits(p, bits); bdHudBits(p, bits);
   if (zxBridgeRun() && p.zTur < 0 && zxDef().zmBridge && p.pos.x < zxDef().zmBridge.gap[1]) bits.push('<span style="color:#ff8a6a">快過橋!</span>');
 }
 
@@ -518,11 +519,11 @@ function zxHudBits(p, bits) {
 // ---------------------------------------------------------------------
 function zxNet() {
   const B = ZM.bridge || {};
-  return [B.raised ? r2n(B.t0) : 0, (ZM.guns || []).map(G => [r2n(G.yaw), r2n(G.pitch), G.user ? G.user.nid : -1, G.firing ? 1 : 0, Math.round(G.heat * 100), G.over > game.time ? 1 : 0]), zyNet(), cvNet(), ydNet()];
+  return [B.raised ? r2n(B.t0) : 0, (ZM.guns || []).map(G => [r2n(G.yaw), r2n(G.pitch), G.user ? G.user.nid : -1, G.firing ? 1 : 0, Math.round(G.heat * 100), G.over > game.time ? 1 : 0]), zyNet(), cvNet(), ydNet(), bdNet(), qtNet()];
 }
 function zxFromNet(X) {
   if (!X) return;
-  zyFromNet(X[2]); cvFromNet(X[3]); ydFromNet(X[4]);
+  zyFromNet(X[2]); cvFromNet(X[3]); ydFromNet(X[4]); bdFromNet(X[5]); qtFromNet(X[6]);
   const B = ZM.bridge;
   if (B && X[0] && !B.raised) { B.raised = true; B.t0 = X[0]; zxBridgeBlock(); }
   (X[1] || []).forEach((q, i) => {
@@ -539,7 +540,7 @@ function zxRowIn(a, r) {
   if (a !== player || game.time > (a.zTurLock || 0)) { const g = r[13] == null ? -1 : r[13]; if (a === player && g < 0 && a.zTur >= 0) { const G = ZM.guns[a.zTur]; if (G && G.user && G.user !== player) HUD.hint(G.user.name + ' 正在操作這挺機槍', 1.5); } a.zTur = g; }
 }
 function zxNetIn(a, d) {
-  if (cvNetIn(a, d) || ydNetIn(a, d)) return true;
+  if (cvNetIn(a, d) || ydNetIn(a, d) || qtNetIn(a, d) || bdNetIn(a, d)) return true;
   if (d.t === 'zyf') { zyFlush(a); return true; }
   if (d.t === 'zad') { zxAdrUse(a); return true; }
   if (d.t === 'ztu') {
@@ -554,7 +555,7 @@ function zxNetIn(a, d) {
   return false;
 }
 function zxNetEv(d) {
-  if (zyNetEv(d) || cvNetEv(d) || ydNetEv(d)) return true;
+  if (zyNetEv(d) || cvNetEv(d) || ydNetEv(d) || qtNetEv(d)) return true;
   const A = i => actors[i] || null;
   if (d.t === 'zrw') { const z = A(d.i); if (z) { z.zAtkAt = game.time; zxRockHold(z); } return true; }
   if (d.t === 'zrk') { const z = A(d.i); if (z) zxRockDrop(z); zxRockAdd(new V3(...d.p), new V3(...d.v), z, false); return true; }
@@ -564,6 +565,7 @@ function zxNetEv(d) {
 // 任務物件:升橋鈕 (橋控室裡的紅色按鈕台)、停好的軍卡不用另外擺東西
 function zxActProp(P) {
   if (CUR_MAP === 'yunding' && ydActProp(P)) return true;
+  if (CUR_MAP === 'jingcheng' && qtActProp(P)) return true;
   if (P.kind === 'truck' && zmCh().parked && CUR_MAP !== 'yunling') { P.prop = null; P.hot = null; return true; }
   if (P.kind !== 'bridge') return false;
   const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.PI / 2;

@@ -75,7 +75,7 @@ MAPDEFS.yunding = {
 
 // 第十二章:山頂的發射塔就是「牠」的嘴。把避雷塔的接地切斷,讓下一道雷打進去
 const ZM_CHAPTER_12 = {
-  map: 'yunding', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: true, parked: true, bruteAt: 5, ease: 0.8, next: null, tbc: true,
+  map: 'yunding', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: true, parked: true, bruteAt: 5, ease: 0.8, next: '13',
   tag: '第十二章', name: '雪線以上', start: '雲頂纜車站', end: ['truck', '履帶車庫'], win: '整座島都安靜了',
   route: [['cp', '雲頂氣象站'], ['key', '觀測坪百葉箱'], ['fuel', '發電機房'], ['cp', '稜線避難小屋'], ['code', '發射室門禁'], ['radio', '有線電話'], ['sync', '避雷塔接地'], ['storm', '發射塔']],
   open: [['江予', '燈還是熱的。剛剛有人在這裡，看到我們才走的。'], ['江予', '山谷那邊的燈在動……它們在往上爬。先進氣象站，把門關好。']],
@@ -100,7 +100,7 @@ const ZM_CHAPTER_12 = {
     { goal: '到東邊車庫發動履帶車，守到引擎熱起來', act: '發動履帶車' },
   ],
   truckTxt: { name: '雪地履帶車', on: ['履帶車發動了!', '引擎凍住了，要 {s} 秒才熱得起來 — 山上剩下的全撲過來了!'], hold: '引擎暖機中 {s} 秒 — 守住車庫!',
-    board: '引擎熱了!所有活著的隊友快上車', ready: ['可以走了!', '所有活著的隊友快到履帶車旁 (黃圈) 上車 — 30 秒後就出發'], outro: '履帶車衝下北坡。身後的發射塔慢慢彎下腰，倒進雲裡。雪停了。' },
+    board: '引擎熱了!所有活著的隊友快上車', ready: ['可以走了!', '走到履帶車邊按 E 上車斗 — 30 秒後就出發'], outro: '履帶車衝下北坡。身後的發射塔慢慢彎下腰，倒進雲裡。雪停了。' },
   cine: ['17:46　雲頂。纜車停了，山下的水聲一點都聽不到。', '「那盞燈，是有人留給我們的。」'],
   intro: '找到火源，別凍死在暴風雪裡。切斷避雷塔的接地，讓雷打進發射塔。',
 };

@@ -96,7 +96,7 @@ function barrelHit(o, dmg, att) {
 }
 function barrelExplode(o) {
   if (o.dead) return;
-  o.dead = true; o.burn = 0;
+  o.dead = true; o.burn = 0; if (qtOn() && !NET.client) zmHear(null, o.pos, 90);
   NET.ev({ t: 'bxp', i: o.id });   // 不能叫 bx:那是 C4 爆炸
   barrelBoomFx(o);
   if (NET.client) return;

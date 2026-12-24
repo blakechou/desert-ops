@@ -190,7 +190,7 @@ function coopBot(Z, b) {
     const g = coopMan(I[0]);
     if (!i) {
       if (c.read !== b.nid + 1) { zmPuzUse(b); return true; }
-      if (wait > 1) { if (!coopOK(Z)) talk(`壓力表：紅 ${coopTgt(Z, 1)}、黃 ${coopTgt(Z, 2)}、藍 ${coopTgt(Z, 3)}`, 18); Z.told = Z.told || t; }
+      if (wait > 1) { if (!coopOK(Z)) talk(`${coopK('relay').tag[0]}：紅 ${coopTgt(Z, 1)}、黃 ${coopTgt(Z, 2)}、藍 ${coopTgt(Z, 3)}`, 18); Z.told = Z.told || t; }
       if (coopOK(Z) && wait > 3 && t > (Z.okT = Z.okT || t + 1.5)) { CHAT.bot(b, '三個都到位了，確認！'); zmPuzUse(b); } else if (!coopOK(Z)) Z.okT = 0;
     } else {
       if (g && !g.isBot) Z.told = Z.told || t + 4;         // 真人讀表:給他時間開口

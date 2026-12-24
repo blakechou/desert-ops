@@ -113,7 +113,7 @@ const Dread = (() => {
         const o = new THREE.Vector3(p.x, p.y + range(rng, minH, maxH), p.z), h = rayWorld(o, d, 5.5);
         if (!h || !h.n || Math.abs(h.n.y) > 0.25 || h.t < 0.65) continue;
         const x = o.x + d.x * h.t, y = o.y, z = o.z + d.z * h.t;
-        if (!farFromGoals(x, z, 1.7) || nearDoor(x, z, 1.35)) continue;
+        if (!farFromGoals(x, z, 1.7) || nearDoor(x, z, 1.35) || (MAPDEFS[CUR_MAP] && MAPDEFS[CUR_MAP].noWallDecal && MAPDEFS[CUR_MAP].noWallDecal(x, z))) continue;
         const qq = new THREE.Quaternion().setFromUnitVectors(PLUS_Z, h.n);
         q0.setFromAxisAngle(h.n, range(rng, -0.35, 0.35)); qq.premultiply(q0);
         out.push({ x: x + h.n.x * 0.018, y: y + h.n.y * 0.018, z: z + h.n.z * 0.018, q: qq, sx: 1, sy: 1, sz: 1 });

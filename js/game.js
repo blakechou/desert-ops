@@ -97,6 +97,7 @@ function moveActor(a, dt) {
   if (BSPW) { bspMoveActor(a, dt); return; }
   if (a.zRide && zyRideMove(a, dt)) return;   // 屍潮第十一章:在纜車車廂裡
   if (a.zTk && cvRideMove(a, dt)) return;     // 屍潮第十章:在軍卡上
+  if (a.zBd && bdRideMove(a, dt)) return;     // 屍潮結尾:已經上車
   if (CUR_MAP === 'normandy') ww2Wade(a);
   else if (CUR_MAP === 'somme') smMoveMod(a);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
@@ -423,7 +424,7 @@ function knifeHit(a, stab, k) {
 // ======================================================================
 function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
-  if (!v.alive || game.state === 'over' || v.zCaged || ((v.zRide || v.zTk === 2) && att && att.zkind)) return;   // zRide:纜車已經關門離站
+  if (!v.alive || game.state === 'over' || v.zCaged || ((v.zRide || v.zTk === 2 || v.zBd) && att && att.zkind)) return;   // zRide:纜車已經關門離站
   if (att && att !== v && !isEnemy(att, v)) { ffHit(v, att, dmg, wid); return; }   // 打到隊友:少量扣血 + 喊話 (acting.js)
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
@@ -552,7 +553,7 @@ function updateGrenades(dt) {
   }
 }
 function explodeHE(gr) {
-  const p = gr.pos; fxExplosion(p);
+  const p = gr.pos; fxExplosion(p); if (qtOn() && !NET.client) zmHear(gr.owner, p, 90);
   if (VEH.list.length) vehBlast(p, gr.owner);
   for (const o of BARREL.list) if (!o.dead) { const d = o.pos.distanceTo(p); if (d < 9) barrelHit(o, d < 4.5 ? 100 : 15, gr.owner); }
   Snd.play('explosion', { pos: p.clone(), vol: 1.2, range: 30, curve: 1.1, rev: 0.6, air: 90 });

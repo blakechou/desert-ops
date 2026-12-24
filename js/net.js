@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 32, PREFIX: 'dust15-mp-',
+  VER: 33, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -281,7 +281,7 @@ const NET = {
     const t = d.t;
     if (t === 'i') {
       if (!a.alive || d.tp !== a.tp) return;
-      if (a.zTk) { if (d.rl && a.zL) { a.zL.x = clamp(+d.rl[0] || 0, CV_BED.x0, CV_BED.x1); a.zL.z = clamp(+d.rl[1] || 0, -CV_BED.z, CV_BED.z); } } else a.pos.set(+d.x || 0, +d.y || 0, +d.z || 0); a.vel.set(+d.vx || 0, +d.vy || 0, +d.vz || 0);
+      if (a.zTk) { if (d.rl && a.zL) { a.zL.x = clamp(+d.rl[0] || 0, CV_BED.x0, CV_BED.x1); a.zL.z = clamp(+d.rl[1] || 0, -CV_BED.z, CV_BED.z); } } else if (a.zBd && a.zBl && bdOn()) { const q = bdDef().in; if (d.rl) { a.zBl.x = clamp(+d.rl[0] || 0, q[0], q[1]); a.zBl.z = clamp(+d.rl[1] || 0, q[2], q[3]); } } else a.pos.set(+d.x || 0, +d.y || 0, +d.z || 0); a.vel.set(+d.vx || 0, +d.vy || 0, +d.vz || 0);
       a.yaw = +d.yw || 0; a.pitch = +d.pt || 0;
       const c = !!d.c; if (c !== a.crouch) { a.crouch = c; a.height = c ? CROUCH_H : STAND_H; }
       a.onGround = !!d.g; a.zoom = d.zm | 0; a.inp = d;
@@ -665,7 +665,7 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, h: keys.KeyH || (TOUCH.on && keys.KeyE) ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined, rl: p.zTk && p.zL ? [r2(p.zL.x), r2(p.zL.z)] : undefined });
+      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, h: keys.KeyH || (TOUCH.on && keys.KeyE) ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined, rl: p.zTk && p.zL ? [r2(p.zL.x), r2(p.zL.z)] : p.zBd && p.zBl ? [r2(p.zBl.x), r2(p.zBl.z)] : undefined });
     }
   },
 

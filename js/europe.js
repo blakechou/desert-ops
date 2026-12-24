@@ -113,7 +113,7 @@ function euFacades(K) {
     const split = (p, e) => { while (p < e - 0.01) { let w = 6 + random() * 3.6; if (e - p - w < 5) w = e - p > 10 ? (e - p) / 2 : e - p; w = Math.min(w, e - p); lots.push([p, p + w]); p += w; } };
     if (church) { split(a0, EU_CHURCH[0]); split(EU_CHURCH[1], a1); euChurch(face((EU_CHURCH[0] + EU_CHURCH[1]) / 2, edge, nx, nz), { skin, triS, vRoof, spire, win, roseW, clockF, vee }); } else if (fc === '+x' && edge === -68 && a0 < -36 && a1 > -36) { split(a0, -36); split(-36, a1); } else split(a0, a1);
     for (const [p0, p1] of lots) {
-      const W = p1 - p0, pc = (p0 + p1) / 2, cx = side ? edge : pc, cz = side ? pc : edge;
+      const W = p1 - p0, pc = (p0 + p1) / 2, cx = side ? edge : pc, cz = side ? pc : edge; if (MAPDEFS[CUR_MAP].euSkip && MAPDEFS[CUR_MAP].euSkip(cx, cz)) continue;
       if (clean) { let roofed = 0; for (const q of [0.2, 0.5, 0.8]) { const t = p0 + W * q, e = edge + dir * 1.2; const X = side ? e : t, Z = side ? t : e; if (rayWorld(new V3(X, groundAt(X, Z, 2.2) + 1.2, Z), new V3(0, 1, 0), 14)) roofed++; } if (roofed > 1) continue; }   // 室內與棚下的牆保持原樣
       reseed(cx + nx * 0.4, cz + nz * 0.4); const F = face(cx, cz, nx, nz), { put, tr, bm, diag } = F;
       let T = pick(TYPES); if (T === last) T = TYPES[(TYPES.indexOf(T) + 1 + (random() * 3 | 0)) % TYPES.length]; if (W > 9.7 && (T === 'timber' || T === 'dutch')) T = random() < 0.5 ? 'haus' : 'stucco'; if (W < 3) T = 'stucco'; last = T;
@@ -200,6 +200,7 @@ function euFacades(K) {
     for (let p = a0 + 0.5; p < a1; p += 1) if (open(p, 1.5)) { F.tr(L(p), 0.3, 0.03, 1, 0.6, 0.07, 0xb4aa98, 0.75); F.tr(L(p), H - 0.1, 0.1, 1, 0.2, 0.3, o.trim); F.tr(L(p), H + 0.04, 0.16, 1, 0.09, 0.45, o.trim); }
     return Object.assign(F, { L });
   };
+  if (MAPDEFS[CUR_MAP].euHalls) { MAPDEFS[CUR_MAP].euHalls({ hall, face, skin, triS, vRoof, spire, win, roseW, clockF, vee, pedi, mans, label, chimney }); return; }   // 其他歐式地圖:自己的特別建築
   { // 飯店:兩層樓粉彩門面 + 孟莎式屋頂
     const F = hall('-z', 18, -14, 2, 6.6, [[-9, -6, 0, 2.9], [-13, -11, 1.0, 2.4], [-3.5, -1.5, 1.0, 2.4], [-13.5, -10.5, 4.6, 5.7], [-5, -2, 4.6, 5.7]], { kind: 'plaster', wall: 0xf0cf86, trim: 0xf3eee2 }), L = F.L;
     for (const p of [-8.9, -6.1, 0.6]) F.window('french', L(p), 5.0, 1.05, 1.85, { trim: 0xf3eee2, head: 'pedi' }); F.window('french', L(0.4), 1.75, 1.05, 1.7, { trim: 0xf3eee2, head: 'hood' });

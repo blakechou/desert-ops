@@ -155,7 +155,7 @@ function botThink(b) {
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
     const atv = war && e.veh && b.weapons[4] && b.weapons[4].def.type === 'rpg' && !b.veh;   // 工兵優先打車
     if ((br || war) && d > (knifeOnly ? 14 : atv ? 110 : brEngage(b))) continue;
-    if (zm && d > (e.zkind === 'common' ? 40 : 55)) continue;
+    if (zm && (d > (e.zkind === 'common' ? 40 : 55) || qtHold(e, d))) continue;
     if (knifeOnly && e.drop) continue;
     const dp = d + (e.downed ? 25 : 0) - (atv ? 45 : 0) - (e.zPin ? 40 : 0) - (zm && e.zkind && e.zkind !== 'common' ? 6 : 0);
     if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
