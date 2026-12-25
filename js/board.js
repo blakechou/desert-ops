@@ -1,6 +1,6 @@
 'use strict';
 // ======================================================================
-//  結尾上車 (第十一章的纜車、第十二章的履帶車、第十三章的電車)
+//  結尾上車 (第十一章的纜車、第十二章的履帶車、第十三章的電車、第十四章的船)
 //   車準備好之後:走到車邊碰到車門就會上車,或在 3.6 m 內按 E;在車上還可以走動、開槍,殭屍打不到
 //   隊友:電腦會自己跑過來上車,倒地的人只要車上有人就會被拉上去,出發前還在黃圈裡的也會一起帶走
 //   a.zBd = 0/1 在車上;a.zBl = { x, z } 站在車上的位置 (相對車子中心)
@@ -10,6 +10,7 @@ const BD_DEF = {
   yunling: { hx: 2.95, hz: 1.85, in: [-2.3, 2.3, -1.3, 1.3], y: 0.02, off: [0, -3.2], name: '纜車' },
   yunding: { hx: 3.4, hz: 1.75, in: [-2.35, -0.3, -0.95, 0.95], y: 1.88, off: [-1.4, -3], name: '履帶車' },
   jingcheng: { hx: 6.1, hz: 1.3, in: [-4.4, 4.4, -0.75, 0.75], y: 0.7, off: [0, -3], name: '電車' },
+  beian: { hx: 5.6, hz: 4, in: [-5.2, 5, -2.4, 3.1], y: 0.8, off: [0, 6.6], name: '船' },
 };
 const BD_R = 3.6, BD_PULL = 7.5;
 const bdDef = () => game.mode === 'zm' ? BD_DEF[CUR_MAP] : null;
@@ -41,7 +42,7 @@ function bdSeat(a) {                                       // 主機
 }
 function bdUse(a, k) {                                     // 主機
   const q = bdNear(a); if (!q || (k && k !== q)) return false;
-  if (q === 'in') { bdSeat(a); hintA(a, '上車了 — 等大家到齊就出發,可以在車上掩護隊友', 2.4); return true; }
+  if (q === 'in') { bdSeat(a); hintA(a, `上${CUR_MAP === 'beian' ? '船' : '車'}了 — 等大家到齊就出發,在上面可以掩護隊友`, 2.4); return true; }
   const D = bdDef(), g = ZM.truck.position; a.zBd = 0; a.zBl = null; a.bdOff = game.time + 4; a.bdIn = 0;
   a.pos.set(g.x + D.off[0], ZM.pts[ZM.pts.length - 1].y + 0.02, g.z + D.off[1]); a.vel.set(0, 0, 0); a.tp = (a.tp | 0) + 1; return true;
 }
@@ -83,7 +84,7 @@ function bdBot(b) {
 function bdVis() { if (!bdOn() || ZM.outro) return; for (const a of actors) if (a.zBd) { if (!a.alive) { a.zBd = 0; continue; } if (a !== player && NET.client && a.zBn) { a.zBl.x += (a.zBn.x - a.zBl.x) * 0.2; a.zBl.z += (a.zBn.z - a.zBl.z) * 0.2; } bdPlace(a); if (a.model && a !== player) a.model.position.copy(a.pos); } }
 function bdHudBits(p, bits) {
   if (!bdReady()) return; const k = bdNear(p), n = bdDef().name;
-  if (k === 'in') bits.unshift(`<b style="color:#9fe86a">按 E 上${n}</b>`); else if (k === 'out') bits.push(`<b style="color:#9fe86a">已上${n}</b> · 等隊友到齊 · E 下車`); else if (p.alive && !p.downed) bits.unshift(`<b style="color:#9fe86a">${n}在 ${Math.round(bdDist(p))} 公尺外 — 走到車邊上車</b>`);
+  if (k === 'in') bits.unshift(`<b style="color:#9fe86a">按 E 上${n}</b>`); else if (k === 'out') bits.push(`<b style="color:#9fe86a">已上${n}</b> · 等隊友到齊 · E 下${n === '船' ? '船' : '車'}`); else if (p.alive && !p.downed) bits.unshift(`<b style="color:#9fe86a">${n}在 ${Math.round(bdDist(p))} 公尺外 — 走到旁邊就會上去</b>`);
 }
 const bdNet = () => bdOn() ? bdList().map(a => [a.nid, r2n(a.zBl.x), r2n(a.zBl.z)]) : 0;
 function bdFromNet(X) {

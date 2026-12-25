@@ -329,7 +329,7 @@ const Dread = (() => {
     for (let i=0;i<bagP.length;i++){bagP[i].ry=bagP[i].yaw;bagP[i].sx=bagP[i].sz=range(rng,.9,1.08);bagP[i].sy=1;}
     for (let i=0;i<remP.length;i++){remP[i].ry=remP[i].yaw;remP[i].sx=remP[i].sy=remP[i].sz=range(rng,.8,1.25);}
     const sheetM = mat(std({color:0xb9b2a4,vertexColors:true,roughness:.96,side:THREE.DoubleSide}));
-    const bagM = mat(std({color:0x171a17,vertexColors:true,roughness:.78}));
+    const bagM = mat(std({color:0xf0f6ee,vertexColors:true,roughness:.78}));
     instances(sheetGeometry(),sheetM,sheetP); instances(bagGeometry(),bagM,bagP); instances(remainsGeometry(),bodyMat,remP);
     return bodyP.concat(sheetP, bagP, remP);
   }

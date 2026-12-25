@@ -50,13 +50,13 @@ function coopItems(P) {
   return out;
 }
 function coopTop(Z) {
-  if (Z.k === 'cart') return cartTop(Z);
+  if (Z.k === 'cart') return cartTop(Z); if (Z.k === 'guide') return gdTop(Z);
   const K = coopK(Z.k), I = Z.items, b = s => `<b style="color:#7ad8ff">${s}</b>`, who = c => { const a = coopMan(c); return a ? esc(a.name) : '<span style="color:#ff9a7a">缺人</span>'; };
   if (coopHold(Z)) return b(`${K.title}　${Math.floor(I[0].on || 0)} / ${K.need} 秒`) + '　' + I.map((c, i) => K.tag[i] + '：' + who(c)).join('　');
   if (Z.k === 'relay') {
     const v = [1, 2, 3].map(i => K.tag[i] + ' ' + I[i].read).join('　');
     if (coopMan(I[0]) === player) return `<b style="color:#ffd27a">目標：紅 ${coopTgt(Z, 1)}　黃 ${coopTgt(Z, 2)}　藍 ${coopTgt(Z, 3)}</b>　·　目前 ${v}　·　Enter 打字告訴隊友，到位後按 E 確認`;
-    return b(K.title) + `　目前 ${v}　·　讀表的人：${who(I[0])}`;
+    return b(K.title) + `　目前 ${v}　·　${K.tag[0]}：${who(I[0])}`;
   }
   const n = coopCuts(Z), me = player && player.alive && I.find(c => !c.read && coopAt(player, c)), left = I[0].on ? Math.max(0, Math.ceil(I[0].on - game.time)) : 0;
   return b(`${K.title}　${n} / 4`) + (left ? `　<b style="color:#ff9a7a">剩 ${left} 秒</b>` : '') + '　·　' + (me ? `<b style="color:#ffd27a">${coopClue(Z, me)}</b>` : '站到配線箱旁看線索');
@@ -67,9 +67,9 @@ function coopClue(Z, c) {
 }
 function coopLabel(Z, c) {
   const i = Z.items.indexOf(c), K = coopK(Z.k);
-  if (Z.k === 'cart') return K.tag[0];
+  if (Z.k === 'cart') return K.tag[0]; if (Z.k === 'guide') return K.tag[i];
   if (coopHold(Z)) return K.use;
-  if (Z.k === 'relay') return i ? `轉動${K.tag[i]}（目前 ${c.read}）` : c.on ? '確認壓力' : '讀壓力表';
+  if (Z.k === 'relay') return i ? `轉動${K.tag[i]}（目前 ${c.read}）` : c.on ? K.ok || '確認壓力' : K.read || '讀壓力表';
   return '剪斷 ' + K.tag[i];
 }
 function coopNear(Z, a) {
@@ -83,14 +83,14 @@ function coopFail(Z, a, s) {
 }
 function coopUse(Z, c, a) {
   const i = Z.items.indexOf(c), t = game.time;
-  if (Z.k === 'cart') return false;
+  if (Z.k === 'cart') return false; if (Z.k === 'guide') return gdUse(Z, i, a);
   if (t < (a.zCoopT || 0)) return false; a.zCoopT = t + 0.25;
   if (coopHold(Z)) { for (const o of Z.items) if (o.read === a.nid + 1) o.read = 0; c.read = a.nid + 1; }
   else if (Z.k === 'relay') {
     if (i) c.read = c.read % 4 + 1;
     else if (!c.read) { c.read = a.nid + 1; c.on = 1; }
     else if (coopOK(Z)) { zmPuzDone(); return true; }
-    else coopFail(Z, a, '壓力不對，安全閥洩壓了！再核對一次三個閥門。');
+    else coopFail(Z, a, coopK('relay').bad || '壓力不對，安全閥洩壓了！再核對一次三個閥門。');
   } else {
     if (coopTurn(Z) !== i) { for (const q of Z.items) q.read = 0; Z.items[0].on = 0; coopFail(Z, a, '剪錯順序，備援線路重新接通了！從起點重來。'); zmPuzSend(); return true; }
     if (!coopCuts(Z)) Z.items[0].on = t + coopLimit();
@@ -122,6 +122,7 @@ function coopHostTick(Z) {
   return true;
 }
 function coopTick(Z) {
+  if (Z.k === 'guide') { gdTick(Z); return; }
   if (!NET.client && !coopHostTick(Z)) return;
   const t = game.time;
   if (Z.k === 'cart') { cartTick(Z); return; }
@@ -161,7 +162,7 @@ function coopBuild(Z) {
 // 電腦隊友:補空的崗位,把只有自己看得到的資訊打字說出來;永遠留位置給站著的真人
 function coopBot(Z, b) {
   const t = game.time, up = coopUp(), hum = up.filter(a => !a.isBot), bots = up.filter(a => a.isBot), I = Z.items, K = coopK(Z.k);
-  if (Z.k === 'cart') return cartBot(Z, b, bots);
+  if (Z.k === 'cart') return cartBot(Z, b, bots); if (Z.k === 'guide') return gdBot(Z, b);
   const cap = hum.length ? Math.max(0, coopNeed(Z) - hum.length) : I.length;
   if (bots.indexOf(b) < 0 || bots.indexOf(b) >= cap) { b.zPuzGoal = null; return false; }   // 沒輪到的人不能佔著崗位
   const turn = Z.k === 'sever' ? coopTurn(Z) : -1, humAt = c => hum.some(a => coopAt(a, c));
@@ -307,7 +308,7 @@ function zmBlastTick() {
 // ---------------------------------------------------------------------
 //  劇情對白:無線電、廣播、錄音 (每台電腦依關卡進度各自播放)
 // ---------------------------------------------------------------------
-const TALK_COL = { 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a', 觀測員: '#ffd9a0' };
+const TALK_COL = { 老站長: '#e8c89a', 海燕號: '#a6f0b0', 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a', 觀測員: '#ffd9a0' };
 function zmTalk(lines, clear) { if (!lines) return; if (clear || !ZM.talk) ZM.talk = []; ZM.talk.push(...lines); }
 function zmTalkTick() {
   const el = zmEl('zmTalk', 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:6;pointer-events:none;max-width:min(680px,86vw);padding:8px 16px;border-radius:6px;background:rgba(8,12,15,.72);font:500 16px/1.5 "Microsoft JhengHei",system-ui,sans-serif;color:#fff;text-align:center;opacity:0;transition:opacity .25s'), t = game.time;

@@ -80,7 +80,7 @@ MAPDEFS.jingcheng = {
 
 // 第十三章:牠的嘴沒了,屍群改用耳朵聽。穿過這座城,要嘛安靜,要嘛等鐘響
 const ZM_CHAPTER_13 = {
-  map: 'jingcheng', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 7, ease: 0.82, next: null, tbc: true,
+  map: 'jingcheng', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 7, ease: 0.82, next: '14',
   tag: '第十三章', name: '靜城', start: '北麓城門外', end: ['truck', '末班電車'], win: '鐘聲留在身後',
   route: [['cp', '城門檢疫站'], ['key', '司鐘人的工作桌'], ['duo', '鐘樓絞盤'], ['cp', '中央市場'], ['relay', '歌劇院舞台'], ['show', '舞台留聲機'], ['cp', '站前廣場'], ['switch', '號誌樓']],
   open: [['江予', '（壓低聲音）履帶車沒油了。救援隊說，北岸碼頭有船，從這座城的電車站可以直達。'], ['岑', '小聲一點。塔倒了以後，牠沒有嘴了……牠們現在用耳朵找人。'], ['岑', '蹲著走，用刀。槍聲太多，整座城都會醒。']],

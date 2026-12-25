@@ -429,6 +429,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (att && att !== v && !isEnemy(att, v)) { ffHit(v, att, dmg, wid); return; }   // 打到隊友:少量扣血 + 喊話 (acting.js)
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
+  if (v.zkind) dmg *= bkHurt(v);                                // 第十四章:被燈照到的比較脆弱
   if (v.isLeader) dmg *= 0.4;                                   // 指揮官比較耐打
   const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed' && wid !== 'car' && wid !== 'veh';
   if (armored) {

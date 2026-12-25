@@ -406,7 +406,7 @@ function updatePlayer(dt) {
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.8 && d > 0.001 && Math.abs(p.pos.y - o.pos.y) < 1.5) { p.vel.x += dx / d * (0.8 - d) * 60 * dt; p.vel.z += dz / d * (0.8 - d) * 60 * dt; }
   }
-  if (!inVeh) moveActor(p, dt);
+  if (!inVeh) { if (bkOn()) bkMove(p, dt); else moveActor(p, dt); }
   // 武器操作
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !cine && (!down || game.mode === 'zm')) {
@@ -475,6 +475,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zyLeverNear(p)) { eEdge = false; zyUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && ydNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; ydUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && qtNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; qtUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && bkNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; bkUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }
@@ -849,7 +850,7 @@ function frame(now) {
   requestAnimationFrame(frame); frame.at = performance.now();
   if(game.state==='menu'||NET.loading){last=now;return;}
   fitView();
-  const rawDt = (now - last) / 1000, dt = Math.min(0.05, rawDt); last = now; frameDt = dt;
+  const rawDt = Math.max(0, now - last) / 1000, dt = Math.min(0.05, rawDt); last = Math.max(last, now);   // 背景代跑 (net.js) 會把 last 推到這一格之後,負的時間會讓所有人穿過地板 frameDt = dt;
   if (rawDt > 0 && rawDt < 0.25) PERF.ft += (rawDt - PERF.ft) * 0.04;
   PERF.fn++;
   if (PERF.fn % 30 === 0 && actors.length > 70) {
