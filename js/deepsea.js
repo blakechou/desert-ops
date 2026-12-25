@@ -7,18 +7,25 @@
 //   ZM.dq = { rm[] 每間艙的水, lk[] 每條通道上次注水的時間, V 畫面 };a.dqO = 氧氣 0~100 (主機計算)
 // ======================================================================
 const DQ_O2 = 30, DQ_FILL = 40, DQ_WMAX = 1.75, DQ_PATCH = 4, DQ_LKT = 11, DQ_LKCD = 40, DQ_BLAST = 4.2;
+const DQ_VT = 10, DQ_VR = 2.7;   // 熱泉:每 10 秒噴一次 (照遊戲時間算,大家同步)、範圍
 // 每間艙的出入口 [x, z, 往外的方向 x, z, 半寬, 水往外流多遠]
 const DQ_OUT = [
   [[-92, 0, -1, 0, 2, 7], [-60, 0, 1, 0, 2, 7], [-76, -16, 0, -1, 2, 7]],
   [[-46, 0, -1, 0, 2, 7], [-10, 0, 1, 0, 3, 7], [-28, -20, 0, -1, 2, 7]],
   [[-28, -34, 0, 1, 2, 7], [-46, -50, -1, 0, 2, 7]],
-  [[90, 0, -1, 0, 3, 7], [104, 18, 0, 1, 2, 7], [122, 0, 1, 0, 2, 7]],
+  [[90, 0, -1, 0, 3, 7], [104, 18, 0, 1, 2, 7], [122, 0, 1, 0, 2, 7], [120, -18, 0, -1, 2, 7]],
   [[104, 30, 0, -1, 2, 7], [130, 33, 1, 0, 3, 4]],
+  [[-92, -44, 1, 0, 2, 7]],
+  [[146, 0, -1, 0, 2, 7], [163, -18, 0, -1, 3, 7]],
+  [[122, -67, 1, 0, 3, 7], [120, -48, 0, 1, 2, 7]],
 ];
 const dqOn = () => game.mode === 'zm' && CUR_MAP === 'shenting' && !!ZM.dq;
 const dqLast = () => ZM.stage >= ZM.pts.length - 1;
 const dqBell = (x, z) => DQ_BELL.some(b => Math.hypot(b[0] - x, b[1] - z) < DQ_BELLR);
-const dqSea = a => dqOn() && dqIn(DQ_SEA, a.pos.x, a.pos.z);
+const dqSeaAt = (x, z, p = 0) => dqIn(DQ_SEA, x, z, p) || dqIn(DQ_TR, x, z, p);
+const dqSea = a => dqOn() && dqSeaAt(a.pos.x, a.pos.z);
+// 熱泉 i 現在的狀態:1 正在噴、0~1 快要噴 (發亮)、0 沒事
+const dqVent = i => { const k = (game.time + i * 3.7) % DQ_VT; return k < 1.8 ? 1 : k > DQ_VT - 1.7 ? (k - DQ_VT + 1.7) / 1.7 * 0.8 : 0; };
 // 這個位置的水有多高
 function dqWater(x, z) {
   if (!dqOn()) return 0; let w = 0;
@@ -56,14 +63,15 @@ function dqMuffle(on) { const V = ZM.dq && ZM.dq.V; if (!V || V.muf === on) retu
 // 還沒開的區域、注水通道、氣罩裡不生感染者;走過的艙不再從背後來太遠
 function dqSpawnBlock(n) {
   const s = ZM.stage | 0, x = n.x, z = n.z; if (s < dqNeed(x, z) || DQ_LOCK.some(L => dqIn(L.r, x, z, 1)) || dqBell(x, z)) return true;
-  if (dqIn(DQ_SEA, x, z, 1)) return s < 4 || s > 5; if (s >= 6) return x < 86; if (s >= 4) return true; return x > -12 && Math.abs(z) < 4;
+  if (dqIn(DQ_SEA, x, z, 1)) return s < 5 || s > 6; if (dqIn(DQ_TR, x, z, 1)) return s < 9 || s > 10;
+  if (s >= 11) return x < 86 || x > 136; if (s === 10) return z > -48; if (s === 9) return x < 146; if (s >= 7) return x < 86; if (s >= 5) return true; return x > -12 && Math.abs(z) < 4;
 }
 // 海床:從沙裡爬起來 (有霧,不需要完全躲在視線外)
 function dqSeaSpot(minD, maxD) {
-  if (!dqOn()) return null; const sv = zmSv().filter(zmUp); if (!sv.some(dqSea)) return null;
+  if (!dqOn()) return null; const sv = zmSv().filter(zmUp), w = sv.find(dqSea); if (!w) return null; const R = dqIn(DQ_TR, w.pos.x, w.pos.z) ? DQ_TR : DQ_SEA;
   for (let k = 0; k < 50; k++) {
-    const x = rand(7, 73), z = rand(-23, 23), d = Math.min(...sv.map(s => Math.hypot(s.pos.x - x, s.pos.z - z))); if (d < Math.min(minD, 17) || d > Math.min(maxD, 40) || dqBell(x, z) || !boxFree(x, z, 0.4, 0.1, 1.8)) continue;
-    const n = nearestNode(x, z, 0); if (!n || Math.hypot(n.x - x, n.z - z) > 2 || !dqIn(DQ_SEA, n.x, n.z)) continue; return { x: n.x, y: 0, z: n.z, mud: 1 };
+    const x = rand(R[0] + 3, R[2] - 3), z = rand(R[1] + 3, R[3] - 3), d = Math.min(...sv.map(s => Math.hypot(s.pos.x - x, s.pos.z - z))); if (d < Math.min(minD, 17) || d > Math.min(maxD, 40) || dqBell(x, z) || !boxFree(x, z, 0.4, 0.1, 1.8)) continue;
+    const n = nearestNode(x, z, 0); if (!n || Math.hypot(n.x - x, n.z - z) > 2 || !dqIn(R, n.x, n.z)) continue; return { x: n.x, y: 0, z: n.z, mud: 1 };
   } return null;
 }
 function dqRise(z) { z.stunT = Math.max(z.stunT || 0, game.time + 0.8); const k = z.zkind === 'common' && !z.zCrawl && Math.random() < 0.45 ? 1 : 0; dqRiseFx(z, k); NET.ev({ t: 'dqr', i: z.nid, k }); }
@@ -93,7 +101,7 @@ function dqSeated() {
   return out.length ? CAST.dqP = out : out;
 }
 const DQ_SEAT = [];   // [x, z, yaw]:朝著各自的控制台
-for (let i = 0; i < 4; i++) DQ_SEAT.push([103.6 + i * 1.6, -15.9, 0]); for (let i = 0; i < 3; i++) DQ_SEAT.push([96.4 + i * 1.6, -15.9, 0], [113.4 + i * 1.6, -15.9, 0], [95.4 + i * 1.6, 15.9, Math.PI], [112.9 + i * 1.6, 15.9, Math.PI], [119.9, 5.4 + i * 1.6, -Math.PI / 2]);
+for (let i = 0; i < 4; i++) DQ_SEAT.push([103.6 + i * 1.6, -15.9, 0]); for (let i = 0; i < 3; i++) DQ_SEAT.push([96.4 + i * 1.6, -15.9, 0], [111.8 + i * 1.6, -15.9, 0], [95.4 + i * 1.6, 15.9, Math.PI], [112.9 + i * 1.6, 15.9, Math.PI], [119.9, 5.4 + i * 1.6, -Math.PI / 2]);
 DQ_SEAT.push([119.9, -7.8, -Math.PI / 2], [119.9, -6.2, -Math.PI / 2], [106, 0.6, 0]);
 
 function shentingScene() {
@@ -108,7 +116,7 @@ function shentingScene() {
     for (const [ox, oz, dx, dz, hw, len] of DQ_OUT[i]) { const nx = -dz * hw, nz = dx * hw, fx = ox + dx * len, fz = oz + dz * len; quad([ox - nx, 1, oz - nz], [ox + nx, 1, oz + nz], [fx + nx, 0, fz + nz], [fx - nx, 0, fz - nz]); }
     const G0 = new THREE.BufferGeometry(); G0.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G0.setIndex(I); G0.computeVertexNormals(); { const N = G0.attributes.normal; for (let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); }
     const w = new THREE.Mesh(G0, wm); w.material.side = THREE.DoubleSide; w.visible = false; g.add(w);
-    const lamp = new THREE.MeshBasicMaterial({ color: 0x401008 }), H = [4.2, 8, 6.2, 6.2, 7.2][i]; for (const [x, z] of [[(x1 + x2) / 2 - 6, (z1 + z2) / 2], [(x1 + x2) / 2 + 6, (z1 + z2) / 2]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), lamp); b.position.set(x, H - 0.55, z); g.add(b); }
+    const lamp = new THREE.MeshBasicMaterial({ color: 0x401008 }), H = [4.2, 8, 6.2, 6.2, 7.2, 5.2, 6.4, 6.6][i]; for (const [x, z] of [[(x1 + x2) / 2 - 6, (z1 + z2) / 2], [(x1 + x2) / 2 + 6, (z1 + z2) / 2]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), lamp); b.position.set(x, H - 0.55, z); g.add(b); }
     const leaks = R.leak.map(([x, z, y, dx, dz]) => { const q = campaignGroup(g, x, y, z); q.rotation.y = Math.atan2(dx, dz); const c = new THREE.Mesh(new THREE.CircleGeometry(0.5, 9), blk); c.scale.set(1.5, 0.6, 1); c.position.z = 0.03; q.add(c); const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.55, 2.6, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfe6ea, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide })); jet.position.set(0, -0.75, 0.75); jet.rotation.x = -0.75; q.add(jet); const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.72, 32), new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.05 - y, 1.4); q.add(ring); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.4, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff8a4a, transparent: true, opacity: 0.35, depthWrite: false })); pole.position.set(0, 1.7 - y, 1.4); q.add(pole); q.visible = false; return { g: q, jet, ring, pole, at: new V3(x + dx * 1.4, 0, z + dz * 1.4), p: new V3(x + dx * 0.2, y, z + dz * 0.2), dx, dz }; });
     return { g, w, lamp, leaks };
   });
@@ -130,6 +138,8 @@ function shentingScene() {
   { const k = new THREE.Group(), or = ckPaint(0xd0521a, 0.25, 0.5, 0.7); for (const s of [-0.09, 0.09]) { ckCyl(k, 0.08, 0.08, 0.5, 'y', or, s, 0, 0, 12); ckCyl(k, 0.03, 0.05, 0.1, 'y', st, s, 0.3, 0, 8); } lb(k, 0.34, 0.05, 0.16, blk, 0, 0.12, 0); lb(k, 0.34, 0.05, 0.16, blk, 0, -0.14, 0); V.tankSrc = ckMerge(k); V.tanks = []; }
   // 它
   V.giant = dqGiant(); V.giant.visible = false; root.add(V.giant);
+  // 熱泉口的紅光
+  V.vents = DQ_VENT.map(([x, z]) => { const m = new THREE.SpriteMaterial({ map: ydGlow(), color: 0xff7a30, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2, fog: false }), s = new THREE.Sprite(m); s.position.set(x, 1.3, z); root.add(s); const r = new THREE.Mesh(new THREE.RingGeometry(DQ_VR - 0.16, DQ_VR, 40), new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.set(x, 0.06, z); root.add(r); return { s, m, r, on: 0 }; });
   // 氣罩裡的暖光、警示燈
   V.bl = [0, 1].map(() => { const l = new THREE.PointLight(0xc8fff0, 0, 13, 1.7); root.add(l); return l; }); V.al = new THREE.PointLight(0xff4028, 0, 26, 1.5); root.add(V.al);
   ZM.truck = dqSub(); root.add(ZM.truck); ZM.truckOff = 0; ZM.truckVis = null; dqEndTick();
@@ -213,11 +223,13 @@ function dqHost(dt) {
   Y.lk.forEach((s0, i) => { const k = t - s0; if (!s0 || k < 3.8 || k > 8.6 || t < ((Y.lkD || (Y.lkD = []))[i] || 0)) return; Y.lkD[i] = t + 0.4; const by = (Y.lkBy || [])[i], r = DQ_LOCK[i].r; for (const z of actors) if (z.zkind && z.alive && dqIn(r, z.pos.x, z.pos.z, 0.2)) applyDamage(z, by && by.alive ? by : null, z.zkind === 'common' ? 70 : 90, 'chest', '注水', 1, new V3(0, 1, 0)); });
   // 氣瓶
   while (Y.pop.length && Y.pop[0].t <= t) { const o = Y.pop.shift(); dqPopFx(o.p); NET.ev({ t: 'dqb', p: [r2n(o.p.x), r2n(o.p.y), r2n(o.p.z)] }); for (const a of actors) { if (!a.alive || a.isHostage) continue; const d = a.pos.distanceTo(o.p); if (d > DQ_BLAST) continue; const v = a.pos.clone().sub(o.p); v.y = 0.2; applyDamage(a, a.zkind ? o.a : null, (a.zkind ? 130 : 26) * (1 - d / DQ_BLAST * 0.6), 'chest', '氣瓶', 1, v.normalize()); } }
-  if (ZM.stage >= 8 && !Y.sunk) { Y.sunk = t; dqBreach(3, true); if (ZM.stage === 8) dqCrewUp(); }
+  // 熱泉:感染者傷得重,人只是燙傷
+  if (t > (Y.vT || 0) && sv.some(s => dqIn(DQ_TR, s.pos.x, s.pos.z))) { Y.vT = t + 0.45; DQ_VENT.forEach(([x, z], i) => { if (dqVent(i) < 1) return; for (const a of actors) if (a.alive && !a.isHostage && a.pos.y < 3 && Math.hypot(a.pos.x - x, a.pos.z - z) < DQ_VR && (a.zkind || !a.isBot)) applyDamage(a, null, a.zkind ? 42 : 7, 'chest', '熱泉', 1, new V3(0, 1, 0)); }); }
+  if (ZM.stage >= 12 && !Y.sunk) { Y.sunk = t; dqBreach(3, true); if (ZM.stage === 12) dqCrewUp(); }
 }
 function dqAdvance(N, t) {
   if (!dqOn()) return; const k = Math.ceil(zmN() / 4), R = (n, x) => Array.from({ length: n }, () => x);
-  if (N.kind === 'duo') zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo'])], 1.2, 3); if (N.kind === 'relay') zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
+  if (N.kind === 'duo') zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo'])], 1.2, 3); if (N.kind === 'relay' || N.kind === 'fuse' || N.kind === 'sever') zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
   if (N.kind === 'phase') zmLoot(ZM.pts[ZM.pts.length - 1], [...R(2 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 6);
   if (N.kind === 'phase') ZM.hordeLeft = Math.min(ZM.hordeLeft, Math.round(14 + 4 * zmScale(zmN())));   // 監聽室正在淹,別讓人衝不出去
   if (N.kind === 'truck') ZM.dq.nt = t + 11;
@@ -293,7 +305,7 @@ function phBot(Z, b) {
 function dqVis(dt) {
   if (!dqOn()) return; const Y = ZM.dq, V = Y.V, t = game.time, cp = camera.position, cine = zmCine(), out = ZM.outro && t - ZM.outro.t0 > 2.5; dqLockTick();
   // 海裡:濃霧、悶悶的聲音、氣泡與懸浮物
-  const sea = dqIn(DQ_SEA, cp.x, cp.z), bell = sea && dqBell(cp.x, cp.z), under = !cine && !ZM.outro && ((sea && !bell) || cp.y < dqWater(cp.x, cp.z)); V.fog += ((out ? 0 : cine ? 0 : under && !sea ? 2.4 : sea ? 1 : 0) - V.fog) * Math.min(1, dt * (out ? 9 : 2.6)); if (CUR_THEME) { scene.fog.density = CUR_THEME.fogD * (1 + 2.2 * V.fog); scene.fog.color.copy(FOG_COLOR).lerp(V.fc || (V.fc = new THREE.Color(0x14484e).convertSRGBToLinear()), clamp(V.fog, 0, 1)); if (out) { scene.fog.density = 0.0105; scene.fog.color.setRGB(0.006, 0.026, 0.031); } } dqMuffle(under || (out && !!V.o2));
+  const sea = dqSeaAt(cp.x, cp.z), bell = sea && dqBell(cp.x, cp.z), under = !cine && !ZM.outro && ((sea && !bell) || cp.y < dqWater(cp.x, cp.z)); V.fog += ((out ? 0 : cine ? 0 : under && !sea ? 2.4 : sea ? 1 : 0) - V.fog) * Math.min(1, dt * (out ? 9 : 2.6)); if (CUR_THEME) { scene.fog.density = CUR_THEME.fogD * (1 + 2.2 * V.fog); scene.fog.color.copy(FOG_COLOR).lerp(V.fc || (V.fc = new THREE.Color(0x14484e).convertSRGBToLinear()), clamp(V.fog, 0, 1)); if (out) { scene.fog.density = 0.0105; scene.fog.color.setRGB(0.006, 0.026, 0.031); } } dqMuffle(under || (out && !!V.o2));
   if ((sea || out) && nearCam(cp, 1)) { if (Math.random() < dt * 26) PS.soft.spawn(new V3(cp.x + rand(-9, 9), cp.y + rand(-1.5, 4), cp.z + rand(-9, 9)), new V3(rand(-0.15, 0.15), rand(-0.22, -0.05), rand(-0.15, 0.15)), [0.55, 0.72, 0.7], rand(3, 5), 0.02, 0.03, 0.5, 0, 0); }
   if (under && player && player.alive && t > (V.br || 0)) { V.br = t + 3.1; Snd.play('dqBreath', { vol: 0.55 }); V.bub = t + 1.2; } if (V.bub && t > V.bub && under && Math.random() < 0.5) { if (t > V.bub + 1) V.bub = 0; const f = fwd(camera.rotation.y, 0); PS.soft.spawn(new V3(cp.x + f.x * 0.7 + rand(-0.35, 0.35), cp.y - 0.35, cp.z + f.z * 0.7 + rand(-0.35, 0.35)), new V3(rand(-0.2, 0.2), rand(1, 1.8), rand(-0.2, 0.2)), [0.8, 0.95, 1], rand(0.6, 1.1), 0.02, 0.06, 0.6, 0, 0.5); }
   for (const a of actors) if (a !== player && a.alive && a.model && dqSea(a) && Math.random() < dt * 1.6 && nearCam(a.pos, 22)) PS.soft.spawn(new V3(a.pos.x, a.pos.y + 1.6, a.pos.z), new V3(rand(-0.2, 0.2), rand(0.9, 1.6), rand(-0.2, 0.2)), [0.75, 0.92, 0.95], rand(0.9, 1.6), 0.04, 0.12, 0.55, 0, 0.3);
@@ -317,11 +329,12 @@ function dqVis(dt) {
     if (!z.dqTank || !z.alive || !z.model.visible || !nearCam(z.pos, 40)) continue; const T = V.tanks[n] || (V.tanks[n] = V.root.add(V.tankSrc.clone()) && V.root.children[V.root.children.length - 1]); n++; T.visible = true; const f = fwd(z.yaw, 0); T.position.set(z.pos.x - f.x * 0.2, z.model.position.y + 1.28, z.pos.z - f.z * 0.2); T.rotation.set(0, z.yaw, 0);
   } for (; n < V.tanks.length; n++) V.tanks[n].visible = false;
   // 最近的兩個氣罩有光;監聽員
-  const B = DQ_BELL.slice().sort((a, b) => Math.hypot(a[0] - cp.x, a[1] - cp.z) - Math.hypot(b[0] - cp.x, b[1] - cp.z)); V.bl.forEach((l, i) => { l.position.set(B[i][0], 3.6, B[i][1]); l.intensity = cp.x > -14 && cp.x < 92 ? 1.7 : 0; }); V.crew.visible = ZM.stage < 8 && cp.x > 70;
-  // 它游過去:拿到識別卡時從南邊的大窗外,海纜接通時從頭頂
-  if (V.stg !== ZM.stage) { if (V.stg >= 0 && (ZM.stage === 2 || ZM.stage === 5)) V.it = { t0: t + (ZM.stage === 2 ? 2.2 : 1.5), k: ZM.stage }; V.stg = ZM.stage; }
+  const B = DQ_BELL.slice().sort((a, b) => Math.hypot(a[0] - cp.x, a[1] - cp.z) - Math.hypot(b[0] - cp.x, b[1] - cp.z)); V.bl.forEach((l, i) => { l.position.set(B[i][0], 3.6, B[i][1]); l.intensity = dqSeaAt(cp.x, cp.z, 16) ? 1.7 : 0; }); V.crew.visible = ZM.stage < 12 && cp.x > 70;
+  V.vents.forEach((Q, i) => { const [x, z] = DQ_VENT[i], k = dqVent(i), near = Math.hypot(x - cp.x, z - cp.z) < 60; Q.s.visible = Q.r.visible = near; if (!near) return; Q.s.scale.setScalar(1.6 + 3.4 * k); Q.m.opacity = 0.22 + 0.7 * k; Q.r.material.opacity = k > 0 ? 0.35 + 0.4 * k : 0; if (k === 1) { for (let q = 0; q < 2; q++) PS.soft.spawn(new V3(x + rand(-0.3, 0.3), 1.1, z + rand(-0.3, 0.3)), new V3(rand(-1.1, 1.1), rand(4, 8), rand(-1.1, 1.1)), q ? [0.85, 0.8, 0.7] : [0.2, 0.22, 0.22], rand(0.8, 1.5), 0.3, 1.5, 0.5, -0.05, 1.4); if (!Q.on) Snd.play('dqSpray', { pos: new V3(x, 1, z), vol: 1, rate: 0.6, range: 26 }); } else if (Math.random() < dt * 5) PS.soft.spawn(new V3(x, 1.1, z), new V3(rand(-0.2, 0.2), rand(0.8, 1.6), rand(-0.2, 0.2)), [0.75, 0.9, 0.92], rand(0.9, 1.6), 0.05, 0.16, 0.5, 0, 0.3); Q.on = k === 1; });
+  // 它游過去:拿到識別卡時從南邊的大窗外,海纜接通、沉艦通電時從頭頂,剪斷饋線時從擴音機房的窗外
+  if (V.stg !== ZM.stage) { if (V.stg >= 0 && [4, 6, 10, 11].includes(ZM.stage)) V.it = { t0: t + (ZM.stage === 4 ? 2.2 : 1.5), k: ZM.stage }; V.stg = ZM.stage; }
   if (V.it && !ZM.outro) {
-    const g = V.giant, k = t - V.it.t0, T = 15; if (k > T) { V.it = null; g.visible = false; } else if (k > 0) { if (!g.visible) { g.visible = true; Snd.play('bkSong', { vol: 0.75, rate: 0.45, rev: 0.9 }); Snd.play('dqCreak', { vol: 0.9, rev: 0.7, rate: 0.7 }); shake = Math.max(shake, 0.3); } const u = k / T; if (V.it.k === 2) { g.position.set(-100 + 190 * u, 5.5, 41); g.rotation.set(0, 0, 0); g.userData.eye.scale.y = sst(0.12, 0.3, u); } else { g.position.set(120 - 200 * u, 15.5, 4); g.rotation.set(0, Math.PI, 0); g.userData.eye.scale.y = 1; } dqSwim(g, t); if (V.it.k === 5) shake = Math.max(shake, 0.12); }
+    const g = V.giant, k = t - V.it.t0, T = 15; if (k > T) { V.it = null; g.visible = false; } else if (k > 0) { if (!g.visible) { g.visible = true; Snd.play('bkSong', { vol: 0.75, rate: 0.45, rev: 0.9 }); Snd.play('dqCreak', { vol: 0.9, rev: 0.7, rate: 0.7 }); shake = Math.max(shake, 0.3); } const u = k / T; if (V.it.k === 4 || V.it.k === 11) { g.position.set((V.it.k === 4 ? -100 : 32) + 190 * u, 5.5, V.it.k === 4 ? 41 : -106); g.rotation.set(0, 0, 0); g.userData.eye.scale.y = sst(0.12, 0.3, u); } else { g.position.set((V.it.k === 6 ? 120 : 250) - 200 * u, V.it.k === 6 ? 15.5 : 18, V.it.k === 6 ? 4 : -60); g.rotation.set(0, Math.PI, 0); g.userData.eye.scale.y = 1; } dqSwim(g, t); if (V.it.k === 6 || V.it.k === 10) shake = Math.max(shake, 0.12); }
   } else if (!ZM.outro) V.giant.visible = false;
   if (t > (V.cr || 0)) { if (V.cr && !sea && !cine && inGame()) Snd.play('dqCreak', { vol: rand(0.25, 0.5), rate: rand(0.7, 1.1), rev: 0.8 }); V.cr = t + rand(18, 34); }
   phDraw(ZM.puz && ZM.puz.k === 'phase' ? ZM.puz : null); dqBar(under, sea);
