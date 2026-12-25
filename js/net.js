@@ -118,6 +118,7 @@ const NET = {
   pingOf(a) { const v = this.host ? (a === player ? 0 : a.netm ? a.netm.rtt : -1) : a.ping; return v === 0 ? '主機' : v > 0 ? v : '—'; },
   async hostRoom() {
     if (this.role || this.peer || this.opening) return;
+    Snd.resume();   // 趁這次點擊解開瀏覽器的靜音限制,之後才放得出進房提示音
     if (game.state === 'boot') { this.status('請等遊戲載入完成再建立房間', true); return; }
     if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
     this.name = this.nameVal();
@@ -145,6 +146,7 @@ const NET = {
   },
   async joinRoom(code) {
     if (this.role || this.peer || this.opening) return;
+    Snd.resume();
     if (game.state === 'boot') { this.status('請等遊戲載入完成再加入房間', true); return; }
     if (typeof Peer === 'undefined') { this.status('連線元件載入失敗,請確認網路後重新整理', true); return; }
     code = (code || '').trim().toUpperCase();
@@ -215,6 +217,8 @@ const NET = {
     c.on('close', () => this.drop(m));
     c.on('error', () => this.drop(m));
   },
+  // 有人進房:提示音,遊戲中再加一行提示 (大廳直接看得到名單)
+  greet(name) { Snd.chime(); if (inGame()) HUD.hint(name + ' 進入了房間', 2.5); },
   drop(m) {
     const i = this.members.indexOf(m); if (i < 0) return;
     this.members.splice(i, 1); VOICE.hangup(m);
@@ -272,7 +276,7 @@ const NET = {
       if (this.members.length >= 9) { this.sendTo(m.conn, { t: 'rej', s: '房間已滿 (最多 10 人)' }); setTimeout(() => m.conn.close(), 500); return; }
       let name = String(d.name || '玩家').slice(0, 12); while (name === this.name || this.members.some(x => x.name === name)) name += '2';
       m.name = name; m.team = !this.cooperative() && d.team === 'T' ? 'T' : 'CT'; m.skin = d.skin | 0; m.ok = true;
-      this.members.push(m); this.lobbyCast();
+      this.members.push(m); this.lobbyCast(); this.greet(name);
       return;
     }
     if (!m.ok) return;
@@ -407,7 +411,7 @@ const NET = {
     if (d.t === 'pt') { if (!d.i) this.parts = ''; this.parts += d.s; if (d.i === d.n - 1) { const s = this.parts; this.parts = ''; this.clientRecv(JSON.parse(s)); } return; }
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
-    if (t === 'lob') { const first=!this.set; this.lobby = d.list || []; this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); if(first)VOICE.start(); return; }
+    if (t === 'lob') { const first=!this.set, old = new Set(this.lobby.map(x => x.name)), came = first ? null : (d.list || []).find(x => !x.me && !old.has(x.name)); this.lobby = d.list || []; if (came) this.greet(came.name); this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); if(first)VOICE.start(); return; }
     if (VOICE.clientRecv(d)) return;
     if (t === 'cm') { CHAT.show(String(d.n || '').slice(0, 24), d.tm, CHAT.clean(d.s), !!d.q); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }

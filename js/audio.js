@@ -242,6 +242,15 @@ const Snd = {
   },
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); },
   suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); },
+  // 有人進房的提示音:兩個往上的鈴聲,不經過 3D 定位;同時進來好幾個人只響一次
+  chime() {
+    const c = this.ctx, now = performance.now(); if (!c || c.state !== 'running' || now - (this.chimeT || -1e4) < 400) return; this.chimeT = now;
+    this.setVol(+$('vol').value);
+    [[659.3, 0], [987.8, 0.13]].forEach(([f, d]) => { for (const [k, v] of [[1, 0.3], [2, 0.07], [3, 0.025]]) {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + 0.01 + d; o.frequency.value = f * k;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7 / k); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.75);
+    } });
+  },
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; },
   // 室內殘響:密集的早期反射 + 約 0.6 秒的短尾音
   makeRoomIR() {
