@@ -60,6 +60,29 @@ function gpuSweep() {
   if (GPUMEM.map !== CUR_MAP || GPUMEM.t.size > 450) { for (const t of [...GPUMEM.t]) if (!tx.has(t)) { t.dispose(); nt++; } GPUMEM.map = CUR_MAP; }
   return [ng, nt];
 }
+// 同樣的事分成小段做 (朋友進場時用):每段最多約 50 毫秒就讓出來,畫面和連線不會停住。go() 回傳 false 就中止
+async function gpuWarmSlow(go) {
+  const jobs = [], tex = new Set(), seen = new Set();
+  for (const S of [scene, vmScene]) {
+    let cur = null; const part = Object.create(S); part.traverse = f => f(cur);   // 只編譯指定的物件,燈光與霧仍用整個場景的
+    S.traverse(o => {
+      let fresh = false;
+      for (const m of [].concat(o.material || [])) {
+        const k = [m.uuid, o.isInstancedMesh ? 1 + !!o.instanceColor : 0, o.isSkinnedMesh ? 1 : 0, o.receiveShadow ? 1 : 0].join();   // 同一個材質用在不同種類的物件上,著色器不一樣
+        if (!seen.has(k)) { seen.add(k); fresh = true; }
+        for (const k2 of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) { const t = m[k2]; if (t && t.isTexture && t.image) tex.add(t); }
+      }
+      if (fresh) jobs.push(() => { cur = o; renderer.setRenderTarget(POST.ok ? (POST.rtS && POST.aoOn !== false ? POST.rtS : POST.rt) : null); renderer.compile(part, camera); renderer.setRenderTarget(null); });
+    });
+  }
+  for (const t of tex) jobs.push(() => renderer.initTexture(t));
+  for (let i = 0; i < jobs.length;) {
+    const t0 = performance.now();
+    while (i < jobs.length && performance.now() - t0 < 50) { try { jobs[i](); } catch (e) { renderer.setRenderTarget(null); } i++; }
+    if (!await go(i / jobs.length)) return false;
+  }
+  return true;
+}
 // 開局先把整張地圖會用到的著色器編好、貼圖傳好,不要等到轉彎第一次看到才做 (會頓一下)
 function gpuWarm() {
   try {

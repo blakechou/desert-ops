@@ -846,8 +846,8 @@ function autoRes(raw) {
   else { A.bad = 0; if (ft < 1 / 57 && A.lv > 0 && now > (A.hold2 || 0)) { if (++A.good >= 12) { A.good = 0; A.upAt = now; autoResSet(A.lv - 1); } } else A.good = 0; }
 }
 function frame(now) {
-  requestAnimationFrame(frame);
-  if(game.state==='menu'){last=now;return;}
+  requestAnimationFrame(frame); frame.at = performance.now();
+  if(game.state==='menu'||NET.loading){last=now;return;}
   fitView();
   const rawDt = (now - last) / 1000, dt = Math.min(0.05, rawDt); last = now; frameDt = dt;
   if (rawDt > 0 && rawDt < 0.25) PERF.ft += (rawDt - PERF.ft) * 0.04;

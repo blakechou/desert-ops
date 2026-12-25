@@ -72,7 +72,7 @@ class VMHand {
     const geo = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['normal', 3], ['uv', 2]]) { const a = new Float32Array(N * s); let o = 0; for (const g of G) if (g) { a.set(g.attributes[k].array, o); o += g.attributes[k].array.length; } geo.setAttribute(k, new THREE.BufferAttribute(a, s)); }
     const I = new Uint16Array(N * 4), W = new Float32Array(N * 4); let o = 0; G.forEach((g, i) => { if (g) for (let k = 0; k < g.attributes.position.count; k++, o++) { I[o * 4] = i; W[o * 4] = 1; } });
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4));
-    const m = charMat(team, si).clone(); m.skinning = true; const sk = new THREE.SkinnedMesh(geo, m); sk.frustumCulled = false; sk.add(root); sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); flip.add(sk);
+    const m = handMat(team, si).clone(); m.skinning = true; const sk = new THREE.SkinnedMesh(geo, m); sk.frustumCulled = false; sk.add(root); sk.updateMatrixWorld(true); sk.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); flip.add(sk);
     this.arm = vmDynArm(0.031, 0.047, team, si); this.arm.frustumCulled = false; this.sh = new V3();
     this.p = new V3(); this.q = new THREE.Quaternion(); this.c = CURL.open.slice();
   }

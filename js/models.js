@@ -464,10 +464,13 @@ function clothShader(sh) {
 function buildCharacterMaterials() {
   for (const team of ['CT', 'T', 'H']) CHAR[team] = new Array(SKINS[team].length);   // 出場時由 charMat 建立並快取
 }
-function makeCharMat(sk, team) {
-  const t = genCharAtlas(sk, team), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.81, envMapIntensity: 0.5 });
+function makeCharMat(sk, team, only) {
+  const t = genCharAtlas(sk, team, only), m = std({ map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.81, envMapIntensity: 0.5 });
   m.onBeforeCompile = clothShader; m.customProgramCacheKey = () => 'cloth'; return m;
 }
+// 第一人稱的手:人物用真人模型時,整張人物貼圖用不到,只算手套、護具、袖子 (整張要算 1.5 秒以上,進場會停住)
+const HAND_MAT = {};
+function handMat(team, si) { const L = CHAR[team], k = team + si; return L[si] || HAND_MAT[k] || (HAND_MAT[k] = makeCharMat(SKINS[team][si], team, [ATL.glove, ATL.gear, ATL.shirt])); }
 function charMat(team, si) { const L = CHAR[team]; return L[si] || (L[si] = makeCharMat(SKINS[team][si], team)); }
 const PART = (geo, r, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => ({ geo, r, m: new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz)) });
 const cylG = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
@@ -846,7 +849,7 @@ function vmHands(id, team, si) {
       arm(new V3(L.x - 0.01, L.y - 0.04, L.z + 0.045), new V3(-0.24, -0.36, L.z + 0.42), 0.033, 0.045);
     }
   }
-  const mesh = new THREE.Mesh(mergeParts(P), charMat(team, si)); return mesh;
+  const mesh = new THREE.Mesh(mergeParts(P), handMat(team, si)); return mesh;
 }
 // 前臂 + 袖子:沿 +z、長 1,每格由 VMH.arms 從手腕拉到手肘
 function vmDynArm(r1, r2, team, si) {
@@ -854,7 +857,7 @@ function vmDynArm(r1, r2, team, si) {
   const I4 = new THREE.Matrix4(), P = [
     { geo: loft([ring(-0.012, r1 * 0.85), ring(0.0, r1 + 0.003), ring(0.035, r1 + 0.006), ring(0.06, r1 + 0.004)], 16), r: 'glove', m: I4 },
     { geo: loft([ring(0.05, r1 + 0.002), ring(0.07, r1 + 0.009), ring(0.11, r1 + 0.008), ring(0.45, r2 * 1.04), ring(0.75, r2 * 1.08), ring(1.05, r2 * 1.12)], 18), r: 'shirt', m: I4 }];
-  return new THREE.Mesh(mergeParts(P), charMat(team, si));
+  return new THREE.Mesh(mergeParts(P), handMat(team, si));
 }
 // 二戰士兵握刀的手:真手模型,虎口朝刀尖
 const KNP = { p: [0.02, 0.028, 0.04], palm: [-0.85, 0.5, 0], f: [-0.4, -0.7, -0.55], c: 'fist', e: [0.2, -0.1, 0.4] };

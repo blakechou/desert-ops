@@ -11,7 +11,8 @@ const TEXSCALE = { wall: 3, wall2: 3, concrete: 3, trim: 3, crate: 0, container:
 
 function pbr(t, o = {}) { return std(Object.assign({ map: t.map, normalMap: t.normalMap || null, roughnessMap: t.roughnessMap || null, roughness: 1 }, o)); }
 // 烘焙一次斑駁、水痕及細砂，牆面用世界高度控制牆腳的受潮範圍。
-function facadeWear() {
+function facadeWear() {   // 開機時算一次就好,之後共用 (重算要 1 秒,進場會停住)
+  if (facadeWear.fn) return facadeWear.fn;
   const n = 256, data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const i = (y * n + x) * 4, u = x / n, v = y / n;
@@ -24,7 +25,7 @@ function facadeWear() {
   wear.wrapS = wear.wrapT = THREE.RepeatWrapping;
   wear.generateMipmaps = true; wear.minFilter = THREE.LinearMipmapLinearFilter;
   wear.magFilter = THREE.LinearFilter; wear.needsUpdate = true;
-  return shader => {
+  return facadeWear.fn = shader => {
     shader.uniforms.wearMap = { value: wear };
     shader.vertexShader = 'varying vec3 vFacade;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vFacade = (modelMatrix * vec4(position, 1.0)).xyz;`);

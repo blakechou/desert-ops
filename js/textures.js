@@ -563,10 +563,11 @@ function fabricPhoto(k) {
   m /= N * N;
   return (FABRIC[k] = { N, d, m, at(u, v, rep = 1) { const x = ((u * rep * N) % N + N) % N | 0, y = ((v * rep * N) % N + N) % N | 0, j = (y * N + x) * 4; const r = d[j] / 255, g = d[j + 1] / 255, b = d[j + 2] / 255; return { rgb: [r, g, b], k: (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) / m }; } });
 }
-function genCharAtlas(sk, team = 'CT') {
+function genCharAtlas(sk, team = 'CT', only = null) {   // only:只算這幾塊 (第一人稱的手不需要臉、褲子、靴子)
   const S = ATL_S, c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
   const bump = new Float32Array(S * S).fill(0.5), bumpOn = new Uint8Array(S * S);
   const fill = (rect, fn, bumpy) => {
+    if (only && !only.includes(rect)) return;
     const [x0, y0, w, h] = rect;
     const cloth = rect === ATL.shirt || rect === ATL.pants;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -623,9 +624,9 @@ function genCharAtlas(sk, team = 'CT') {
   fill(ATL.pants, gore(fabric(sk.pants, 21), 23), true);
   fill(ATL.vest, webbing(sk.vest, 1) || ((u, v, x, y) => { const cc = sk.vest, band = (y % 16) < 10 ? 1 : 0.72, st = ((y % 16) === 1 || (y % 16) === 8) && (x % 6 < 3) ? 0.7 : 1, n = 0.85 + 0.25 * fbm(u, v, 8, 3, 31), k = band * st * n; return [cc[0] * k, cc[1] * k, cc[2] * k]; }), true);
   // 低強度皮膚細節，避免把血跡與眼窩烘成凸起的形狀。
-  fill(ATL.head,headWrap(sk,team));
+  if(!only)fill(ATL.head,headWrap(sk,team));
   const [hx,hy,hw,hh]=ATL.head;
-  for(let y=8;y<hh-8;y++)for(let x=8;x<hw-8;x++){
+  if(!only)for(let y=8;y<hh-8;y++)for(let x=8;x<hw-8;x++){
     const i=(hy+y)*S+hx+x;
     bump[i]=.5+.012*Math.sin(x*31.13+y*46.71+Math.sin(x*y));
     bumpOn[i]=1;

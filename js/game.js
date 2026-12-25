@@ -424,6 +424,7 @@ function knifeHit(a, stab, k) {
 // ======================================================================
 function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (NET.client) { if (v === player && wid === 'fall' && v.alive) NET.send({ t: 'fa', d: Math.round(dmg) }); return; }
+  if (v.netm && v.netm.ready === false && performance.now() - v.netm.ldT < 60000) return;   // 朋友還在載入,不能還手:先不受傷
   if (!v.alive || game.state === 'over' || v.zCaged || ((v.zRide || v.zTk === 2 || v.zBd) && att && att.zkind)) return;   // zRide:纜車已經關門離站
   if (att && att !== v && !isEnemy(att, v)) { ffHit(v, att, dmg, wid); return; }   // 打到隊友:少量扣血 + 喊話 (acting.js)
   if (v.spawnProt > game.time && game.mode === 'war') return;

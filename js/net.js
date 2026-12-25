@@ -7,11 +7,11 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 33, PREFIX: 'dust15-mp-',
+  VER: 34, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
-  nid: 0, gid: 0, snapT: 0, inT: 0, pingT: 0, lastSlotT: 0, applying: false, worker: null,
+  nid: 0, gid: 0, sq: 0, iq: 0, kb: '', fast: null, loading: null, loadTok: 0, w: null, snapT: 0, inT: 0, pingT: 0, lastSlotT: 0, applying: false, worker: null,
   get active() { return !!this.role; },
   get host() { return this.role === 'host'; },
   get client() { return this.role === 'client'; },
@@ -130,7 +130,9 @@ const NET = {
       if (this.role) return;                                   // 重新連上配對服務也會觸發 open
       this.role = 'host'; this.code = code; ROOMS.newKey(); this.startWorker(); this.ui(); this.showLobby(true); VOICE.start();
       // 心跳:15 秒沒有任何訊息就當作斷線,角色交還電腦
-      this.hb = setInterval(() => { ROOMS.tick(); const now = performance.now(); for (const m of this.members.slice()) if (now - (m.lastRx || now) > 15000) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
+      let hb0 = performance.now();
+      this.hb = setInterval(() => { ROOMS.tick(); const now = performance.now(), froze = now - hb0 > 4000; hb0 = now;   // 自己剛停住過 (載入地圖):訊息還在排隊,先不要判定對方斷線
+        for (const m of this.members.slice()) if (froze) m.lastRx = now; else if (now - (m.lastRx || now) > (m.ready === false ? 90000 : 15000)) { try { m.conn.close(); } catch (e) { /* 忽略 */ } this.drop(m); } }, 1000);
     });
     peer.on('connection', c => this.onConn(c));
     peer.on('call', c => VOICE.onCall(c));
@@ -155,8 +157,10 @@ const NET = {
     peer.on('open', () => {
       const c = peer.connect(this.PREFIX + code, { reliable: true, serialization: 'json' });
       c.on('open', () => {
-        clearTimeout(to); this.role = 'client'; this.hostConn = c; this.code = code; this.lastRx = performance.now();
-        this.hb = setInterval(() => { this.send({ t: 'pi', c: performance.now() }); if (performance.now() - this.lastRx > 15000) this.lost('主機沒有回應,連線中斷了'); }, 1000);
+        clearTimeout(to); this.role = 'client'; this.hostConn = c; this.code = code; this.lastRx = performance.now(); this.world(); this.iq = 0;
+        this.fast = WIRE.lane(c, d => { if (this.hostConn === c && !this.loading) this.onFast(d); });
+        let hb0 = performance.now();
+        this.hb = setInterval(() => { const now = performance.now(); if (now - hb0 > 4000 || this.loading) this.lastRx = now; hb0 = now; this.send({ t: 'pi', c: now }); if (now - this.lastRx > 15000) this.lost('主機沒有回應,連線中斷了'); }, 1000);
         c.send({ t: 'hello', v: this.VER, name: this.name, team: optVal('team'), skin: +optVal('skin') });
         this.lobby = [{ name: this.name, team: optVal('team'), me: 1 }]; this.status('正在同步房間…');
       });
@@ -169,7 +173,7 @@ const NET = {
   leave() {
     VOICE.stop();
     if (this.host) ROOMS.unlist();
-    const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false;
+    const p = this.peer; this.peer = null; this.role = null; this.hostConn = null; this.started = false; this.fast = null; this.loadTok++; this.loading = null; WIRE.bar('');
     for (const m of this.members) if (m.actor) this.toBot(m.actor, true);
     this.members = []; this.lobby = []; this.set = null; this.ing = false; KeyArt.show(optVal('mode'));
     if (p) try { p.destroy(); } catch (e) { /* 忽略 */ }
@@ -179,17 +183,23 @@ const NET = {
   },
   lost(msg) {
     if (!this.client) return;
-    this.leave();
-    if (inGame() || game.state === 'over') backToMenu();
+    const mid = !!this.loading; this.leave(); HUD.center('', '', 0);
+    if (mid || inGame() || game.state === 'over') backToMenu();
     this.status(msg, true);
   },
 
   // ---------------- 傳送 ----------------
   sendTo(c, m) { try { if (c && c.open) c.send(m); } catch (e) { /* 忽略 */ } },
+  // 可能很大的訊息 (開局、第一次完整狀態):連線元件單筆上限 16 KB,超過會斷線,所以切開送
+  sendBig(c, m) {
+    const s = JSON.stringify(m); if (s.length < 5000) { this.sendTo(c, m); return; }
+    const n = Math.ceil(s.length / 4000); for (let i = 0; i < n; i++) this.sendTo(c, { t: 'pt', i, n, s: s.slice(i * 4000, i * 4000 + 4000) });
+  },
   send(m) { if (this.client) this.sendTo(this.hostConn, m); },
-  ev(m) { if (this.host) for (const x of this.members) if (x.started) this.sendTo(x.conn, m); },
-  toA(a, m) { if (this.host && a && a.netm && a.netm.started) this.sendTo(a.netm.conn, m); },
-  hintTeam(team, s, d) { if (player && player.team === team) HUD.hint(s, d); for (const x of this.members) if (x.started && x.team === team) this.sendTo(x.conn, { t: 'hi', s, d }); },
+  // 事件之後一定跟著一次狀態更新 (dirty):朋友收到事件後,要等到下一次狀態才會重新套用,不會被舊狀態蓋回去
+  ev(m) { if (this.host) for (const x of this.members) if (x.started) { x.dirty = 1; if (m.t === 'rd') this.sendBig(x.conn, m); else this.sendTo(x.conn, m); } },
+  toA(a, m) { if (this.host && a && a.netm && a.netm.started) { a.netm.dirty = 1; this.sendTo(a.netm.conn, m); } },
+  hintTeam(team, s, d) { if (player && player.team === team) HUD.hint(s, d); for (const x of this.members) if (x.started && x.team === team) { x.dirty = 1; this.sendTo(x.conn, { t: 'hi', s, d }); } },
   lobbyCast() {
     if (!this.host) return;
     const list = this.hostList().map(x => Object.assign({}, x, { me: 0 })), set = this.settingsText(), ing = inGame() ? 1 : 0;
@@ -199,7 +209,8 @@ const NET = {
 
   // ---------------- 主機:成員 ----------------
   onConn(c) {
-    const m = { conn: c, name: '?', team: 'CT', skin: -1, actor: null, started: false, rtt: 0, ok: false };
+    const m = { conn: c, name: '?', team: 'CT', skin: -1, actor: null, started: false, rtt: 0, ok: false, iq: 0 };
+    c.on('open', () => { m.fast = WIRE.lane(c, d => { if (m.ok && typeof d === 'string') this.hostRecv(m, JSON.parse(d)); }); });
     c.on('data', d => { try { this.hostRecv(m, d); } catch (e) { console.error(e); } });
     c.on('close', () => this.drop(m));
     c.on('error', () => this.drop(m));
@@ -238,8 +249,8 @@ const NET = {
   },
   sendStart(m) {
     if (!m.actor) return;
-    this.sendTo(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, zr: game.mode === 'zm' ? zmNetStart() : undefined, wr: game.mode === 'war' && WAR.flags.length ? warNetStart() : undefined, dr: m.actor.drop || null });
-    m.started = true;
+    this.sendBig(m.conn, { t: 'st', map: CUR_MAP || 'dust', mode: game.mode, wins: game.wins, gt: game.time, st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], you: m.actor.nid, ro: this.roster(), br: game.mode === 'br' && BR.plane ? brNetStart() : undefined, zr: game.mode === 'zm' ? zmNetStart() : undefined, wr: game.mode === 'war' && WAR.flags.length ? warNetStart() : undefined, dr: m.actor.drop || null });
+    m.started = true; m.ready = false; m.ldT = performance.now(); m.base = m.bme = null;
   },
   toBot(a, quiet) {
     a.isBot = true; a.isRemote = false; a.netm = null; a.inp = null; a.skill = DIFF[game.diff] || DIFF.normal;
@@ -276,10 +287,12 @@ const NET = {
     }
     if (d.t === 'pi') { this.sendTo(m.conn, { t: 'po2', c: d.c }); return; }
     if (d.t === 'rtt') { m.rtt = d.ms | 0; return; }
+    if (d.t === 'rdy') { m.ready = true; m.base = m.bme = null; m.dirty = 1; return; }   // 朋友載入完成:從這裡開始送,第一次送完整狀態
     if (d.t === 'cm') { CHAT.fromMember(m, d); return; }
     const a = m.actor; if (!a || !m.started || !inGame()) return;
     const t = d.t;
     if (t === 'i') {
+      if (d.q <= m.iq) return; m.iq = d.q;                       // 快的通道不保證順序:舊的丟掉
       if (!a.alive || d.tp !== a.tp) return;
       if (a.zTk) { if (d.rl && a.zL) { a.zL.x = clamp(+d.rl[0] || 0, CV_BED.x0, CV_BED.x1); a.zL.z = clamp(+d.rl[1] || 0, -CV_BED.z, CV_BED.z); } } else if (a.zBd && a.zBl && bdOn()) { const q = bdDef().in; if (d.rl) { a.zBl.x = clamp(+d.rl[0] || 0, q[0], q[1]); a.zBl.z = clamp(+d.rl[1] || 0, q[2], q[3]); } } else a.pos.set(+d.x || 0, +d.y || 0, +d.z || 0); a.vel.set(+d.vx || 0, +d.vy || 0, +d.vz || 0);
       a.yaw = +d.yw || 0; a.pitch = +d.pt || 0;
@@ -295,7 +308,7 @@ const NET = {
       let err;
       if (!canBuyNow(a)) err = !inBuyZone(a) ? '你不在購買區內' : '購買時間已過';
       else err = t === 'b' ? buy(a, String(d.id)) : buyAmmo(a, d.s ? 1 : 0, false);
-      this.sendTo(m.conn, { t: 'br', id: t === 'b' ? d.id : 'ammo', e: err || null });
+      m.dirty = 1; this.sendTo(m.conn, { t: 'br', id: t === 'b' ? d.id : 'ammo', e: err || null });
       return;
     }
     if (game.mode === 'war' && warNetIn(a, d)) return;
@@ -357,21 +370,33 @@ const NET = {
   hostTick(dt) {
     if (!this.members.length) return;
     this.pingT -= dt;
-    this.snapT += dt; if (this.snapT < 0.05) return; this.snapT = 0;
-    const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
-    const A = actors.map(a => {
-      const w = curW(a), f = (a.alive ? 1 : 0) | (a.crouch ? 2 : 0) | (a.onGround ? 4 : 0) | (a.reloading ? 8 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0) | (a.drop === 'plane' ? 512 : a.drop === 'fall' ? 1024 : a.drop === 'chute' ? 2048 : 0) | (a.downed ? 4096 : 0) | (a.reviving ? 8192 : 0);
-      return [r2(a.pos.x), r2(a.pos.y), r2(a.pos.z), r3(a.yaw), r3(a.pitch), f, a.hp, w ? w.def.id : '', a.money | 0, a.kills | 0, a.deaths | 0, a.armor | 0, a.tp | 0, a.netm ? a.netm.rtt : a === player ? 0 : -1];
+    this.snapT += dt; if (this.snapT < 0.05) return; this.snapT = Math.min(this.snapT - 0.05, 0.02);
+    const live = this.members.filter(m => m.started && m.actor && m.ready); if (!live.length) return;
+    const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, q = ++this.sq, V = islandMode() ? vehNet() : null;
+    const [rows, vr] = WIRE.collect(q, V), P = WIRE.H.rows;
+    const A = actors.map((a, i) => {
+      const w = curW(a), f = (a.alive ? 1 : 0) | (a.planting ? 16 : 0) | (w && w.sil ? 32 : 0) | (a.rescued ? 64 : 0) | (a.hasKit ? 128 : 0) | (a.helmet ? 256 : 0) | (a.drop === 'plane' ? 512 : a.drop === 'fall' ? 1024 : a.drop === 'chute' ? 2048 : 0) | (a.downed ? 4096 : 0) | (a.reviving ? 8192 : 0);
+      return [f, a.hp, w ? w.def.id : '', a.money | 0, a.kills | 0, a.deaths | 0, a.armor | 0, a.tp | 0, a.netm ? a.netm.rtt : a === player ? 0 : -1, P[i][6]];
     });
-    const I = items.map(it => [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0]);
-    const Gr = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
+    const I = {}; for (const it of items) I[it.nid] = [it.nid, it.kind, it.id, r2(it.pos.x), r2(it.pos.y), r2(it.pos.z), it.w && it.w.sil ? 1 : 0, it.w ? it.w.clip : 0, it.w ? it.w.res : 0];
+    const G = grenades.map(g => [g.gid, g.type, r2(g.pos.x), r2(g.pos.y), r2(g.pos.z)]);
     const b = bomb, B = [b.state, r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.carrier ? b.carrier.nid : -1, b.defuser ? b.defuser.nid : -1, b.explodeAt || 0, b.defuseStart || 0, b.defuseEnd || 0, b.site || '', b.item ? b.item.nid : -1];
-    const base = { t: 's', gt: r3(game.time), st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, G: Gr, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: islandMode() ? vehNet() : undefined, W: game.mode === 'war' ? warNet() : undefined, Z: game.mode === 'zm' ? zmNet() : undefined };
-    for (const m of this.members) {
-      if (!m.started || !m.actor) continue;
-      const a = m.actor;
-      base.me = { w: a.weapons.map(w => w ? [w.def.id, w.clip, w.res, w.sil ? 1 : 0, w.burst ? 1 : 0] : 0), n: [a.nades.he, a.nades.flash, a.nades.smoke], ns: a.nadeSel, s: a.slot, nv: a.nvg ? 1 : 0 };
-      this.sendTo(m.conn, Object.assign({}, base, { me: base.me }));
+    const Vs = {}; for (const r of V || []) { const c = r.slice(); for (const k of WIRE.VM) c[k] = 0; Vs[r[0]] = c; }   // 會動的欄位走快的通道
+    const S = JSON.parse(JSON.stringify({ st: game.state, rd: game.round, sc: [game.score.CT, game.score.T], fe: game.freezeEnd, re: game.roundEnd, be: game.buyEnd, ts: game.tSite, A, I, b: B, z: game.mode === 'br' ? brZoneNet() : undefined, V: V ? Vs : undefined, W: game.mode === 'war' ? warNet() : undefined, Z: game.mode === 'zm' ? zmNet() : undefined }));
+    const now = performance.now(), gt = game.time, buf = WIRE.pack(q, gt, now, rows, G.length || vr.length ? JSON.stringify([G, vr]) : ''), memo = new Map(); let txt = null;
+    for (const m of live) {
+      const a = m.actor, dc = m.conn.dataChannel;
+      if (!dc || dc.bufferedAmount < 49152) {                      // 這位朋友塞車時先不送,通了再一次送最新的差異
+        const me = JSON.parse(JSON.stringify({ w: a.weapons.map(w => w ? [w.def.id, w.clip, w.res, w.sil ? 1 : 0, w.burst ? 1 : 0] : 0), n: [a.nades.he, a.nades.flash, a.nades.smoke], ns: a.nadeSel, s: a.slot, nv: a.nvg ? 1 : 0 }));
+        if (!memo.has(m.base)) memo.set(m.base, m.base ? WIRE.diff(m.base, S) : S);
+        const p = memo.get(m.base), pm = m.bme ? WIRE.diff(m.bme, me) : me;
+        if (p !== undefined || pm !== undefined || m.dirty || q % 20 === 0) {
+          const old = m.base && m.base.A, pr = []; S.A.forEach((r, i) => { if (!old || !old[i] || old[i][9] !== r[9]) pr.push([i, P[i]]); });
+          this[m.base ? 'sendTo' : 'sendBig'](m.conn, { t: 's', q, gt: r3(gt), p, me: pm, P: pr.length ? pr : undefined }); m.base = S; m.bme = me; m.dirty = 0;
+        }
+      }
+      if (WIRE.up(m.fast)) WIRE.push(m.fast, buf);
+      else if (!dc || dc.bufferedAmount < 16384) this.sendTo(m.conn, { t: 'f', b: txt || (txt = WIRE.b64(buf)) });
     }
   },
 
@@ -379,6 +404,7 @@ const NET = {
   clientRecv(d) {
     if (!d || typeof d !== 'object') return;
     this.lastRx = performance.now();
+    if (d.t === 'pt') { if (!d.i) this.parts = ''; this.parts += d.s; if (d.i === d.n - 1) { const s = this.parts; this.parts = ''; this.clientRecv(JSON.parse(s)); } return; }
     const t = d.t, A = i => (i >= 0 ? actors[i] : null) || null;
     if (t === 'rej') { this.status(d.s, true); this.leave(); this.status(d.s, true); return; }
     if (t === 'lob') { const first=!this.set; this.lobby = d.list || []; this.set = d.set || {}; if(this.set.br || this.set.mode==="戰爭模式")prepareTerrain(); this.ing = !!d.ing; this.ui(); if(first&&!inGame())this.showLobby(true); if(first)VOICE.start(); return; }
@@ -386,8 +412,11 @@ const NET = {
     if (t === 'cm') { CHAT.show(String(d.n || '').slice(0, 24), d.tm, CHAT.clean(d.s), !!d.q); return; }
     if (t === 'po2') { const ms = Math.round(performance.now() - d.c); this.send({ t: 'rtt', ms }); return; }
     if (t === 'st') { this.onStart(d); return; }
+    if (this.loading && !this.loading.run) { if (t !== 's' && t !== 'f') this.loading.q.push(d); return; }   // 載入中:事件先排隊,載入完照順序補上
     if (!this.started) return;
-    if (t === 's') { this.onSnap(d); return; }
+    if (t === 's') { this.onSlow(d); return; }
+    if (t === 'f') { this.onFast(WIRE.unb64(d.b)); return; }
+    this.w.ok = false;                                             // 事件剛改了狀態:等主機下一次狀態來了再套用
     if (t === 'ro') { this.onRoster(d.ro); return; }
     if (t === 'sh') { const a = A(d.a); if (!a || a === player || !a.alive) return; this.weap(a, d.w, d.s); const w = curW(a); if (!w) return; const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; a.punchY = a.punchP = 0; w.clip = 99; shootOnce(a, w); a.yaw = y0; a.pitch = p0; a.animShot = game.time; return; }
     if (t === 'kn') { const a = A(d.a); if (!a || a === player) return; { const cw = curW(a); if (!cw || cw.def.type !== 'knife') this.weap(a, 'knife'); } const y0 = a.yaw, p0 = a.pitch; a.yaw = d.y; a.pitch = d.p; knifeAttack(a, !!d.s); a.yaw = y0; a.pitch = p0; return; }
@@ -438,7 +467,7 @@ const NET = {
       return;
     }
   },
-  dropGren(gid) { const i = grenades.findIndex(g => g.gid === gid); if (i >= 0) { scene.remove(grenades[i].mesh); grenades.splice(i, 1); } },
+  dropGren(gid) { this.w.gone.add(gid); const i = grenades.findIndex(g => g.gid === gid); if (i >= 0) { scene.remove(grenades[i].mesh); grenades.splice(i, 1); } },
   weap(a, id, sil) {
     const d = WEAPONS[id]; if (!d) return;
     let w = a.weapons[d.slot]; if (!w || w.def !== d) w = a.weapons[d.slot] = { def: d, clip: 99, res: 0, sil: false, burst: false };
@@ -456,28 +485,89 @@ const NET = {
       if (a.zkind) { zmInitLook(a, skin); zmInitSeed(a, i); }
     });
   },
-  onStart(d) {
-    if (ZM.weather) zmClear();
-    this.started = true;
-    $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide'); this.showLobby(false);
-    game.mode = d.mode; game.map = d.map; game.wins = d.wins;
-    game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
-    prepareView();
-    setWorld('builtin'); loadBuiltinMap(d.map); cityDress(); buildRadarImage();
-    for (const a of actors) scene.remove(a.model);
-    actors = []; this.makeActors(d.ro);
-    player = actors[d.you]; player.isBot = false; player.isRemote = false; player.tp = -1; game.team = player.team; player.model.visible = false;
-    clearDecals(); clearRoundObjects(); resetSpectator();
-    VM.build(player.team, player.skin);
-    game.time = d.gt; game.state = d.st === 'menu' ? 'freeze' : d.st; game.round = d.rd; game.score = { CT: d.sc[0], T: d.sc[1] }; game.paused = false;
-    camera.fov = 74; camera.updateProjectionMatrix();
-    Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
-    showHUD(true); $('deadInfo').classList.add('hide');
-    if (game.mode === 'war') { brHideWorld(); warClientStart(d.wr); HUD.center('已加入戰爭模式', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, '#ffcf6a'); }
-    else if (game.mode === 'zm') { brHideWorld(); zmClientStart(d.zr); for (const a of actors) if (a.zkind) a.model.visible = false; HUD.center('已加入屍潮求生', '點一下畫面開始操作 · 和隊友一起抵達撤離點', 4, '#a6f07a'); }
-    else if (game.mode === 'br') { brHideWorld(); brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
-    else { brHideWorld(); HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72'); }
+  // 進場:分段載入,中間讓畫面更新、讓訊息送得出去
+  async onStart(d) {
+    const tok = ++this.loadTok, L = this.loading = { q: [], run: false }, step = async (txt, k) => { WIRE.bar(txt, k); await WIRE.breathe(); return tok === this.loadTok; };
+    this.started = true; this.world();
+    try {
+      $('over').classList.add('hide'); $('menu').classList.add('hide'); $('pause').classList.add('hide'); this.showLobby(false);
+      if (!await step('建立地圖', 8)) return;
+      if (ZM.weather) zmClear();
+      game.mode = d.mode; game.map = d.map; game.wins = d.wins;
+      game.quality = optVal('quality'); game.sens = +$('sens').value; game.diff = 'normal';
+      prepareView();
+      setWorld('builtin'); loadBuiltinMap(d.map);
+      if (!await step('佈置街景', 30)) return;
+      cityDress(); buildRadarImage();
+      if (!await step('準備人物', 42)) return;
+      for (const a of actors) scene.remove(a.model);
+      actors = []; this.makeActors(d.ro);
+      player = actors[d.you]; player.isBot = false; player.isRemote = false; player.tp = -1; game.team = player.team; player.model.visible = false;
+      clearDecals(); clearRoundObjects(); resetSpectator();
+      if (!await step('準備裝備', 55)) return;
+      VM.build(player.team, player.skin);
+      if (!await step('準備任務', 65)) return;
+      game.time = d.gt; game.state = d.st === 'menu' ? 'freeze' : d.st; game.round = d.rd; game.score = { CT: d.sc[0], T: d.sc[1] }; game.paused = false;
+      camera.fov = 74; camera.updateProjectionMatrix();
+      Snd.resume(); Snd.setVol(+$('vol').value); Snd.startWind();
+      showHUD(true); $('deadInfo').classList.add('hide');
+      const again = L.q.some(m => m.t === 'rd');                   // 新的一局已經開始了:佈置交給那則訊息,不要做兩次
+      brHideWorld();
+      if (game.mode === 'war') { if (!again) warClientStart(d.wr); HUD.center('已加入戰爭模式', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, '#ffcf6a'); }
+      else if (game.mode === 'zm') { if (!again) zmClientStart(d.zr); for (const a of actors) if (a.zkind) a.model.visible = false; HUD.center('已加入屍潮求生', '點一下畫面開始操作 · 和隊友一起抵達撤離點', 4, '#a6f07a'); }
+      else if (game.mode === 'br') { if (!again) brClientStart(d.br, d.dr); HUD.center('已加入吃雞模式', player.drop === 'plane' ? '點一下畫面開始操作 · 按空白鍵跳傘' : '點一下畫面開始操作', 4, '#9fe8b0'); }
+      else HUD.center('已加入連線對戰', '點一下畫面開始操作 · 你是 ' + teamName(player.team), 4, player.team === 'CT' ? '#8fc3ff' : '#ff9a72');
+      if (again) HUD.center('', '', 0);                             // 新一局有自己的標題,不要疊在一起
+      this.drain(L);
+      if (!await step('準備光影', 76)) return;
+      // 先把整張地圖的著色器和貼圖準備好,不要等轉頭第一次看到才做;上一張地圖的顯示記憶體也在這之後釋放
+      camera.position.copy(player.pos); camera.position.y += STAND_EYE; GPUMEM.due = 0; try { updateSun(camera.position); } catch (e) { /* 忽略 */ }
+      if (!await gpuWarmSlow(k => step('準備光影', Math.round(76 + k * 20)))) return;
+      GPUMEM.due = 2; try { render(); } catch (e) { console.error(e); }
+      if (!await step('完成', 100)) return;
+      this.drain(L);
+    } catch (e) { console.error(e); }
+    if (tok !== this.loadTok) return;
+    this.loading = null; WIRE.bar(''); this.lastRx = performance.now(); this.send({ t: 'rdy' });
     if (!locked()) showPause();
+  },
+  drain(L) { L.run = true; const q = L.q; L.q = []; for (const m of q) try { this.clientRecv(m); } catch (e) { console.error(e); } L.run = false; },
+  world() { this.w = { S: null, me: null, pos: [], G: [], V: {}, ok: false, fq: -1, sq: -1, gone: new Set(), off: null, jit: 12, dly: 110 }; },
+  // 穩的通道:狀態的差異
+  onSlow(d) {
+    const w = this.w;
+    if (d.p !== undefined) w.S = WIRE.patch(w.S, d.p);
+    if (d.me !== undefined) w.me = WIRE.patch(w.me, d.me);
+    for (const [i, r] of d.P || []) w.pos[i] = WIRE.un(r);
+    if (!w.S) return;
+    w.sq = d.q; w.ok = true; this.onSnap(this.compose(d.gt, false));
+  },
+  // 快的通道:位置。慢到的、次別不對的 (重生或傳送前的位置) 都丟掉
+  onFast(buf) {
+    const w = this.w, d = WIRE.unpack(buf); if (!this.started || !w.S || d.q <= w.fq || d.q < w.sq) return;
+    w.fq = d.q;
+    // 用主機送出的時間排列,不用收到的時間:網路忽快忽慢時,別人的動作還是平順的
+    const est = performance.now() - d.ht;
+    if (w.off === null || Math.abs(est - w.off) > 400) { w.off = est; w.jit = 12; }
+    else { const e = est - w.off; w.off += e * (e < 0 ? 0.25 : 0.04); w.jit += (Math.abs(e) - w.jit) * 0.05; }
+    w.dly += (100 + Math.min(170, w.jit * 2.5) - w.dly) * 0.03; w.t = d.ht + w.off;
+    const seen = new Set();
+    for (const [i, r] of d.rows) { const s = w.S.A[i]; if (s && s[9] === r[6]) { w.pos[i] = WIRE.un(r); seen.add(i); } }
+    w.G = d.tail ? d.tail[0].filter(g => !w.gone.has(g[0])) : [];
+    if (d.tail) for (const r of d.tail[1]) w.V[r[0]] = r.slice(1);
+    if (w.ok) { this.onSnap(this.compose(d.gt, true)); return; }
+    actors.forEach((a, i) => { if (a !== player && w.pos[i]) this.posIn(a, w.pos[i]); });
+  },
+  compose(gt, fast) {
+    const w = this.w, S = w.S;
+    return Object.assign({}, S, { gt, fast, me: w.me, G: w.G, I: Object.values(S.I),
+      A: S.A.map((r, i) => { const p = w.pos[i] || [0, 0, 0, 0, 0, 0]; return [p[0], p[1], p[2], p[3], p[4], r[0] | p[5], ...r.slice(1, 9)]; }),
+      V: S.V ? Object.values(S.V).map(r => { const m = w.V[r[0]]; if (!m) return null; const c = r.slice(); WIRE.VM.forEach((k, j) => { c[k] = m[j]; }); return c; }).filter(Boolean) : undefined });
+  },
+  posIn(a, p) {
+    if (!a.netBuf) a.netBuf = []; const B = a.netBuf, n = B.length; let t = this.w.t || performance.now();
+    if (n && t <= B[n - 1].t) { if (n === 1) B[0].t = t - 1; else t = B[n - 1].t + 1; }
+    B.push({ t, x: p[0], y: p[1], z: p[2], yw: p[3], pt: p[4] }); if (n > 14) B.shift();
   },
   onRoster(ro) { this.makeActors(ro); if (player) { player.isBot = false; player.isRemote = false; } },
   onRound(d) {
@@ -544,7 +634,9 @@ const NET = {
   },
   onSnap(s) {
     const now = performance.now();
-    if (Math.abs(game.time - s.gt) > 0.35) game.time = s.gt; else game.time += (s.gt - game.time) * 0.15;
+    // 對時只看快的通道 (補送的狀態可能是好一會兒以前的);太久沒有時才用穩的
+    if (s.fast) this.w.ft = now;
+    if (s.fast || now - (this.w.ft || 0) > 1000) { if (Math.abs(game.time - s.gt) > 0.35) game.time = s.gt; else game.time += (s.gt - game.time) * 0.15; }
     const prev = game.state;
     if (game.state !== 'over') game.state = s.st;
     game.round = s.rd; game.score.CT = s.sc[0]; game.score.T = s.sc[1];
@@ -573,7 +665,7 @@ const NET = {
       if (alive && !a.alive) { if (a.zDamage) InfectedDamage.restore(a); if (game.mode === 'war') ww2Corpse(a); a.alive = true; a.deathT = 0; a.netBuf = []; if (specHidden !== a && !a.rescued) a.model.visible = true; }
       else if (!alive && a.alive) { a.alive = false; a.deathT = 0; }
       if (tp !== a.tp) { a.tp = tp; a.netBuf = []; }
-      a.netBuf.push({ t: now, x, y, z, yw, pt }); if (a.netBuf.length > 12) a.netBuf.shift();
+      if (s.fast || !a.netBuf || !a.netBuf.length) this.posIn(a, r);
       a.crouch = !!(f & 2); a.height = a.crouch ? CROUCH_H : STAND_H; a.onGround = !!(f & 4); a.reloading = !!(f & 8);
       a.planting = f & 16 ? (a.planting || { t0: game.time }) : null;
       if (a.isHostage) { a.rescued = !!(f & 64); if (a.model.visible === a.rescued && specHidden !== a) a.model.visible = !a.rescued; }
@@ -643,7 +735,7 @@ const NET = {
 
   // ---------------- 客戶端:每格 ----------------
   clientTick(dt) {
-    const rt = performance.now() - 110;
+    const rt = performance.now() - this.w.dly;
     for (const a of actors) {
       if (a === player || !a.netBuf || !a.netBuf.length) continue;
       const B = a.netBuf; let s0 = B[B.length - 1], s1 = s0, k = 0;
@@ -665,7 +757,11 @@ const NET = {
       this.inT = 0;
       const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
       const busyMenu = BuyUI.open || RadioUI.open;
-      this.send({ t: 'i', tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, h: keys.KeyH || (TOUCH.on && keys.KeyE) ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined, rl: p.zTk && p.zL ? [r2(p.zL.x), r2(p.zL.z)] : p.zBd && p.zBl ? [r2(p.zBl.x), r2(p.zBl.z)] : undefined });
+      const msg = { t: 'i', q: ++this.iq, tp: p.tp, x: r3(p.pos.x), y: r3(p.pos.y), z: r3(p.pos.z), vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r3(p.yaw), pt: r3(p.pitch), c: p.crouch ? 1 : 0, g: p.onGround ? 1 : 0, zm: p.zoom | 0, l: mouse.left && !busyMenu && !p.drop ? 1 : 0, e: keys.KeyE ? 1 : 0, h: keys.KeyH || (TOUCH.on && keys.KeyE) ? 1 : 0, dr: p.drop === 'plane' ? 1 : p.drop === 'fall' ? 2 : p.drop === 'chute' ? 3 : 0, vs: islandMode() ? vehInputState() : undefined, rl: p.zTk && p.zL ? [r2(p.zL.x), r2(p.zL.z)] : p.zBd && p.zBl ? [r2(p.zBl.x), r2(p.zBl.z)] : undefined };
+      // 位置掉了沒關係;按鍵一有變化就另外走一次保證送到的通道
+      const kb = [msg.l, msg.e, msg.h, msg.c, msg.dr, msg.zm, msg.tp, msg.vs ? msg.vs[12] : ''].join(), ok = WIRE.up(this.fast);
+      if (ok) WIRE.push(this.fast, JSON.stringify(msg));
+      if (!ok || kb !== this.kb) { this.kb = kb; this.send(msg); }
     }
   },
 
@@ -675,7 +771,8 @@ const NET = {
     try {
       this.worker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' })));
       this.worker.onmessage = () => {
-        if (!document.hidden || !this.host || !inGame() || game.state === 'over') return;
+        // 有些瀏覽器在視窗被整個蓋住時,不說自己是背景,但畫面已經停了:超過 0.3 秒沒有畫格也算
+        if ((!document.hidden && performance.now() - (frame.at || 0) < 300) || !this.host || !inGame() || game.state === 'over' || game.paused) return;
         const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; frameDt = dt;
         game.time += dt; update(dt);
       };
