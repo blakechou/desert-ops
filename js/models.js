@@ -6,30 +6,21 @@ const GM = {}, GUN_T = {}, WGUN = {}, CHAR = { CT: [], T: [], H: [] };
 let flashSpriteMat = null, WGMAT = null, GLASSMAT = null;
 const Y_AXIS = new V3(0, 1, 0);
 
-// 槍械表面的細微磨損:粗糙度雜訊 + 細刮痕 (讓金屬高光有層次,不像一塊平滑塑膠)
-function gunMicroTex() {
-  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
-  for (let i = 0; i < S * S; i++) { const v = 174 + (Math.random() - 0.5) * 32 + 12 * Math.sin((i >> 8) * 2.7); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
-  g.putImageData(img, 0, 0);
-  for (let i = 0; i < 140; i++) { const x = Math.random() * S, y = Math.random() * S, a = Math.random() * TAU, l = 4 + Math.random() * 26; g.strokeStyle = `rgba(${Math.random() < 0.5 ? '90,90,90' : '220,220,220'},${0.25 + Math.random() * 0.35})`; g.lineWidth = 0.6 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.anisotropy = MAX_ANISO; return t;
-}
 function buildModelMaterials() {
-  const micro = gunMicroTex();
   Object.assign(GM, {
-    steel: std({ color: 0x363b42, metalness: 0.82, roughness: 0.54, roughnessMap: micro, envMapIntensity: 1.1 }),
-    steel2: std({ color: 0x555a62, metalness: 0.82, roughness: 0.46, roughnessMap: micro, envMapIntensity: 1.1 }),
-    anod: std({ color: 0x26272a, metalness: 0.4, roughness: 0.6, roughnessMap: micro }),
-    black: std({ color: 0x1b1b1d, metalness: 0.15, roughness: 0.75, roughnessMap: micro }),
-    polymer: std({ color: 0x202022, metalness: 0.05, roughness: 0.85, roughnessMap: micro }),
-    slide: std({ color: 0x2e2f32, metalness: 0.7, roughness: 0.42, roughnessMap: micro, envMapIntensity: 1.1 }),
+    steel: std({ color: 0x45464a, metalness: 0.74, roughness: 0.44, envMapIntensity: 1.5 }),
+    steel2: std({ color: 0x6c6d70, metalness: 0.82, roughness: 0.40, envMapIntensity: 1.4 }),
+    anod: std({ color: 0x323336, metalness: 0.5, roughness: 0.5, envMapIntensity: 1.3 }),
+    black: std({ color: 0x252527, metalness: 0.08, roughness: 0.64, envMapIntensity: 1.1 }),
+    polymer: std({ color: 0x29292b, metalness: 0.04, roughness: 0.68, envMapIntensity: 1.1 }),
+    slide: std({ color: 0x3a3b3e, metalness: 0.74, roughness: 0.38, envMapIntensity: 1.5 }),
     rubber: std({ color: 0x121212, roughness: 0.92 }),
-    wood: std({ map: TEX.gunWood, roughness: 0.48, envMapIntensity: 0.7 }),
-    green: std({ color: 0x4b5a3d, metalness: 0.05, roughness: 0.66 }),
-    olive: std({ color: 0x4d5832, roughness: 0.6, metalness: 0.2 }),
+    wood: std({ color: 0xffffff, roughness: 0.42, envMapIntensity: 0.8 }),
+    green: std({ color: 0x424d33, metalness: 0.05, roughness: 0.7 }),
+    olive: std({ color: 0x3f4429, roughness: 0.68, metalness: 0.2 }),
     augGreen: std({ color: 0x2c3424, roughness: 0.62, metalness: 0.05 }),
-    greyGreen: std({ color: 0x59625b, roughness: 0.6, metalness: 0.1 }),
-    silver: std({ color: 0xcacacc, metalness: 1, roughness: 0.22, envMapIntensity: 1.1 }),
+    greyGreen: std({ color: 0x4e5650, roughness: 0.6, metalness: 0.1 }),
+    silver: std({ color: 0xb4b4b3, metalness: 1, roughness: 0.27, envMapIntensity: 1.1 }),
     blade: std({ color: 0xdadde0, metalness: 1, roughness: 0.14, envMapIntensity: 1.2 }),
     brass: std({ color: 0xd4a64a, metalness: 1, roughness: 0.28, envMapIntensity: 1.2 }),
     shell: std({ color: 0xa32a1e, roughness: 0.5 }),
@@ -45,12 +36,13 @@ function buildModelMaterials() {
     red: std({ color: 0xb02020, roughness: 0.6 }), blue: std({ color: 0x2040b0, roughness: 0.6 }),
     kit: std({ color: 0x2f3a2a, roughness: 0.8 }),
   });
-  // 掃描材質:鋼件 → 金屬刮痕,木托 → 木紋
-  for (const k of ['steel', 'steel2', 'slide', 'anod']) gunTriMat(GM[k], 'metal');
-  for (const k of ['black', 'polymer']) gunTriMat(GM[k], 'poly');
-  GM.wood.color.set(0xffffff); gunTriMat(GM.wood, 'wood');
+  // 表面質感見 gunskin.js
+  for (const k of ['steel', 'steel2', 'slide', 'anod', 'silver']) gunSkin(GM[k], 'metal');
+  for (const k of ['black', 'polymer']) gunSkin(GM[k], 'poly');
+  for (const k of ['green', 'olive', 'augGreen', 'greyGreen']) gunSkin(GM[k], 'paint');
+  gunSkin(GM.rubber, 'rubber'); gunSkin(GM.wood, 'wood');
   flashSpriteMat = new THREE.SpriteMaterial({ map: TEX.flash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
-  WGMAT = std({ vertexColors: true, roughness: 0.5, metalness: 0.45, envMapIntensity: 0.9 });
+  WGMAT = gunWorldSkin(std({ vertexColors: true, roughness: 0.5, metalness: 0.45, envMapIntensity: 0.9 }));
   GLASSMAT = std({ color: 0x111418, metalness: 0.9, roughness: 0.1, envMapIntensity: 1.4 });
 }
 function limbCyl(a, b, rA, rB, mat, seg = 8) {
@@ -68,27 +60,27 @@ function roundBox(w, h, d, r) {
   const key = w.toFixed(4) + ',' + h.toFixed(4) + ',' + d.toFixed(4) + ',' + r.toFixed(4);
   let g = RBOX.get(key); if (g) return g;
   g = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4);
-  const P = g.attributes.position, N = g.attributes.normal, H = [w / 2, h / 2, d / 2], v = [0, 0, 0], c = [0, 0, 0];
+  const P = g.attributes.position, N = g.attributes.normal, H = [w / 2, h / 2, d / 2], v = [0, 0, 0], c = [0, 0, 0], E = new Float32Array(P.count);
   for (let i = 0; i < P.count; i++) {
     v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i);
     for (let k = 0; k < 3; k++) { const t = v[k], a = Math.abs(t), sg = Math.sign(t); v[k] = a < 0.1 ? 0 : a < 0.3 ? sg * (H[k] - r) : sg * H[k]; }
-    let moved = false;
     for (let k = 0; k < 3; k++) { const lim = H[k] - r; c[k] = Math.max(-lim, Math.min(lim, v[k])); }
     const dx = v[0] - c[0], dy = v[1] - c[1], dz = v[2] - c[2], L = Math.hypot(dx, dy, dz);
     // 只有落在兩個以上的邊界上的頂點 (邊與角) 才推到圓弧上
     const onB = (Math.abs(dx) > 1e-6) + (Math.abs(dy) > 1e-6) + (Math.abs(dz) > 1e-6);
-    if (onB >= 2 && L > 1e-6) { v[0] = c[0] + dx / L * r; v[1] = c[1] + dy / L * r; v[2] = c[2] + dz / L * r; N.setXYZ(i, dx / L, dy / L, dz / L); moved = true; }
+    if (onB >= 2 && L > 1e-6) { v[0] = c[0] + dx / L * r; v[1] = c[1] + dy / L * r; v[2] = c[2] + dz / L * r; N.setXYZ(i, dx / L, dy / L, dz / L); E[i] = 1; }
     P.setXYZ(i, v[0], v[1], v[2]);
   }
-  RBOX.set(key, g); return g;
+  g.setAttribute('ae', new THREE.BufferAttribute(E, 1)); RBOX.set(key, g); return g;
 }
 function gunKit() {
   const g = new THREE.Group();
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
   const B = (w, h, d, m, x, y, z, rx, ry, rz) => { const r = Math.min(0.006, Math.min(w, h, d) * 0.24); return add(r > 0.0008 ? roundBox(w, h, d, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz); };
-  const Cz = (rb, rf, len, m, x, y, z, seg = 14) => add(new THREE.CylinderGeometry(rf, rb, len, seg), m, x, y, z, -Math.PI / 2, 0, 0);
-  const Cx = (r1, r2, len, m, x, y, z, seg = 10) => add(new THREE.CylinderGeometry(r2, r1, len, seg), m, x, y, z, 0, 0, -Math.PI / 2);
-  const Cy = (r1, r2, len, m, x, y, z, seg = 10) => add(new THREE.CylinderGeometry(r2, r1, len, seg), m, x, y, z);
+  const cyl = (a, b, l, s) => l > 0.0045 && Math.min(a, b) > 0.002 ? bevelCyl(a, b, l, Math.max(s, 16)) : new THREE.CylinderGeometry(a, b, l, s);
+  const Cz = (rb, rf, len, m, x, y, z, seg = 14) => add(cyl(rf, rb, len, seg), m, x, y, z, -Math.PI / 2, 0, 0);
+  const Cx = (r1, r2, len, m, x, y, z, seg = 10) => add(cyl(r2, r1, len, seg), m, x, y, z, 0, 0, -Math.PI / 2);
+  const Cy = (r1, r2, len, m, x, y, z, seg = 10) => add(cyl(r2, r1, len, seg), m, x, y, z);
   const S = (r, m, x, y, z) => add(new THREE.SphereGeometry(r, 10, 8), m, x, y, z);
   const P = (pts, width, m, bev = 0.003) => {
     const sh = new THREE.Shape(); let first = true;
@@ -103,222 +95,7 @@ function gunKit() {
 }
 const NM = (o, n) => { o.name = n; return o; };   // 會動的零件:mag 彈匣、bolt 拉柄、slide 滑套、cover 上蓋 (換彈動作見 handling.js)
 const ud = (g, o) => { g.userData = Object.assign({ lh: [0, -0.03, -0.33], muzzle: [0, 0.02, -0.6], eject: [0.03, 0.03, -0.1], casing: 'rifle' }, o); return g; };
-function gunAK() {
-  const { g, B, Cz, Cx, P } = gunKit(), S = GM.steel, S2 = GM.steel2, W = GM.wood;
-  B(0.046, 0.055, 0.3, S, 0, 0, -0.11); Cz(0.022, 0.022, 0.29, S2, 0, 0.026, -0.115, 18); B(0.03, 0.028, 0.05, S, 0, 0.04, -0.28);
-  Cz(0.017, 0.017, 0.18, W, 0, 0.045, -0.39, 12);
-  P([[0.255, 0.02], [0.44, 0.02], ['q', 0.455, 0.0, 0.44, -0.032], [0.255, -0.032]], 0.056, W);
-  Cz(0.011, 0.011, 0.22, S, 0, 0.012, -0.55); Cz(0.016, 0.016, 0.035, S, 0, 0.013, -0.6); B(0.01, 0.04, 0.012, S, 0, 0.045, -0.6);
-  Cz(0.013, 0.012, 0.045, S2, 0, 0.012, -0.675); Cz(0.0035, 0.0035, 0.22, S2, 0, -0.008, -0.55, 6);
-  NM(P([[0.04, -0.022], [0.135, -0.022], ['q', 0.2, -0.12, 0.225, -0.23], [0.165, -0.25], ['q', 0.13, -0.13, 0.04, -0.022]], 0.034, S2), 'mag');
-  B(0.008, 0.005, 0.075, S, 0, -0.058, -0.035); B(0.008, 0.032, 0.005, S, 0, -0.043, -0.072); B(0.006, 0.022, 0.008, S2, 0, -0.04, -0.03);
-  P([[0.02, -0.025], [-0.015, -0.025], [-0.05, -0.125], [-0.012, -0.13]], 0.032, W);
-  P([[0.0, 0.028], [0.0, -0.028], [-0.27, -0.082], ['q', -0.305, -0.088, -0.31, -0.068], [-0.31, 0.0], ['q', -0.29, 0.012, -0.25, 0.01]], 0.04, W);
-  B(0.042, 0.092, 0.008, S, 0, -0.038, 0.312); NM(B(0.004, 0.012, 0.09, S2, 0.025, 0.0, -0.06), 'bolt'); NM(Cx(0.006, 0.006, 0.03, S2, 0.034, 0.015, -0.2), 'bolt');
-  return ud(g, { lh: [0, -0.03, -0.36], muzzle: [0, 0.012, -0.7], eject: [0.03, 0.03, -0.13] });
-}
-function gunM4() {
-  const { g, B, Cz, Cx, P, named } = gunKit(), A = GM.anod, S = GM.steel, S2 = GM.steel2, K = GM.black;
-  B(0.044, 0.042, 0.23, A, 0, 0.028, -0.1); B(0.042, 0.045, 0.19, A, 0, -0.015, -0.09);
-  B(0.018, 0.018, 0.14, A, 0, 0.088, -0.085); B(0.018, 0.04, 0.02, A, 0, 0.065, -0.025); B(0.018, 0.04, 0.02, A, 0, 0.065, -0.145); B(0.022, 0.025, 0.02, A, 0, 0.104, -0.03);
-  Cz(0.027, 0.027, 0.2, K, 0, 0.025, -0.32, 16); for (let i = 0; i < 7; i++) Cz(0.0285, 0.0285, 0.006, K, 0, 0.025, -0.24 - i * 0.027, 16);
-  Cz(0.031, 0.031, 0.016, A, 0, 0.025, -0.215, 16); Cz(0.009, 0.009, 0.2, S, 0, 0.025, -0.5); Cz(0.014, 0.014, 0.03, S, 0, 0.025, -0.445);
-  P([[0.432, 0.035], [0.458, 0.035], [0.451, 0.09], [0.439, 0.09]], 0.008, A, 0.001);
-  Cz(0.011, 0.012, 0.05, S2, 0, 0.025, -0.62); named(Cz(0.019, 0.019, 0.19, K, 0, 0.025, -0.71, 16), 'sil');
-  B(0.046, 0.035, 0.08, A, 0, -0.05, -0.105);
-  NM(P([[0.065, -0.06], [0.145, -0.06], ['q', 0.16, -0.15, 0.178, -0.215], [0.108, -0.225], ['q', 0.092, -0.15, 0.065, -0.06]], 0.028, S2), 'mag');
-  B(0.008, 0.005, 0.07, A, 0, -0.05, -0.03); B(0.006, 0.02, 0.007, S2, 0, -0.034, -0.035);
-  P([[0.012, -0.035], [-0.018, -0.035], [-0.05, -0.13], [-0.014, -0.135]], 0.03, K);
-  Cz(0.015, 0.015, 0.13, A, 0, 0.012, 0.07); P([[-0.08, 0.04], [-0.08, -0.055], [-0.28, -0.075], [-0.285, 0.045]], 0.044, K);
-  B(0.046, 0.12, 0.01, GM.rubber, 0, -0.015, 0.288); NM(B(0.03, 0.008, 0.02, A, 0, 0.053, 0.005), 'bolt'); Cx(0.007, 0.007, 0.02, A, 0.03, 0.03, -0.04);
-  return ud(g, { lh: [0, 0, -0.33], muzzle: [0, 0.025, -0.65], silMuzzle: [0, 0.025, -0.81], eject: [0.026, 0.035, -0.08] });
-}
-function gunSG552() {
-  const { g, B, Cz, P } = gunKit(), K = GM.black, S = GM.steel, S2 = GM.steel2;
-  B(0.046, 0.058, 0.3, K, 0, 0.004, -0.11); B(0.03, 0.012, 0.2, S2, 0, 0.038, -0.12);
-  B(0.052, 0.056, 0.17, K, 0, 0.0, -0.34); for (let i = 0; i < 4; i++) B(0.053, 0.012, 0.022, GM.hole, 0, 0.0, -0.29 - i * 0.035);
-  Cz(0.01, 0.01, 0.12, S, 0, 0.012, -0.48); Cz(0.013, 0.012, 0.05, S2, 0, 0.012, -0.56);
-  Cz(0.017, 0.017, 0.12, K, 0, 0.078, -0.12, 14); Cz(0.022, 0.017, 0.035, K, 0, 0.078, -0.195, 14); Cz(0.02, 0.02, 0.003, GM.glass, 0, 0.078, -0.213, 14);
-  B(0.016, 0.03, 0.018, S2, 0, 0.055, -0.08); B(0.016, 0.03, 0.018, S2, 0, 0.055, -0.16);
-  NM(P([[0.04, -0.022], [0.12, -0.022], ['q', 0.17, -0.12, 0.19, -0.2], [0.13, -0.215], ['q', 0.11, -0.12, 0.04, -0.022]], 0.03, GM.smokeGl), 'mag');
-  P([[0.02, -0.025], [-0.015, -0.025], [-0.05, -0.125], [-0.012, -0.13]], 0.032, K);
-  P([[0.0, 0.03], [0.0, -0.025], [-0.26, -0.07], [-0.28, -0.07], [-0.28, 0.02], [-0.12, 0.03]], 0.035, K);
-  B(0.008, 0.005, 0.07, K, 0, -0.055, -0.03); NM(B(0.022, 0.01, 0.012, S2, 0.032, 0.02, -0.17), 'bolt');
-  return ud(g, { lh: [0, -0.03, -0.34], muzzle: [0, 0.012, -0.6], eject: [0.03, 0.03, -0.12] });
-}
-function gunAUG() {
-  const { g, B, Cz, P } = gunKit(), Gn = GM.augGreen, S = GM.steel, K = GM.black;
-  P([[0.22, 0.025], [0.3, 0.02], [0.3, -0.035], [0.1, -0.045], [0.06, -0.13], [-0.03, -0.13], [-0.01, -0.05], [-0.3, -0.06], ['q', -0.34, -0.02, -0.3, 0.03], [0.0, 0.035]], 0.062, Gn);
-  Cz(0.019, 0.019, 0.22, Gn, 0, 0.088, -0.06, 16); Cz(0.024, 0.019, 0.04, Gn, 0, 0.088, -0.19, 16); Cz(0.021, 0.021, 0.003, GM.glass, 0, 0.088, -0.21, 16);
-  B(0.02, 0.05, 0.03, Gn, 0, 0.055, 0.02); B(0.02, 0.05, 0.03, Gn, 0, 0.055, -0.13);
-  Cz(0.012, 0.011, 0.3, S, 0, 0.012, -0.44); Cz(0.015, 0.015, 0.04, S, 0, 0.012, -0.6);
-  B(0.024, 0.085, 0.03, Gn, 0, -0.07, -0.26, 0.1);
-  NM(B(0.03, 0.13, 0.06, GM.smokeGl, 0, -0.085, 0.1, -0.15), 'mag');
-  B(0.07, 0.008, 0.16, Gn, 0, -0.075, -0.02); NM(B(0.026, 0.012, 0.014, K, -0.04, 0.035, -0.2), 'bolt');
-  return ud(g, { lh: [0, -0.1, -0.26], muzzle: [0, 0.012, -0.63], eject: [0.035, 0.02, 0.03] });
-}
-function gunMP5() {
-  const { g, B, Cz, Cx, P, add } = gunKit(), S = GM.steel, S2 = GM.steel2, K = GM.black;
-  // 深淺相間的護板、壓紋與窄飾邊，保留原本的動畫座標。
-  B(0.048, 0.019, 0.153, GM.anod, 0, 0.011, -0.086);
-  B(0.042, 0.006, 0.123, GM.steel2, 0, 0.044, -0.073);
-  B(0.036, 0.005, 0.116, K, 0, 0.047, -0.073);
-  for (let i = 0; i < 6; i++) B(0.034, 0.004, 0.009, GM.anod, 0, 0.051, -0.03 - i * 0.017);
-  for (const side of [-1, 1]) {
-    B(0.004, 0.013, 0.101, GM.anod, side * 0.025, 0.022, -0.101);
-    B(0.002, 0.002, 0.09, S2, side * 0.027, 0.028, -0.101);
-    for (const z of [-0.173, -0.026]) Cx(0.005, 0.005, 0.004, S2, side * 0.025, 0.018, z, 12);
-  }
-  Cz(0.027, 0.027, 0.013, K, 0, 0.022, -0.192, 24);
-  Cz(0.027, 0.027, 0.009, S2, 0, 0.022, 0.068, 24);
-  Cz(0.026, 0.026, 0.3, S, 0, 0.022, -0.08, 18); B(0.044, 0.03, 0.3, S, 0, 0.004, -0.08);
-  Cz(0.011, 0.011, 0.22, S2, 0, 0.05, -0.26); NM(B(0.024, 0.009, 0.012, S2, -0.02, 0.05, -0.29), 'bolt');
-  P([[0.23, 0.02], [0.355, 0.02], ['q', 0.365, 0.0, 0.355, -0.03], [0.23, -0.03]], 0.05, K);
-  Cz(0.01, 0.01, 0.06, S, 0, 0.015, -0.39);
-  add(new THREE.TorusGeometry(0.017, 0.004, 6, 16), S, 0, 0.06, -0.335); B(0.004, 0.02, 0.004, S, 0, 0.05, -0.335); B(0.012, 0.03, 0.02, S, 0, 0.04, -0.335);
-  Cx(0.014, 0.014, 0.03, S, 0, 0.06, 0.045); B(0.02, 0.02, 0.03, S, 0, 0.045, 0.045);
-  NM(P([[0.065, -0.01], [0.115, -0.01], ['q', 0.165, -0.09, 0.215, -0.18], [0.18, -0.195], ['q', 0.125, -0.1, 0.065, -0.01]], 0.026, S2), 'mag');
-  P([[0.03, -0.012], [-0.04, -0.012], [-0.07, -0.12], [-0.03, -0.125], [0.0, -0.05], [0.03, -0.05]], 0.032, K);
-  Cz(0.005, 0.005, 0.2, S, 0.017, 0.012, 0.15, 6); Cz(0.005, 0.005, 0.2, S, -0.017, 0.012, 0.15, 6); B(0.05, 0.085, 0.016, K, 0, -0.005, 0.255);
-  return ud(g, { lh: [0, -0.005, -0.29], muzzle: [0, 0.015, -0.42], eject: [0.028, 0.03, -0.07], casing: 'pistol' });
-}
-function gunMAC10() {
-  const { g, B, Cz, S: Sp, P } = gunKit(), K = GM.black, S = GM.steel;
-  B(0.042, 0.07, 0.17, K, 0, 0.0, -0.06); Cz(0.01, 0.01, 0.07, S, 0, 0.015, -0.18); NM(Sp(0.01, S, 0, 0.042, -0.02), 'bolt');
-  P([[0.025, -0.035], [-0.02, -0.035], [-0.035, -0.2], [0.008, -0.2]], 0.034, K); NM(B(0.036, 0.012, 0.046, K, 0, -0.207, 0.014), 'mag'); NM(B(0.024, 0.17, 0.028, S, 0, -0.115, 0.006, -0.07), 'mag');
-  Cz(0.004, 0.004, 0.17, S, 0.022, 0.01, 0.1, 6); Cz(0.004, 0.004, 0.17, S, -0.022, 0.01, 0.1, 6); B(0.05, 0.03, 0.008, S, 0, 0.01, 0.185);
-  B(0.008, 0.005, 0.05, K, 0, -0.04, -0.05);
-  return ud(g, { lh: [0, -0.05, -0.12], muzzle: [0, 0.015, -0.22], eject: [0.024, 0.03, -0.05], casing: 'pistol' });
-}
-function gunTMP() {
-  const { g, B, Cz, P } = gunKit(), Pm = GM.polymer, K = GM.black;
-  B(0.04, 0.052, 0.19, Pm, 0, 0.008, -0.07); B(0.022, 0.012, 0.13, K, 0, 0.04, -0.07);
-  Cz(0.018, 0.018, 0.13, K, 0, 0.012, -0.23, 16); Cz(0.012, 0.012, 0.003, GM.hole, 0, 0.012, -0.296, 12);
-  B(0.026, 0.075, 0.032, Pm, 0, -0.055, -0.13, 0.12);
-  P([[0.02, -0.02], [-0.022, -0.02], [-0.04, -0.17], [0.004, -0.17]], 0.032, Pm); NM(B(0.034, 0.012, 0.044, K, 0, -0.178, 0.02), 'mag'); NM(B(0.022, 0.14, 0.028, K, 0, -0.1, 0.01, -0.12), 'mag'); NM(B(0.03, 0.012, 0.014, K, 0, 0.045, 0.02), 'bolt');
-  B(0.008, 0.005, 0.05, Pm, 0, -0.03, -0.05);
-  return ud(g, { lh: [0, -0.075, -0.13], muzzle: [0, 0.012, -0.3], eject: [0.022, 0.025, -0.06], casing: 'pistol' });
-}
-function gunUMP() {
-  const { g, B, Cz, P } = gunKit(), Pm = GM.polymer, K = GM.black, S = GM.steel;
-  B(0.046, 0.065, 0.3, Pm, 0, 0.01, -0.09); B(0.022, 0.012, 0.22, K, 0, 0.048, -0.1);
-  B(0.012, 0.03, 0.01, K, 0, 0.065, -0.21); Cz(0.011, 0.011, 0.05, S, 0, 0.015, -0.265);
-  NM(B(0.03, 0.15, 0.05, Pm, 0, -0.1, -0.12, 0.08), 'mag');
-  P([[0.02, -0.022], [-0.018, -0.022], [-0.05, -0.12], [-0.012, -0.125]], 0.032, Pm);
-  B(0.012, 0.02, 0.24, K, 0, 0.0, 0.17); B(0.012, 0.02, 0.2, K, 0, -0.06, 0.18, -0.2); B(0.04, 0.1, 0.015, K, 0, -0.025, 0.29);
-  B(0.008, 0.005, 0.05, Pm, 0, -0.03, -0.03); NM(B(0.02, 0.01, 0.012, S, -0.03, 0.035, -0.2), 'bolt');
-  return ud(g, { lh: [0, -0.025, -0.2], muzzle: [0, 0.015, -0.29], eject: [0.028, 0.03, -0.08], casing: 'pistol' });
-}
-function gunP90() {
-  const { g, B, Cz, P } = gunKit(), Pm = GM.polymer, K = GM.black;
-  P([[0.2, 0.035], [0.28, 0.025], ['q', 0.33, -0.02, 0.28, -0.065], [0.13, -0.075], [0.05, -0.135], [-0.02, -0.125], [0.02, -0.075], [-0.15, -0.075], ['q', -0.21, -0.04, -0.17, 0.025], [-0.02, 0.04]], 0.058, Pm);
-  NM(B(0.05, 0.022, 0.27, GM.smokeGl, 0, 0.05, -0.06), 'mag');
-  B(0.028, 0.04, 0.05, K, 0, 0.085, -0.03); B(0.024, 0.024, 0.004, GM.glass, 0, 0.088, -0.056);
-  Cz(0.011, 0.011, 0.05, K, 0, 0.0, -0.31); NM(B(0.018, 0.012, 0.018, K, -0.036, 0.012, -0.13), 'bolt');
-  return ud(g, { lh: [0, -0.085, -0.17], muzzle: [0, 0.0, -0.34], eject: [0.0, -0.08, 0.02], casing: 'pistol' });
-}
-function gunM3(xm) {
-  const { g, B, Cz, Cy, S: Sp, P, named } = gunKit(), K = GM.black, S = GM.steel, S2 = GM.steel2, Pm = GM.polymer;
-  B(0.046, 0.062, 0.22, K, 0, 0.012, -0.09);
-  Cz(0.012, 0.012, xm ? 0.44 : 0.5, S, 0, 0.032, xm ? -0.41 : -0.44); Cz(0.011, 0.011, 0.38, S2, 0, 0.002, -0.37);
-  if (xm) { Cz(0.022, 0.022, 0.15, Pm, 0, 0.012, -0.32, 14); B(0.022, 0.012, 0.18, K, 0, 0.05, -0.1); Cz(0.015, 0.015, 0.13, GM.anod, 0, 0.018, 0.07); P([[-0.08, 0.045], [-0.08, -0.05], [-0.27, -0.07], [-0.275, 0.045]], 0.044, Pm); }
-  else {
-    const pump = named(new THREE.Group(), 'pump'); g.add(pump);
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.15, 14), Pm); f.rotation.x = -Math.PI / 2; f.position.set(0, 0.006, -0.34); pump.add(f);
-    for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0245, 0.008, 14), K); r.rotation.x = -Math.PI / 2; r.position.set(0, 0.006, -0.285 - i * 0.025); pump.add(r); }
-    P([[0.0, 0.03], [0.0, -0.03], [-0.02, -0.125], [-0.065, -0.125], [-0.05, -0.05], [-0.33, -0.085], [-0.34, 0.03], [-0.1, 0.035]], 0.045, Pm);
-  }
-  B(0.03, 0.02, 0.02, K, 0, 0.055, -0.01); Sp(0.004, S2, 0, 0.045, xm ? -0.62 : -0.68);
-  B(0.008, 0.005, 0.07, K, 0, -0.045, -0.04); B(0.006, 0.02, 0.007, S2, 0, -0.03, -0.045);
-  if (xm) NM(B(0.022, 0.008, 0.012, S2, 0.03, 0.026, -0.1), 'bolt');
-  if (xm) P([[0.012, -0.025], [-0.018, -0.025], [-0.05, -0.12], [-0.014, -0.125]], 0.03, Pm);
-  return ud(g, { lh: [0, -0.02, -0.34], muzzle: [0, 0.032, xm ? -0.64 : -0.7], eject: [0.026, 0.02, -0.08], casing: 'shell' });
-}
-function gunScout() {
-  const { g, B, Cz, Cx, Cy, P, add } = gunKit(), Gg = GM.greyGreen, S = GM.steel, K = GM.black;
-  P([[0.3, 0.012], [0.3, -0.025], [0.05, -0.035], [0.0, -0.05], [-0.025, -0.12], [-0.065, -0.115], [-0.055, -0.05], [-0.34, -0.085], [-0.34, 0.022], [-0.1, 0.028], [0.0, 0.012]], 0.052, Gg);
-  Cz(0.018, 0.018, 0.2, S, 0, 0.032, -0.06, 14); Cz(0.012, 0.008, 0.48, S, 0, 0.032, -0.4);
-  NM(Cx(0.005, 0.005, 0.045, S, 0.035, 0.035, 0.03), 'bolt'); NM(add(new THREE.SphereGeometry(0.01, 8, 6), S, 0.06, 0.033, 0.03), 'bolt');
-  Cz(0.015, 0.015, 0.17, K, 0, 0.088, -0.06, 14); Cz(0.016, 0.022, 0.05, K, 0, 0.088, -0.17, 14); Cz(0.02, 0.016, 0.04, K, 0, 0.088, 0.04, 14);
-  Cz(0.02, 0.02, 0.003, GM.glass, 0, 0.088, -0.196, 14); Cy(0.009, 0.009, 0.024, K, 0, 0.108, -0.06);
-  B(0.016, 0.04, 0.016, GM.steel2, 0, 0.062, 0.0); B(0.016, 0.04, 0.016, GM.steel2, 0, 0.062, -0.12);
-  NM(B(0.028, 0.035, 0.05, K, 0, -0.045, -0.05), 'mag'); B(0.008, 0.005, 0.06, S, 0, -0.06, -0.015);
-  return ud(g, { lh: [0, -0.02, -0.22], muzzle: [0, 0.032, -0.65], eject: [0.03, 0.04, -0.04], casing: 'big' });
-}
-function gunAWP() {
-  const { g, B, Cz, Cx, Cy, P, add } = gunKit(), S = GM.steel, S2 = GM.steel2, K = GM.black, Gn = GM.green;
-  P([[0.36, 0.012], [0.36, -0.03], [0.07, -0.045], [0.03, -0.045], [0.0, -0.06], [-0.03, -0.135], [-0.075, -0.13], [-0.06, -0.055], [-0.39, -0.1], [-0.39, 0.025], [-0.12, 0.03], [0.0, 0.014]], 0.062, Gn);
-  Cz(0.022, 0.022, 0.22, S, 0, 0.036, -0.07, 16); Cz(0.017, 0.012, 0.5, S, 0, 0.036, -0.43, 14); Cz(0.017, 0.017, 0.055, S2, 0, 0.036, -0.705);
-  NM(Cx(0.006, 0.006, 0.055, S, 0.04, 0.04, 0.035), 'bolt'); NM(add(new THREE.SphereGeometry(0.012, 10, 8), S, 0.07, 0.037, 0.035), 'bolt');
-  Cz(0.019, 0.019, 0.2, K, 0, 0.108, -0.07, 18); Cz(0.021, 0.03, 0.07, K, 0, 0.108, -0.205, 18); Cz(0.026, 0.02, 0.05, K, 0, 0.108, 0.055, 18);
-  Cz(0.026, 0.026, 0.03, K, 0, 0.108, 0.09, 18); Cy(0.012, 0.012, 0.03, K, 0, 0.132, -0.07); Cx(0.012, 0.012, 0.03, K, 0.028, 0.108, -0.07);
-  B(0.022, 0.05, 0.022, S2, 0, 0.075, 0.0); B(0.022, 0.05, 0.022, S2, 0, 0.075, -0.14); Cz(0.027, 0.027, 0.003, GM.glass, 0, 0.108, -0.241, 18);
-  NM(B(0.032, 0.05, 0.07, K, 0, -0.055, -0.06), 'mag'); B(0.008, 0.005, 0.07, S, 0, -0.065, -0.02); B(0.006, 0.02, 0.007, S2, 0, -0.05, -0.025);
-  return ud(g, { lh: [0, -0.025, -0.25], muzzle: [0, 0.036, -0.74], eject: [0.03, 0.045, -0.04], casing: 'big' });
-}
-function gunAutoSniper(sg) {
-  const { g, B, Cz, Cy, P } = gunKit(), K = GM.black, S = GM.steel, S2 = GM.steel2, F = sg ? GM.augGreen : GM.black;
-  B(0.05, 0.068, 0.36, K, 0, 0.008, -0.12);
-  if (sg) { B(0.054, 0.058, 0.2, F, 0, 0.0, -0.4); } else { Cz(0.026, 0.024, 0.24, K, 0, 0.0, -0.42, 14); for (let i = 0; i < 5; i++) Cz(0.0265, 0.0265, 0.012, GM.hole, 0, 0.0, -0.34 - i * 0.04, 14); }
-  Cz(0.011, 0.011, 0.2, S, 0, 0.01, -0.62); Cz(0.014, 0.014, 0.05, S2, 0, 0.01, -0.73);
-  Cz(0.02, 0.02, 0.22, K, 0, 0.095, -0.1, 16); Cz(0.026, 0.02, 0.05, K, 0, 0.095, -0.235, 16); Cz(0.024, 0.02, 0.04, K, 0, 0.095, 0.03, 16); Cz(0.024, 0.024, 0.003, GM.glass, 0, 0.095, -0.262, 16);
-  Cy(0.011, 0.011, 0.024, K, 0, 0.12, -0.1); B(0.018, 0.05, 0.018, S2, 0, 0.065, -0.04); B(0.018, 0.05, 0.018, S2, 0, 0.065, -0.17);
-  NM(B(0.035, 0.16, 0.07, sg ? GM.smokeGl : K, 0, -0.1, -0.13, 0.1), 'mag');
-  P([[0.02, -0.03], [-0.015, -0.03], [-0.05, -0.13], [-0.012, -0.135]], 0.032, K);
-  P([[0.0, 0.035], [0.0, -0.035], [-0.3, -0.085], [-0.33, -0.085], [-0.33, 0.05], [-0.18, 0.06], [-0.1, 0.04]], 0.046, F);
-  Cz(0.004, 0.004, 0.2, S2, 0.015, -0.03, -0.42, 6); Cz(0.004, 0.004, 0.2, S2, -0.015, -0.03, -0.42, 6);
-  B(0.008, 0.005, 0.07, K, 0, -0.06, -0.035); NM(B(0.022, 0.012, 0.014, S2, sg ? 0.034 : -0.034, 0.03, -0.24), 'bolt');
-  return ud(g, { lh: [0, -0.035, -0.4], muzzle: [0, 0.01, -0.76], eject: [0.03, 0.035, -0.12] });
-}
-function gunM249() {
-  const { g, B, Cz, Cy, P } = gunKit(), K = GM.black, S = GM.steel, S2 = GM.steel2;
-  B(0.062, 0.09, 0.32, K, 0, 0.015, -0.06); NM(B(0.06, 0.025, 0.17, K, 0, 0.072, -0.02), 'cover');
-  B(0.012, 0.04, 0.012, K, 0, 0.1, -0.18); B(0.012, 0.012, 0.09, K, 0, 0.12, -0.22);
-  Cz(0.022, 0.022, 0.24, K, 0, 0.012, -0.34, 14); for (let i = 0; i < 6; i++) Cz(0.0225, 0.0225, 0.01, GM.hole, 0, 0.012, -0.25 - i * 0.035, 14);
-  Cz(0.012, 0.012, 0.22, S, 0, 0.012, -0.54); Cz(0.015, 0.014, 0.05, S2, 0, 0.012, -0.67);
-  NM(B(0.085, 0.1, 0.12, GM.olive, -0.012, -0.09, -0.07), 'mag'); NM(B(0.086, 0.015, 0.122, GM.black, -0.012, -0.04, -0.07), 'mag');
-  for (let i = 0; i < 4; i++) NM(Cy(0.005, 0.005, 0.03, GM.brass, -0.035, -0.035 + i * 0.012, -0.05 + i * 0.012, 6), 'mag');
-  Cz(0.005, 0.005, 0.24, S2, 0.02, -0.025, -0.36, 6); Cz(0.005, 0.005, 0.24, S2, -0.02, -0.025, -0.36, 6);
-  P([[0.02, -0.03], [-0.02, -0.03], [-0.05, -0.13], [-0.012, -0.135]], 0.034, K);
-  P([[-0.08, 0.05], [-0.08, -0.05], [-0.3, -0.08], [-0.32, 0.04]], 0.05, K);
-  B(0.008, 0.005, 0.07, K, 0, -0.04, -0.03); NM(B(0.024, 0.012, 0.016, S2, 0.04, 0.0, -0.12), 'bolt');
-  return ud(g, { lh: [0, -0.02, -0.33], muzzle: [0, 0.012, -0.7], eject: [0.0, -0.06, -0.02] });
-}
-// 手槍彈匣:平常藏在握把裡,只露出底板;換彈時整支抽出來
-function pmag(B, h) { const t = 0.33, y = -h / 2 - 0.002; NM(B(0.02, h - 0.012, 0.026, GM.steel2, 0, y, 0.008 - y * t, -0.31), 'mag'); NM(B(0.026, 0.009, 0.042, GM.black, 0, -h - 0.002, 0.008 + h * t, -0.1), 'mag'); }
-function gunPistol(kind) {
-  const { g, B, Cz, P, named } = gunKit(), S2 = GM.steel2;
-  if (kind === 'deagle') {
-    const Sv = GM.silver;
-    NM(B(0.033, 0.038, 0.24, Sv, 0, 0.032, -0.088), 'slide'); NM(B(0.014, 0.012, 0.16, Sv, 0, 0.056, -0.13), 'slide'); pmag(B, 0.13); B(0.03, 0.02, 0.17, Sv, 0, 0.005, -0.07);
-    for (let i = 0; i < 6; i++) NM(B(0.0335, 0.03, 0.003, GM.steel, 0, 0.03, 0.01 - i * 0.008), 'slide');
-    NM(Cz(0.008, 0.008, 0.003, GM.hole, 0, 0.032, -0.209), 'slide');
-    P([[0.022, 0.0], [-0.038, 0.004], [-0.075, -0.12], [-0.022, -0.128]], 0.031, GM.rubber);
-    B(0.01, 0.02, 0.012, GM.steel, 0, 0.042, 0.035);
-    B(0.008, 0.006, 0.05, Sv, 0, -0.028, -0.05); B(0.008, 0.026, 0.006, Sv, 0, -0.016, -0.073); B(0.005, 0.02, 0.006, S2, 0, -0.012, -0.045);
-    return ud(g, { muzzle: [0, 0.032, -0.215], eject: [0.018, 0.048, -0.06], casing: 'pistol' });
-  }
-  const spec = {
-    glock: { L: 0.185, w: 0.027, h: 0.031, sl: GM.slide, fr: GM.polymer, grip: [[0.018, 0.0], [-0.034, 0.004], [-0.066, -0.103], [-0.018, -0.11]] },
-    usp: { L: 0.195, w: 0.029, h: 0.033, sl: GM.anod, fr: GM.polymer, grip: [[0.018, 0.0], [-0.036, 0.004], [-0.064, -0.105], ['q', -0.04, -0.118, -0.015, -0.112]] },
-    p228: { L: 0.18, w: 0.029, h: 0.034, sl: GM.slide, fr: GM.anod, grip: [[0.02, 0.0], [-0.035, 0.004], [-0.06, -0.105], [-0.012, -0.11]], hammer: true },
-    fiveseven: { L: 0.2, w: 0.027, h: 0.03, sl: GM.steel2, fr: GM.polymer, grip: [[0.02, 0.0], [-0.034, 0.004], [-0.06, -0.11], [-0.01, -0.114]] },
-    beretta: { L: 0.21, w: 0.028, h: 0.03, sl: GM.slide, fr: GM.silver, grip: [[0.02, 0.0], [-0.036, 0.004], [-0.06, -0.11], [-0.012, -0.115]], hammer: true, open: true },
-  }[kind];
-  const { L, w, h } = spec;
-  NM(B(w, h, L, spec.sl, 0, 0.028, -L / 2 + 0.024), 'slide'); pmag(B, 0.114);
-  if (spec.open) { NM(B(w + 0.001, 0.012, 0.07, GM.hole, 0, 0.04, -L + 0.1), 'slide'); Cz(0.007, 0.007, 0.08, GM.silver, 0, 0.036, -L + 0.07); }
-  for (let i = 0; i < 5; i++) NM(B(w + 0.0005, 0.022, 0.003, GM.black, 0, 0.026, 0.012 - i * 0.007), 'slide');
-  NM(B(0.006, 0.006, 0.008, GM.black, 0, 0.047, 0.018), 'slide'); NM(B(0.004, 0.006, 0.006, GM.black, 0, 0.047, -L + 0.035), 'slide');
-  NM(Cz(0.0065, 0.0065, 0.003, GM.hole, 0, 0.03, -L + 0.023), 'slide');
-  B(0.025, 0.018, L - 0.035, spec.fr, 0, 0.004, -L / 2 + 0.03);
-  if (kind === 'usp' || kind === 'fiveseven') B(0.02, 0.008, 0.06, spec.fr, 0, -0.008, -L + 0.06);
-  if (spec.hammer) B(0.008, 0.02, 0.012, GM.steel, 0, 0.042, 0.035);
-  P(spec.grip, 0.027, spec.fr === GM.silver ? GM.rubber : spec.fr);
-  B(0.007, 0.005, 0.045, spec.fr, 0, -0.026, -0.05); B(0.007, 0.026, 0.006, spec.fr, 0, -0.014, -0.071); B(0.005, 0.02, 0.006, S2, 0, -0.012, -0.042);
-  if (kind === 'usp') named(Cz(0.016, 0.016, 0.16, GM.black, 0, 0.028, -L - 0.06, 16), 'sil');
-  return ud(g, { muzzle: [0, 0.028, -L + 0.02], silMuzzle: [0, 0.028, -L - 0.14], eject: [0.015, 0.042, -0.05], casing: 'pistol' });
-}
+// 現代槍械見 modguns.js,二戰槍械見 ww2guns.js
 function gunKnife() {
   const { g, B, Cz, P } = gunKit();
   Cz(0.0145, 0.014, 0.11, GM.rubber, 0, 0, 0.005, 10);
@@ -407,7 +184,7 @@ function buildGunTemplates() {
   for (const id in mk) Object.defineProperty(GUN_T,id,{
     configurable:true, enumerable:true,
     get(){
-      const model=mk[id]();
+      const model=mk[id](), ud0=model.userData; gunFinish(model); model.userData=ud0;
       for(const child of model.children)if(child.name==='sil')child.visible=false;
       Object.defineProperty(GUN_T,id,{value:model,enumerable:true,configurable:true});
       return model;
@@ -416,19 +193,18 @@ function buildGunTemplates() {
 }
 // 第三人稱 / 掉落物:把模板烘焙成單一網格 (頂點顏色),一把槍只需一次繪製
 function avgColor(m) {
-  if (m.map === TEX.gunWood) return new THREE.Color(0x3a1d0c).convertSRGBToLinear();
   const c = m.color.clone(); if (m.emissive && m.emissiveIntensity) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity * 0.5)); return c;
 }
 function bakeGun(id, sil) {
   const key = id + (sil ? '_s' : ''); if (WGUN[key]) return WGUN[key];
   const tpl = GUN_T[id]; tpl.updateMatrixWorld(true);
   const list = [];
-  tpl.traverse(o => { if (!o.isMesh) return; if ((o.name === 'sil' && !sil) || o.userData.fine) return; let p = o.parent, vis = true; while (p && p !== tpl) { if (p.name === 'sil') vis = sil; p = p.parent; } if (!vis) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); list.push([g, avgColor(o.material)]); });
+  tpl.traverse(o => { if (!o.isMesh) return; if ((o.name === 'sil' && !sil) || o.userData.fine) return; let p = o.parent, vis = true; while (p && p !== tpl) { if (p.name === 'sil') vis = sil; p = p.parent; } if (!vis) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); list.push([g, avgColor(o.material), o.material]); });
   let n = 0; for (const [g] of list) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), am = new Float32Array(n * 3), ae = new Float32Array(n);
   let o = 0;
-  for (const [g, c] of list) { const k = g.attributes.position.count; pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; } o += k; }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeBoundingSphere();
+  for (const [g, c, mt] of list) { const k = g.attributes.position.count, kd = mt.userData.gk === 'wood' ? 2 : mt.userData.gk === 'metal' ? 1 : 0; if (g.attributes.ae) ae.set(g.attributes.ae.array, o); for (let i = 0; i < k; i++) { am[(o + i) * 3] = mt.metalness; am[(o + i) * 3 + 1] = mt.roughness; am[(o + i) * 3 + 2] = kd; } pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; } o += k; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('am', new THREE.BufferAttribute(am, 3)); geo.setAttribute('ae', new THREE.BufferAttribute(ae, 1)); geo.computeBoundingSphere();
   WGUN[key] = geo; return geo;
 }
 function worldGunMesh(id, sil) { const m = new THREE.Mesh(bakeGun(id, sil), WGMAT); m.castShadow = true; return m; }

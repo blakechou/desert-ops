@@ -232,33 +232,3 @@ function phTex(key, ready) {
   return null;
 }
 
-// ======================================================================
-//  槍械:鋼件與木托用三向投影貼上掃描的金屬刮痕 / 木紋 (不受原本零件 UV 影響)
-// ======================================================================
-const GUN_TRI_VS = ['varying vec3 vOP; varying vec3 vON;', '#include <begin_vertex>\n vOP = position; vON = normal;'];
-function gunTriMat(m, kind, k) {
-  if (location.protocol === 'file:') return;
-  const id = kind === 'wood' ? 'fine_grained_wood' : 'metal_plate';
-  const U = { tTD: { value: null }, tTR: { value: null }, tS: { value: kind === 'wood' ? 2.2 : 3.0 }, tK: { value: kind === 'wood' ? 1 : k !== undefined ? k : kind === 'poly' ? 0.4 : 0.85 } };
-  PH.loadSet(id).then(ok => { if (!ok) return; U.tTD.value = PH.t(id, 'diff'); U.tTR.value = PH.t(id, 'rough'); m.userData.tri = true; m.needsUpdate = true; });
-  m.onBeforeCompile = sh => {
-    if (!m.userData.tri) return;
-    Object.assign(sh.uniforms, U);
-    sh.vertexShader = GUN_TRI_VS[0] + '\n' + sh.vertexShader.replace('#include <begin_vertex>', GUN_TRI_VS[1]);
-    sh.fragmentShader = 'uniform sampler2D tTD, tTR; uniform float tS, tK; varying vec3 vOP; varying vec3 vON;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 tbw = pow(abs(normalize(vON)), vec3(4.0)); tbw /= (tbw.x + tbw.y + tbw.z);
-        vec2 tu0 = vOP.zy * tS, tu1 = vOP.zx * tS, tu2 = vOP.xy * tS;
-        vec3 tcol = pow(texture2D(tTD, tu0).rgb, vec3(2.2)) * tbw.x + pow(texture2D(tTD, tu1).rgb, vec3(2.2)) * tbw.y + pow(texture2D(tTD, tu2).rgb, vec3(2.2)) * tbw.z;
-        float trou = texture2D(tTR, tu0).r * tbw.x + texture2D(tTR, tu1).r * tbw.y + texture2D(tTR, tu2).r * tbw.z;
-        ${kind === 'wood' ? 'diffuseColor.rgb = tcol * ' + (k ? 'vec3(0.86, 0.66, 0.50)' : 'vec3(0.95, 0.62, 0.42)') + ' * ' + (1.25 * (k || 1)).toFixed(2) + ';' : 'diffuseColor.rgb *= mix(vec3(1.0), clamp(tcol / max(0.05, dot(tcol, vec3(0.333))), 0.6, 1.5) * (0.75 + 0.5 * dot(tcol, vec3(0.333)) / 0.35), tK);'}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.55 + trou * 0.9, tK), 0.16, 1.0);
-        ${kind === 'metal' ? `vec3 axisWeight = abs(normalize(vON));
-        float polished = smoothstep(0.04, 0.35, 1.0 - max(axisWeight.x, max(axisWeight.y, axisWeight.z)));
-        float scratches = smoothstep(0.53, 0.84, trou) * polished;
-        diffuseColor.rgb += vec3(0.037, 0.039, 0.041) * scratches;
-        roughnessFactor = mix(roughnessFactor, 0.27, polished * 0.6);` : ''}`);
-  };
-  m.customProgramCacheKey = () => 'gunTri' + kind + (m.userData.tri ? 1 : 0);
-}

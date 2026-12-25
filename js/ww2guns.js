@@ -5,10 +5,10 @@
 // ======================================================================
 function ww2Mats() {
   if (GM.blued) return;
-  GM.blued = std({ color: 0x3b3d41, metalness: 0.62, roughness: 0.6, envMapIntensity: 1.2 }); GM.park = std({ color: 0x51554e, metalness: 0.42, roughness: 0.68, envMapIntensity: 1.1 }); GM.worn = std({ color: 0x7c8085, metalness: 0.75, roughness: 0.5, envMapIntensity: 1.1 });
-  for (const k of ['blued', 'park', 'worn']) gunTriMat(GM[k], 'metal', 0.3);
-  GM.walnut = std({ map: TEX.gunWood, roughness: 0.62, envMapIntensity: 0.7 }); gunTriMat(GM.walnut, 'wood', 1.3);
-  GM.canvas = std({ color: 0x7d7048, roughness: 0.95 }); GM.leather = std({ color: 0x4b2d18, roughness: 0.6 }); GM.bake = std({ color: 0x2b1712, roughness: 0.55 });
+  GM.blued = std({ color: 0x3a3b3d, metalness: 0.62, roughness: 0.6, envMapIntensity: 1.2 }); GM.park = std({ color: 0x51554e, metalness: 0.42, roughness: 0.68, envMapIntensity: 1.1 }); GM.worn = std({ color: 0x7b7c7e, metalness: 0.75, roughness: 0.5, envMapIntensity: 1.1 });
+  for (const k of ['blued', 'park', 'worn']) gunSkin(GM[k], 'metal');
+  GM.walnut = gunSkin(std({ color: 0xe6d6cc, roughness: 0.55, envMapIntensity: 0.7 }), 'wood');
+  GM.canvas = std({ color: 0x7d7048, roughness: 0.95 }); GM.leather = std({ color: 0x4b2d18, roughness: 0.6 }); GM.bake = gunSkin(std({ color: 0x2b1712, roughness: 0.55 }), 'poly'); gunSkin(GM.canvas, 'rubber'); gunSkin(GM.leather, 'rubber');
 }
 // 橫切面 [z, 上緣, 下緣, 半寬, 圓角指數?] → 圓潤的實心外形;兩端封口
 function loftZ(R, seg = 20, sm = 3) {
@@ -43,10 +43,20 @@ function ww2Kit() {
   K.swivel = (y, z, m) => K.fine(add(new THREE.TorusGeometry(0.011, 0.0018, 6, 14), m, 0, y, z, 0, 0, 0));
   K.ring = (r, t, m, x, y, z) => add(new THREE.TorusGeometry(r, t, 6, 18), m, x, y, z);
   K.gribs = (n, z0, dz, y, h, w, m) => { for (let i = 0; i < n; i++) K.fine(B(w, h, 0.0022, m, 0, y, z0 + dz * i)); };
-  K.stick = (len, d, w, m, y0, z, rx = 0, bend = 0, ribs = 2) => {   // 彈匣:直或彎,側面有肋條、底板
-    const n = bend ? 5 : 1, h = len / n; let y = y0, zz = z, a = rx;
-    for (let i = 0; i < n; i++) { const cy = y - Math.cos(a) * h / 2, cz = zz - Math.sin(a) * h / 2; NM(B(w, h * (bend ? 1.06 : 1), d, m, 0, cy, cz, a), 'mag'); for (let r = 0; r < ribs; r++) for (const s of [-1, 1]) NM(K.fine(B(0.002, h * (bend ? 1.02 : .86), d * .13, m, s * w / 2, cy, cz + (r - (ribs - 1) / 2) * d * .42, a)), 'mag'); y -= Math.cos(a) * h; zz -= Math.sin(a) * h; a += bend / n; }
-    NM(B(w * 1.14, 0.007, d * 1.08, m, 0, y - .002, zz, a), 'mag');
+  K.stick = (len, d, w, m, y0, z, rx = 0, bend = 0, ribs = 2) => {   // 彈匣:直或彎的一體外形,側面有順著弧度的肋條、底板
+    const n = Math.abs(bend) > .05 ? 9 : 1, C = [[y0, z, rx]]; for (let i = 0; i < n; i++) { const [y, q, a] = C[i], t = a + bend / n / 2; C.push([y - Math.cos(t) * len / n, q - Math.sin(t) * len / n, a + bend / n]); }
+    const at = (c, u, x) => [x, c[0] + Math.sin(c[2]) * u, c[1] - Math.cos(c[2]) * u];   // u:往前為正
+    const strip = (u0, u1, hw, r, i0, i1) => {   // 圓角矩形截面沿弧線放樣
+      const P = [], I = [], S = 20, E = []; for (let i = i0; i <= i1; i++) for (let k = 0; k < S; k++) { const a = (k + .5) / S * TAU, c = Math.cos(a), q = Math.sin(a), f = (v, h) => Math.sign(v) * Math.min(h, (h - r) + r * Math.min(1, Math.abs(v) * 1.42)); const [x, y, zz] = at(C[i], (u0 + u1) / 2 + f(Math.sign(c) * Math.pow(Math.abs(c), .3), (u1 - u0) / 2), f(Math.sign(q) * Math.pow(Math.abs(q), .3), hw)); P.push(x, y, zz); E.push(Math.abs(c * q) > .28 && Math.abs(c * q) < .5 ? .7 : 0); }
+      const N = i1 - i0; for (let i = 0; i < N; i++) for (let k = 0; k < S; k++) { const a = i * S + k, b = i * S + (k + 1) % S; I.push(a, b, a + S, b, b + S, a + S); }
+      for (const e of [0, N]) { const o = P.length / 3; for (let k = 0; k < S; k++) { P.push(P[(e * S + k) * 3], P[(e * S + k) * 3 + 1], P[(e * S + k) * 3 + 2]); E.push(0); } for (let k = 1; k < S - 1; k++) e ? I.push(o, o + k, o + k + 1) : I.push(o, o + k + 1, o + k); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('ae', new THREE.Float32BufferAttribute(E, 1)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals();
+      let v = 0; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3]; v += P[a] * (P[b + 1] * P[c + 2] - P[b + 2] * P[c + 1]) - P[a + 1] * (P[b] * P[c + 2] - P[b + 2] * P[c]) + P[a + 2] * (P[b] * P[c + 1] - P[b + 1] * P[c]); }
+      if (v < 0) { for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } g.setIndex(I); g.computeVertexNormals(); } return g;
+    };
+    NM(add(strip(-d / 2, d / 2, w / 2, .003, 0, n), m, 0, 0, 0), 'mag');
+    for (let r = 0; r < ribs; r++) { const u = (r - (ribs - 1) / 2) * d * .30; NM(K.fine(add(strip(u - d * .055, u + d * .055, w / 2 + .0011, .001, 0, n), m, 0, 0, 0)), 'mag'); }
+    const e = C[n]; NM(B(w * 1.14, 0.007, d * 1.08, m, 0, e[0] - .002, e[1], e[2]), 'mag');
   };
   K.post = (y, z, m, ears = 1) => { B(0.0026, 0.016, 0.006, m, 0, y, z); B(0.012, 0.006, 0.018, m, 0, y - .009, z); if (ears) for (const s of [-1, 1]) B(0.0024, 0.021, 0.013, m, s * 0.0085, y + .0015, z, 0, 0, -s * .22); };
   K.butt = (R, m) => { const e = R[R.length - 1]; return K.L([[e[0] - .001, e[1] + .0005, e[2] - .0005, e[3] + .0006, e[4]], [e[0] + .0045, e[1] - .001, e[2] + .001, e[3] - .0008, e[4]]], m, 20, 1); };
