@@ -5,18 +5,19 @@
 //   隊友:電腦會自己跑過來上車,倒地的人只要車上有人就會被拉上去,出發前還在黃圈裡的也會一起帶走
 //   a.zBd = 0/1 在車上;a.zBl = { x, z } 站在車上的位置 (相對車子中心)
 // ======================================================================
-//  hx/hz 車子外緣的一半;in 可以站的範圍 [x0, x1, z0, z1];y 地板高度 (相對 ZM.truck);off 下車的位置
+//  hx/hz 車子外緣的一半;in 可以站的範圍 [x0, x1, z0, z1];y 地板高度 (相對 ZM.truck);off 下車的位置;hb 後側 (+z) 的外緣,不對稱時才寫 (深潛艇:整個水池邊都能上)
 const BD_DEF = {
   yunling: { hx: 2.95, hz: 1.85, in: [-2.3, 2.3, -1.3, 1.3], y: 0.02, off: [0, -3.2], name: '纜車' },
   yunding: { hx: 3.4, hz: 1.75, in: [-2.35, -0.3, -0.95, 0.95], y: 1.88, off: [-1.4, -3], name: '履帶車' },
   jingcheng: { hx: 6.1, hz: 1.3, in: [-4.4, 4.4, -0.75, 0.75], y: 0.7, off: [0, -3], name: '電車' },
+  shenting: { hx: 6.8, hz: 2.55, hb: 6.1, in: [-2.2, 0.6, -0.5, 0.5], y: 1.42, off: [-0.6, -4.6], name: '深潛艇' },
   beian: { hx: 5.6, hz: 4, in: [-5.2, 5, -2.4, 3.1], y: 0.8, off: [0, 6.6], name: '船' },
 };
 const BD_R = 3.6, BD_PULL = 7.5;
 const bdDef = () => game.mode === 'zm' ? BD_DEF[CUR_MAP] : null;
 const bdOn = () => !!bdDef() && zmEvK() === 'truck' && !!ZM.truck;
 const bdReady = () => bdOn() && zmHeliLanded() && !ZM.outro;
-const bdDist = a => { const D = bdDef(), g = ZM.truck.position; return Math.abs(a.pos.y - ZM.pts[ZM.pts.length - 1].y) > 2.4 ? 99 : Math.hypot(Math.max(0, Math.abs(a.pos.x - g.x) - D.hx), Math.max(0, Math.abs(a.pos.z - g.z) - D.hz)); };
+const bdDist = a => { const D = bdDef(), g = ZM.truck.position; return Math.abs(a.pos.y - ZM.pts[ZM.pts.length - 1].y) > 2.4 ? 99 : Math.hypot(Math.max(0, Math.abs(a.pos.x - g.x) - D.hx), Math.max(0, Math.abs(a.pos.z - g.z) - (D.hb && a.pos.z > g.z ? D.hb : D.hz))); };
 const bdList = () => zmSv().filter(a => a.alive && a.zBd);
 function bdClear() { for (const a of actors) { a.zBd = 0; a.zBl = null; a.bdIn = 0; a.bdOff = 0; } }
 
@@ -42,7 +43,7 @@ function bdSeat(a) {                                       // 主機
 }
 function bdUse(a, k) {                                     // 主機
   const q = bdNear(a); if (!q || (k && k !== q)) return false;
-  if (q === 'in') { bdSeat(a); hintA(a, `上${CUR_MAP === 'beian' ? '船' : '車'}了 — 等大家到齊就出發,在上面可以掩護隊友`, 2.4); return true; }
+  if (q === 'in') { bdSeat(a); hintA(a, `上${CUR_MAP === 'beian' ? '船' : CUR_MAP === 'shenting' ? '艇' : '車'}了 — 等大家到齊就出發,在上面可以掩護隊友`, 2.4); return true; }
   const D = bdDef(), g = ZM.truck.position; a.zBd = 0; a.zBl = null; a.bdOff = game.time + 4; a.bdIn = 0;
   a.pos.set(g.x + D.off[0], ZM.pts[ZM.pts.length - 1].y + 0.02, g.z + D.off[1]); a.vel.set(0, 0, 0); a.tp = (a.tp | 0) + 1; return true;
 }
@@ -61,7 +62,7 @@ function bdHost() {
     // 碰到車身就上車;站在黃圈裡沒按 E 的,等一下也會被叫上車
     const lim = d < 0.62 ? 0.3 : !a.isBot && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 5.5 ? 9 : 0;
     if (!lim || t < (a.bdOff || 0)) { a.bdIn = 0; continue; }
-    if (!a.bdIn) a.bdIn = t; else if (t - a.bdIn > lim) bdUse(a, 'in');
+    if (!a.bdIn) a.bdIn = t; else if (t - a.bdIn > lim && !bdUse(a, 'in')) bdSeat(a);   // 黃圈比按 E 的距離大一點:圈裡的一樣上得去
   }
 }
 // 出發的那一刻:還在車邊、黃圈裡的全部帶上
@@ -84,7 +85,7 @@ function bdBot(b) {
 function bdVis() { if (!bdOn() || ZM.outro) return; for (const a of actors) if (a.zBd) { if (!a.alive) { a.zBd = 0; continue; } if (a !== player && NET.client && a.zBn) { a.zBl.x += (a.zBn.x - a.zBl.x) * 0.2; a.zBl.z += (a.zBn.z - a.zBl.z) * 0.2; } bdPlace(a); if (a.model && a !== player) a.model.position.copy(a.pos); } }
 function bdHudBits(p, bits) {
   if (!bdReady()) return; const k = bdNear(p), n = bdDef().name;
-  if (k === 'in') bits.unshift(`<b style="color:#9fe86a">按 E 上${n}</b>`); else if (k === 'out') bits.push(`<b style="color:#9fe86a">已上${n}</b> · 等隊友到齊 · E 下${n === '船' ? '船' : '車'}`); else if (p.alive && !p.downed) bits.unshift(`<b style="color:#9fe86a">${n}在 ${Math.round(bdDist(p))} 公尺外 — 走到旁邊就會上去</b>`);
+  if (k === 'in') bits.unshift(`<b style="color:#9fe86a">按 E 上${n}</b>`); else if (k === 'out') bits.push(`<b style="color:#9fe86a">已上${n}</b> · 等隊友到齊 · E 下${n === '船' ? '船' : n === '深潛艇' ? '艇' : '車'}`); else if (p.alive && !p.downed) bits.unshift(`<b style="color:#9fe86a">${n}在 ${Math.round(bdDist(p))} 公尺外 — 走到旁邊就會上去</b>`);
 }
 const bdNet = () => bdOn() ? bdList().map(a => [a.nid, r2n(a.zBl.x), r2n(a.zBl.z)]) : 0;
 function bdFromNet(X) {

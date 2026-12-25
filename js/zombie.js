@@ -402,7 +402,8 @@ ZM_CH[11] = ZM_CHAPTER_11; // 設定在 yunling.js,纜車與洩洪在 ropeway.js
 ZM_CH[12] = ZM_CHAPTER_12; // 設定在 summit.js,失溫、暴風雪、引雷在 blizzard.js
 ZM_CH[13] = ZM_CHAPTER_13; // 設定在 jingcheng.js,噪音、鐘聲、歌劇院在 hush.js
 ZM_CH[14] = ZM_CHAPTER_14; // 設定在 beian.js,歌聲、探照燈、引船在 siren.js
-ZM_CHAPTER_9.next = '10'; ZM_CHAPTER_10.next = '11'; ZM_CHAPTER_11.next = '12'; ZM_CHAPTER_12.next = '13'; ZM_CHAPTER_13.next = '14';
+ZM_CHAPTER_9.next = '10'; ZM_CHAPTER_10.next = '11'; ZM_CHAPTER_11.next = '12'; ZM_CHAPTER_12.next = '13'; ZM_CHAPTER_13.next = '14'; ZM_CHAPTER_14.next = '15';
+ZM_CH[15] = ZM_CHAPTER_15; // 設定在 shenting.js,氧氣、進水、注水、反相在 deepsea.js
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
 const ZMC = { carry: null, room: null };   // 跨章節延續:倖存者的裝備、第一章的地下掩體位置
 const zmBlastN = () => (MAPDEFS[CUR_MAP] || {}).zmBlastName || '坍塌管架';
@@ -1021,6 +1022,7 @@ function zmBuildProps() {
   else if(CUR_MAP==='yunding')ZM.campaign=yundingScene();
   else if(CUR_MAP==='jingcheng')ZM.campaign=jingchengScene();
   else if(CUR_MAP==='beian')ZM.campaign=beianScene();
+  else if(CUR_MAP==='shenting')ZM.campaign=shentingScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
   ZM.beam = zmAddMesh(new THREE.Mesh(M.beam, M.beamM)); ZM.beam.renderOrder = 5;
@@ -1516,7 +1518,7 @@ function zmIntro() {
 // ---------------------------------------------------------------------
 function zmHiddenSpot(minD, maxD, ahead) {
   const sv = zmSv().filter(zmUp), N = zyNodes() || ydNodes() || qtNodes() || NAV.nodes; if (!sv.length || !N.length) return null;
-  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD); if (q) return q; }
+  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD) || dqSeaSpot(minD, maxD); if (q) return q; }
   const obj = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   const objD = Math.min(...sv.map(s => Math.hypot(s.pos.x - obj.x, s.pos.z - obj.z)));
   for (let k = 0; k < 45; k++) {
@@ -1546,7 +1548,7 @@ function zmSpawnAt(z, P, rush) {
   z.deathT = 0; z.sched = []; z.target = null; z.targetVis = false; z.path = null; z.zst = rush ? 'chase' : 'idle'; z.zRush = !!rush; z.lp = 0; z.zPin = null;
   z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
-  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z);
+  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z); z.dqTank = 0; z.dqUp = 0; if (P.mud) dqRise(z);
   return true;
 }
 // 從池子裡找一隻可以用的普通殭屍 (死掉最久的;沒有就把遠處閒晃的收回來)
@@ -1672,7 +1674,7 @@ function zmZombie(z, dt) {
     } else if (keep < 0) { wx = -dx / d; wz = -dz / d; spd = K.run * 0.7; face = yawTo(dx, dz); }
     else if (keep > 0) { face = yawTo(dx, dz); wx = Math.cos(face) * Math.sin(t * 0.7 + z.zSeed); wz = -Math.sin(face) * Math.sin(t * 0.7 + z.zSeed); spd = 1.4; }
     else {
-      spd = zmRun(z) * (z.zMut ? 0.72 : 1) * bkSlow(z);
+      spd = zmRun(z) * (z.zMut ? 0.72 : 1) * bkSlow(z) * dqSlow(z);
       const wp = !z.direct && z.path && z.path[z.pathIdx];
       if (wp) {
         const ex = wp.x - z.pos.x, ez = wp.z - z.pos.z, ed = Math.hypot(ex, ez);
@@ -2029,7 +2031,7 @@ function zmAdvance(N, by) {
     if (zmEvac(N.kind) && N.kind === 'truck' && cvOn()) cvBoardStart();
     else if (zmEvac(N.kind)) { ZM.finT0 = t; ZM.finEnd = t + (N.kind === 'truck' && zmCh().parked ? (zmCh().bruteAt ? 32 : 42) + 4 * zmScale(zmN()) : zmD().fin + (N.kind === 'heli' || N.kind === 'truck' ? 30 : N.kind === 'train' ? 20 : 15)); ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'bridge') { ZM.finT0 = t; ZM.finEnd = t + zxBridgeSec(); ZM.hordeT = t + 3; ZM.hordeLeft += Math.round(zmD().horde * 1.6); ZM.hordeSpot = null; if (cvOn()) cvBridgeStart(); }
-    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t);
+    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t); dqAdvance(N, t);
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
     if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
@@ -2148,6 +2150,7 @@ function zmShowOver(win) {
   if (win && ZM.ch==='11') $('overSub').insertAdjacentHTML('beforeend','<p>17:46　纜車停在雲層上面。氣象站的門沒有鎖，桌上的無線電開著，旁邊放著一盞還溫熱的手提燈。</p><p>江予拿起燈，亮了兩下。山谷對面，乾掉的湖底，有上百盞燈同時亮了兩下。</p>');
   if (win && ZM.ch==='12') $('overSub').insertAdjacentHTML('beforeend','<p>05:50　履帶車停在北坡的林線旁。東邊的雲亮了。十九天來，整座島第一次沒有任何聲音叫你們留在屋裡。</p><p>江予把無線電打開，只有雜訊。過了很久，有個很小的聲音：「……這裡是外海救援隊，還有人在嗎？」江予沒有馬上回答，先聽了三次換氣。每一次，都不一樣。</p>');
   if (win && ZM.ch==='13') $('overSub').insertAdjacentHTML('beforeend','<p>07:04　電車穿過隧道，海的味道從敞開的車窗吹進來。沒有人說話，也沒有人需要說話。</p><p>無線電亮了。「這裡是北岸碼頭。我們看到車燈了。」江予數著換氣，一次、兩次、三次。岑卻盯著月台的方向：碼頭上站滿了人，每一個，都摀著耳朵。</p>');
+  if (win && ZM.ch==='15') $('overSub').insertAdjacentHTML('beforeend','<p>01:26　深度計一公尺一公尺地往上爬。沒有人說話，也沒有人敢哼歌。海燕號的燈在頭頂慢慢變大，像一顆很低的星星。</p><p>岑翻開從監聽室帶出來的最後一張聲紋。二十二個人的聲音疊在一起，底下還有一條線，比所有的歌都低、都慢。「我們以為是它在唱給我們聽。」江予把紙轉過來，「……它是在找回音。十九天了，今天第一次，有人回答它。」</p><p style="color:#8fb8c0">海面上，所有的船鐘同時響了一聲。　— 未完待續 —</p>');
   if (win && ZM.ch==='14') $('overSub').insertAdjacentHTML('beforeend','<p>21:12　燈塔的光最後一次掃過甲板，然後被霧收了回去。大廳裡的人一個一個把手放下來，像是第一次發現，原來自己還聽得見。</p><p>船長把航海日誌推過來，翻到十九天前那一頁：「03:00　海底監聽站回報，水下有歌聲。03:05　監聽站，開始跟著唱。」岑看著海圖上那個紅圈。「它不是沉下去的。它是回家了。」</p>');
   if (win && ZM.ch==='9') $('overSub').insertAdjacentHTML('beforeend','<p>10:31　交通艇駛出霧區。長汐艦的檢疫官一個一個點名，每一聲「到」都只有一個人回答。</p><p>海纜斷掉的那一刻，霧港最後一支電話也安靜了。</p>');
   if (win && ZM.metro) $('overSub').insertAdjacentHTML('beforeend','<p>02:13　警衛室的時鐘停了。門外，又響起三聲敲擊。</p>');
@@ -2692,6 +2695,7 @@ function zmOutroStart() {
 }
 function zmOutroCam(dt) {
   const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
+  if (dqOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return dqOutroCam(O); }
   const k = game.time - O.t0;
   if (k > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; }
   if (cvOn() && ZM.cv) { const C = ZM.cv; O.cx = O.cx || C.x + 19; camera.position.set(O.cx, 2.1, 75.6); camera.lookAt(C.x, 1.9, C.z); return true; }

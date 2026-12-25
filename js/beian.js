@@ -71,7 +71,7 @@ MAPDEFS.beian = {
 
 // 第十四章:牠沒有嘴了,聲音沉到海裡。上一章要躲在暗處,這一章要站在光裡
 const ZM_CHAPTER_14 = {
-  map: 'beian', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.84, next: null, tbc: true,
+  map: 'beian', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.84, next: null,
   tag: '第十四章', name: '聽海', start: '北岸電車終點', end: ['truck', '海燕號'], win: '燈塔又亮了',
   route: [['cp', '旅客大廳'], ['key', '魚市管理室'], ['duo', '貨櫃場起重機'], ['cp', '船塢'], ['switch', '變電箱'], ['cp', '燈塔島'], ['relay', '燈塔透鏡'], ['guide', '引船入港']],
   open: [['江予', '他們看見我們了……可是沒有人揮手，也沒有人過來。'], ['岑', '他們不是在歡迎我們。他們在摀耳朵。'], ['江予', '快跟上，他們往大廳退了。']],
