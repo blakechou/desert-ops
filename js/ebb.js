@@ -100,8 +100,8 @@ function tuichaoScene() {
   { const g = new THREE.SphereGeometry(0.85, 16, 7, 0, TAU, 0, Math.PI / 2); const m = V.dome = new THREE.InstancedMesh(g, MATS.tcDome || (MATS.tcDome = std({ color: 0x3a3022, roughness: 0.42 })), V.spots.length); if (location.protocol !== 'file:') PH.loadSet('brown_mud_02').then(ok => { if (ok) { MATS.tcDome.normalMap = PH.t('brown_mud_02', 'nor'); MATS.tcDome.needsUpdate = true; } }); m.frustumCulled = false; m.receiveShadow = true; root.add(m); V.dk = ''; tcDomes(); }
   // 高處的指引
   { const g = V.mark = campaignGroup(root), m = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthTest: false, fog: false }); const c = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4), m); c.rotation.x = Math.PI; c.renderOrder = 9; g.add(c); g.visible = false; }
-  // 街燈的光、海燕號
-  MATS.tcBulb && MATS.tcBulb.color.setHex(0x2a2620); V.sl = [[-40, -61], [-14, -46.6], [-58, -61]].map(([x, z]) => { const l = new THREE.PointLight(0xffc880, 0, 22, 1.8); l.position.set(x, 4, z); root.add(l); return l; });
+  // 大道的燈光、海燕號
+  MATS.tcBulb && MATS.tcBulb.color.setHex(0x2a2620); V.sl = [[-40, -61.4], [-14, -46.6], [-58, -61.4]].map(([x, z]) => { const l = new THREE.PointLight(0xffc880, 0, 22, 1.8); l.position.set(x, 4, z); root.add(l); return l; });
   const S = ZM.truck = bkShip(); root.add(S); ZM.truckOff = 0; ZM.truckVis = null; { const st = ckSteel(), yl = ckFlat(0xd2a02c, 0.1, 0.6), g = V.gang = campaignGroup(root, 0, 0, 0), k = new THREE.Group(); lb(k, 1.9, 0.09, 3.9, st, 0, 0, 0); for (const s of [-0.92, 0.92]) lb(k, 0.06, 0.14, 3.9, yl, s, 0.05, 0); g.add(ckMerge(k)); g.visible = false; }
   // 結尾:走進海裡的人
   { const L = [], R = ckRnd(9); for (let i = 0; i < 70; i++) L.push([R() * 44, 0, (R() - 0.5) * 30, -Math.PI / 2 + (R() - 0.5) * 0.5, 0.94 + R() * 0.1]); V.crowd = bkCrowd(root, L, 'calm'); V.crowd.visible = false; }
@@ -244,7 +244,7 @@ function tcVis(dt) {
     V.wg.material.opacity = D >= 0 ? 0.9 * (1 - sst(3, 9, D)) + 0.15 : 0.22 + 0.14 * br; V.wg.scale.setScalar(D >= 0 && D < 9 ? 5 + 9 * Math.sin(clamp(D / 5, 0, 1) * Math.PI) : 5); if (D > 4) V.wm.material.color.setHex(0x3f6a64);
     if (D >= 0 && D < 4 && near) for (let i = 0; i < 3; i++) { const u = Math.random(); PS.soft.spawn(new V3(ckL(50, TC_WOUND[0], u) + rand(-0.4, 0.4), ckL(1, TC_WOUND[1], u) + rand(-0.4, 0.4), ckL(74.5, TC_WOUND[2], u)), new V3(0.4, rand(0.3, 1), 1), [0.4, 0.95, 0.86], rand(0.6, 1.2), 0.08, 0.3, 0.7, 0, 0.2); }
     if (D >= 0 && V.dn !== Y.dn) { V.dn = Y.dn; Snd.play('bkSong', { vol: 0.9, rate: 0.36, rev: 0.9 }); shake = Math.max(shake, 0.3); } else if (D < 0 && ZM.stage >= 6 && live && t > (V.sg || 0)) { if (V.sg) Snd.play('bkSong', { pos: new V3(60, 4, 78), vol: ZM.stage >= 9 ? 1 : 0.6, rate: 0.42, range: 160, curve: 0.5, rev: 0.8 }); V.sg = t + rand(20, 30); } }
-  // 老街的燈
+  // 市集大道的燈
   { const on = ZM.stage >= 4, w = V.lo = (V.lo || 0) + ((on ? 1 : 0) - (V.lo || 0)) * Math.min(1, dt * 1.5), k = on && w < 0.95 && Math.random() < 0.3 ? 0.3 : 1; if (MATS.tcBulb) MATS.tcBulb.color.setHex(w * k > 0.4 ? 0xffe2a8 : 0x2a2620); for (const l of V.sl) l.intensity = 1.5 * w * k; }
   // 高處的箭頭
   { const p = player, k = Y.w && live && p && p.alive && !p.zBd && tcTau(p.pos.x) < 1 && !tcSafe(p) ? tcHigh(p.pos.x, p.pos.z) : null; V.mark.visible = !!k; if (k) V.mark.position.set(clamp(k.x, k.r[0] + 1.5, k.r[2] - 1.5), TC_TOP + 2.4 + 0.25 * Math.sin(t * 5), clamp(k.z, k.r[1] + 1.5, k.r[3] - 1.5)); V.mark.rotation.y = t * 2; tcBar(k); }

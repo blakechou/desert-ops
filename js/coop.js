@@ -338,7 +338,8 @@ function zmGatesBuild() {
   for (const D of (MAPDEFS[CUR_MAP] || {}).zmGates || []) {
     const [x1, z1, x2, z2, h] = D.r, gy = D.y || 0, b = { min: { x: x1, y: gy, z: z1 }, max: { x: x2, y: gy + h, z: z2 }, mat: 'metal' }, w = x2 - x1, d = z2 - z1, g = new THREE.Group(), M = zmCageMats();
     g.position.set((x1 + x2) / 2, gy, (z1 + z2) / 2); boxes.push(b);
-    if (D.rubble) {
+    if (D.mat && MATS[D.mat]) { const o = new THREE.Mesh(gcUv(new THREE.BoxGeometry(w, h, d), Math.round(Math.max(w, d) / h), 1), MATS[D.mat]); o.position.y = h / 2; o.castShadow = o.receiveShadow = true; g.add(o); }   // 整塊的石閘
+    else if (D.rubble) {
       const rust = std({ color: 0x7a4630, roughness: 0.8, metalness: 0.35 }), gray = std({ color: 0x6c7274, roughness: 0.6, metalness: 0.5 }), L = Math.max(w, d);
       for (let i = 0; i < 16; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22 + i % 3 * 0.09, 0.22 + i % 3 * 0.09, L * 0.95, 10), i % 2 ? rust : gray); p.rotation.set(Math.PI / 2 + Math.sin(i * 2.1) * 0.5, 0, Math.sin(i * 1.7) * 0.45); if (w > d) p.rotation.z += Math.PI / 2; p.position.set(Math.sin(i * 3.7) * Math.min(w, 2) * 0.4, 0.3 + i * h / 18, Math.cos(i * 2.9) * 0.6); p.castShadow = true; g.add(p); }
       for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(M.box, i % 2 ? gray : rust); s.scale.set(0.3, 0.3, L * 0.8); s.position.set(Math.sin(i) * 0.7, 0.4 + i * h / 8, 0); s.rotation.set(Math.cos(i * 2) * 0.5, Math.sin(i * 3) * 0.6, 0.3); s.castShadow = true; g.add(s); }

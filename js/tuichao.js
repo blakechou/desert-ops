@@ -1,17 +1,17 @@
 'use strict';
 // ======================================================================
 //  退潮的海底 (屍潮求生第十六章專用,清晨,約 340 × 170 m,繞一圈回到起點)
-//   擱淺的海燕號 → 沉船墳場 → 珊瑚礁谷 → 舊城牌樓 → 淹沒的老街 → 戲院 → 鐘樓 → 運送船殘骸
-//   → 海底隧道 → 巨獸的肋骨通道 → 它的眼睛前面 → 海燕號旁的高地
+//   擱淺的海燕號 → 沉船墳場 → 珊瑚礁谷 → 沙瑪爾古城的城門 → 市集大道 → 海神殿 → 鐘塔 → 運送船殘骸
+//   → 地下水宮 → 巨獸的肋骨通道 → 它的眼睛前面 → 海燕號旁的高地
 //  地面都是 y = 0;每一區都有幾塊 2 m 高的礁石、屋頂、貨物堆,回頭浪來的時候爬上去
-//  機制 (回頭浪、爛泥、標本、埋在泥裡的感染者、結尾) 在 ebb.js
+//  城區的建築在 gucheng.js;機制 (回頭浪、爛泥、標本、埋在泥裡的感染者、結尾) 在 ebb.js
 // ======================================================================
 const TC_TOP = 2;
 const TC_A = [-164, 38, -96, 78], TC_B = [-164, -14, -92, 38], TC_C = [-160, -76, -98, -24], TC_D = [-88, -76, -66, -32], TC_E = [-62, -64, 4, -44], TC_F = [6, -74, 38, -38], TC_G = [42, -76, 80, -32],
   TC_H = [86, -78, 164, -26], TC_I = [138, -26, 152, 30], TC_J = [84, 30, 164, 76], TC_K = [20, 24, 84, 78], TC_L = [-90, 40, 14, 72];
 const TC_WALK = [
   TC_A, TC_B, [-158, -24, -136, -14], TC_C, [-98, -60, -88, -46], TC_D, [-66, -58, -62, -50], TC_E,
-  [-48, -76, -42, -64], [-42, -76, -16, -70], [-22, -70, -16, -64], [-40, -44, -34, -32], [-34, -38, -12, -32], [-18, -44, -12, -38],   // 老街的後巷
+  [-48, -76, -42, -64], [-42, -76, -16, -70], [-22, -70, -16, -64], [-40, -44, -34, -32], [-34, -38, -12, -32], [-18, -44, -12, -38],   // 市集的後巷
   [4, -58, 6, -50], TC_F, [38, -58, 42, -50], TC_G, [80, -58, 86, -48], TC_H, TC_I, TC_J, TC_K, [14, 50, 20, 60], TC_L, [-96, 50, -90, 60],
 ];
 // 高處 [x1, z1, x2, z2, 樓梯在哪幾側, 樣子]
@@ -27,8 +27,8 @@ const TC_HIGH = [
   [25, 30, 35, 38, 'se', 'reef'], [68, 50, 78, 58, 'sw', 'reef'], [40, 44, 48, 51, 'e', 'reef'],
   [-6, 44, 4, 51, 'sw', 'reef'], [-36, 60, -26, 67, 'n', 'hull'], [-64, 44, -54, 51, 'se', 'reef'], [-84, 60, -75, 67, 'n', 'reef'],
 ];
-const TC_STAGE = [8, -73, 36, -66.4, 1.6];      // 戲院舞台
-const TC_CAT = [138, -22, 141, 28];              // 隧道西側的檢修走道 (2 m)
+const TC_STAGE = [8, -73, 36, -66.4, 1.6];      // 神殿祭壇
+const TC_CAT = [138, -22, 141, 28];              // 地下水宮西側的石台 (2 m)
 // 爛泥 [x, z, 半徑 x, 半徑 z]:走起來很慢
 const TC_MUD = [
   [-112, 30, 13, 7], [-140, 28, 9, 6], [-128, 0, 8, 12], [-154, -6, 9, 7], [-146, -20, 8, 5], [-132, -34, 9, 8], [-134, -58, 8, 8], [-108, -66, 9, 6], [-92, -54, 5, 7], [-76, -54, 7, 8],
@@ -65,24 +65,24 @@ MAPDEFS.tuichao = {
   zmSpot: { key: [[22, -70.6], [124, -68.4], [50, 74.5]], truck: [-139, 63.5], alarm: [146, -8] },
   zmCoop: { duo: [[-70, -68], [-70, -40]], sync: [[47, -70], [75, -60], [62, -36]] },
   zmCoopTxt: {
-    duo: { title: '牌樓的石閘', hint: '石閘兩邊各有一座絞盤，要兩個人同時轉。各站一個人按 E，一起撐 6 秒。', tag: ['北側絞盤', '南側絞盤'], use: '轉動絞盤', need: 6 },
-    sync: { title: '讓鐘樓再響一次', hint: '三組發條都要有人按 E 轉著，累積 20 秒。離開就會停下來！', tag: ['北側發條', '東側發條', '南側發條'], use: '轉動發條並顧著' },
+    duo: { title: '城門的石閘', hint: '石閘兩邊各有一座絞盤，要兩個人同時轉。各站一個人按 E，一起撐 6 秒。', tag: ['北側絞盤', '南側絞盤'], use: '轉動絞盤', need: 6 },
+    sync: { title: '讓大鐘再響一次', hint: '三座絞盤都要有人按 E 拉著鐘繩，累積 20 秒。離開就會停下來！', tag: ['北側鐘繩', '東側鐘繩', '南側鐘繩'], use: '轉動絞盤並顧著' },
   },
-  zmGates: [{ r: [-64.4, -58, -63.6, -50, 4.6], at: 3 }, { r: [82.6, -58, 83.4, -48, 4.2], at: 6 }, { r: [138, 2, 152, 2.8, 6], at: 8 }, { r: [16, 50, 18, 60, 3.2], at: 10, rubble: 1 }, { r: [-94, 50, -92, 60, 3.2], at: 10, rubble: 1 }],
+  zmGates: [{ r: [-64.4, -58, -63.6, -50, 4.6], at: 3, mat: 'gcGate' }, { r: [82.6, -58, 83.4, -48, 4.2], at: 6, mat: 'gcGate' }, { r: [138, 2, 152, 2.8, 6], at: 8, mat: 'gcGate' }, { r: [16, 50, 18, 60, 3.2], at: 10, rubble: 1 }, { r: [-94, 50, -92, 60, 3.2], at: 10, rubble: 1 }],
   zmSpawnBlock: n => tcSpawnBlock(n),
   zmLocked: (x, z) => !(tcTown(x, z) && z > -65),
   zmBarrels: [
-    [-102, 72], [-158, 42], [-160, 20], [-100, 14], [-96, -10], [-140, -8], [-158, -30], [-102, -72], [-86, -58], [-70, -74], [-58, -46], [-40, -62], [-20, -46], [2, -62], [-30, -74], [-16, -34], [9, -40], [35, -60],
+    [-102, 72], [-158, 42], [-160, 20], [-100, 14], [-96, -10], [-140, -8], [-158, -30], [-102, -72], [-86, -58], [-70, -74], [-58, -46], [-40, -62], [-20, -46], [2, -62], [-30, -74], [-16, -34], [9, -40], [36.8, -44],
     [44, -74], [78, -34], [90, -46], [116, -30], [144, -30], [160, -74], [150, -20], [140, 24], [160, 34], [132, 74], [88, 34], [82, 30], [24, 70], [10, 44], [-22, 70], [-46, 42], [-88, 42],
   ],
   zmLore: [
     { p: [-136, 34], r: 8, t: [['江予', '昨天晚上，這裡的水有四十公尺深。'], ['岑', '它吸了一口氣。它什麼時候吐氣，我們就只有那麼多時間。']] },
     { p: [-146, -18], r: 8, t: [['岑', '泥在冒泡的地方不要靠近。下面有東西，它們也在等水回來。']] },
-    { p: [-92, -53], r: 7, t: [['江予', '這是……路燈？海底怎麼會有路燈。'], ['岑', '四十年前蓋水門的時候，整座舊城沉下去了。地圖上早就沒有它。']] },
-    { p: [-50, -54], r: 7, t: [['岑', '招牌都還在。藥房、鐘錶行、照相館……門口的椅子也還擺著。']] },
-    { p: [-4, -54], r: 7, t: [['江予', '戲院的門開著。最後一場戲的海報，日期是大水那天。']] },
-    { p: [44, -54], r: 7, t: [['岑', '鐘停在三點零五分。跟海底監聽站開始唱歌，是同一個時間。']] },
-    { p: [96, -53], r: 8, t: [['江予', '這艘船還很新，不是跟著舊城一起沉的。船身上寫著「汐聲計畫」。']] },
+    { p: [-92, -53], r: 7, t: [['江予', '城牆……這裡以前是一座城？'], ['岑', '你看石頭。這是沙漠的砂岩，不是海邊的東西。這座城叫沙瑪爾，至少沉了三千年。']] },
+    { p: [-50, -54], r: 7, t: [['岑', '這裡是市集。香料、油、陶罐……攤位都還在，像是一個晚上就沉下去了。']] },
+    { p: [-4, -54], r: 7, t: [['江予', '好大的門……門框上的藍磚還會發亮。'], ['岑', '海神殿。他們拜的那位，我們應該見過了。']] },
+    { p: [44, -54], r: 7, t: [['岑', '鐘上刻了一圈字。排列的方式……跟監聽站錄到的歌一模一樣。這不是報時用的鐘，是用來叫它的。']] },
+    { p: [96, -53], r: 8, t: [['江予', '這艘船還很新，不是跟著古城一起沉的。船身上寫著「汐聲計畫」。']] },
     { p: [145, 20], r: 7, t: [['岑', '牠們一直跟著我們……不對，牠們跟著的是這個罐子。放下來，牠們就會圍過去。']] },
     { p: [126, 53], r: 8, t: [['江予', '這些是……肋骨？'], ['岑', '很久以前就死在這裡的另一隻。它是來這裡找同伴的。']] },
     { p: [76, 46], r: 8, t: [['江予', '它在看我們。'], ['岑', '它沒有在看我們。它在看你手上的東西。']] },
@@ -100,24 +100,24 @@ MAPDEFS.tuichao = {
 const ZM_CHAPTER_16 = {
   map: 'tuichao', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.84, next: null, tbc: true,
   tag: '第十六章', name: '大退潮', start: '擱淺的海燕號', end: ['truck', '海燕號'], win: '海回來了',
-  route: [['cp', '沉船墳場'], ['cp', '珊瑚礁谷'], ['duo', '舊城牌樓'], ['switch', '淹沒的老街'], ['key', '戲院'], ['sync', '鐘樓'], ['key', '運送船殘骸'], ['alarm', '海底隧道'], ['cp', '肋骨通道'], ['key', '它的眼睛前面'], ['cp', '海燕號旁的高地']],
+  route: [['cp', '沉船墳場'], ['cp', '珊瑚礁谷'], ['duo', '沙瑪爾城門'], ['switch', '市集大道'], ['key', '海神殿'], ['sync', '鐘塔'], ['key', '運送船殘骸'], ['alarm', '地下水宮'], ['cp', '肋骨通道'], ['key', '它的眼睛前面'], ['cp', '海燕號旁的高地']],
   open: [['海燕號', '所有的船鐘響了一聲，然後……水就不見了。我們整艘船坐在海底。'], ['江予', '一點水都沒有。這是我第一次看見海的底部。'], ['岑', '不是退潮。是它吸了一口氣。']],
   story: [null,
     { goal: '往北走，到沉船墳場', done: ['沉船墳場', '鐘聲響起就是浪要來了。爬到礁石、屋頂或船殼上，低處的東西都會被沖走。', '#ffd9a0'],
-      talk: [['岑', '日誌上說，他們切下來的那一塊分成兩半。一半在監聽站，另一半裝上運送船，要送回岸上。'], ['江予', '那艘船沒有到岸。'], ['岑', '它沉在舊城。它不是在攻擊我們，它一直在找那一塊。']] },
+      talk: [['岑', '日誌上說，他們切下來的那一塊分成兩半。一半在監聽站，另一半裝上運送船，要送回岸上。'], ['江予', '那艘船沒有到岸。'], ['岑', '它沉在一座古城旁邊。它不是在攻擊我們，它一直在找那一塊。']] },
     { goal: '穿過珊瑚礁谷', done: ['珊瑚礁谷', '爛泥會讓人變慢，走木棧道和礁石比較快。冒泡的泥裡，有東西在等。'],
-      talk: [['江予', '這些珊瑚……全都朝著同一個方向長。'], ['岑', '朝著它。往東走，牌樓後面就是舊城。']] },
-    { goal: '到舊城的牌樓，兩個人一起把石閘升起來', done: ['石閘升起來了', '牌樓後面，是一整條沉在海底的老街。', '#9fe86a'],
-      talk: [['江予', '街燈、招牌、腳踏車……什麼都還在。'], ['岑', '打撈隊來過。他們在街上留了發電機，把燈接回來，就看得到路。']] },
-    { goal: '在老街同時合上打撈隊留下的三個開關', done: ['老街的燈亮了', '街尾戲院的門打開了。打撈隊的東西都放在那裡。', '#a6d8ff'],
-      talk: [['岑', '四十年沒有亮過的街燈。'], ['江予', '……牠們也看見了。快進戲院！']] },
-    { goal: '進戲院，到舞台上找打撈隊的海圖', act: '拿起海圖', done: ['打撈隊的海圖', '「運送船在鐘樓東邊。別敲鐘，它聽得見。」', '#ffb06a'],
-      talk: [['江予', '往東的水門鎖住了，機關接在鐘樓上。'], ['岑', '所以一定要敲。那就讓它聽見，讓它知道我們來了。']] },
-    { goal: '到鐘樓，同時轉動三組發條，讓鐘再響一次', done: ['鐘響了', '水門打開了。很遠的地方，有個很低的聲音回答了鐘聲。', '#9fe86a'],
-      talk: [['岑', '它回答了。'], ['江予', '運送船就在水門後面，快走！']] },
+      talk: [['江予', '這些珊瑚……全都朝著同一個方向長。'], ['岑', '朝著它。往東走，那後面有一座城。']] },
+    { goal: '到古城的城門，兩個人一起把石閘升起來', done: ['石閘升起來了', '城門後面，是一座沉在海底三千年的沙漠古城。', '#9fe86a'],
+      talk: [['江予', '柱子、拱門、神塔……一座沙漠裡的城，怎麼會在海底？'], ['岑', '打撈隊來過，他們在柱子上掛了燈。把燈接回來，就看得到路。']] },
+    { goal: '在市集大道同時合上打撈隊留下的三個開關', done: ['大道的燈亮了', '大道盡頭就是海神殿。打撈隊的東西都放在那裡。', '#a6d8ff'],
+      talk: [['岑', '三千年來，這條街第一次有光。'], ['江予', '……牠們也看見了。快進神殿！']] },
+    { goal: '進海神殿，到祭壇上找打撈隊的海圖', act: '拿起海圖', done: ['打撈隊的海圖', '「運送船在鐘塔東邊。別敲鐘，它聽得見。」', '#ffb06a'],
+      talk: [['岑', '看祭壇後面的浮雕。三千年前就有人從它身上切下一塊，用駱駝載走……往沙漠裡走。'], ['江予', '往東的石門鎖住了，機關接在鐘塔上。看來一定得敲鐘。']] },
+    { goal: '到鐘塔，同時轉動三座絞盤，讓大鐘再響一次', done: ['鐘響了', '東邊的石門打開了。很遠的地方，有個很低的聲音回答了鐘聲。', '#9fe86a'],
+      talk: [['岑', '它回答了。'], ['江予', '運送船就在石門後面，快走！']] },
     { goal: '到運送船的貨艙，找到標本', act: '抱起標本', done: ['找到標本了', '抱著它的人不能開槍，感染者會追著它跑。按 E 放下，附近的感染者就會圍過去發呆。', '#7ff0dc'],
-      talk: [['江予', '它在跳……這一塊還是活的。'], ['岑', '牠們身上都有它的一小部分，所以才會跟著聲音走。現在，牠們會跟著你。'], ['江予', '從海底隧道往南，它就擱淺在海溝旁邊。']] },
-    { goal: '帶著標本進海底隧道，啟動泵浦打開閘門', act: '啟動泵浦', on: ['泵浦啟動了！', '閘門 {s} 秒後打開 — 把標本放下來，可以引開牠們'], off: ['隧道閘門打開了', '{next}'],
+      talk: [['江予', '它在跳……這一塊還是活的。'], ['岑', '牠們身上都有它的一小部分，所以才會跟著聲音走。現在，牠們會跟著你。'], ['江予', '從地下水宮往南，它就擱淺在海溝旁邊。']] },
+    { goal: '帶著標本進地下水宮，啟動打撈隊的泵浦升起石閘', act: '啟動泵浦', on: ['泵浦啟動了！', '石閘 {s} 秒後升起 — 把標本放下來，可以引開牠們'], off: ['水宮的石閘升起來了', '{next}'],
       offTalk: [['岑', '帶上標本，別把它留在這裡。'], ['江予', '前面有光。是出口！']] },
     { goal: '帶著標本，穿過巨大的肋骨', done: ['肋骨通道', '再往西，就是它。', '#7ff0dc'],
       talk: [['江予', '它好大……整片岸邊都是它。'], ['岑', '傷口就在眼睛旁邊。拿過去，慢慢的，不要跑。']] },
@@ -128,9 +128,9 @@ const ZM_CHAPTER_16 = {
     { goal: '到海燕號旁邊啟動起錨機，守到水把船浮起來', act: '啟動起錨機' },
   ],
   truckTxt: { name: '海燕號', come: '海燕號快浮起來了…', on: ['起錨機啟動了!', '{s} 秒後水會漲到船邊 — 守住高地，牠們全都過來了!'], hold: '海水正在漲回來 {s} 秒 — 守住海燕號!',
-    board: '海燕號浮起來了!所有活著的隊友快上船', ready: ['海燕號浮起來了!', '走到船邊就會上船，或按 E — 大浪 30 秒後就到'], outro: '牠們停了下來，一個接一個，安靜地走進海裡。水漫過舊城的屋頂，海又變回海。' },
+    board: '海燕號浮起來了!所有活著的隊友快上船', ready: ['海燕號浮起來了!', '走到船邊就會上船，或按 E — 大浪 30 秒後就到'], outro: '牠們停了下來，一個接一個，安靜地走進海裡。水漫過神塔的階梯，海又變回海。' },
   cine: ['05:12　海面上每一艘船的鐘，同時響了一聲。天亮的時候，海不見了。', '「水呢？」「……它吸了一口氣。」'],
-  intro: '海退光了，露出沉船和一座四十年前沉沒的舊城。聽見鐘聲就往高處爬，找到被偷走的那一塊，在大浪回來之前還給它。',
+  intro: '海退光了，露出沉船和一座沉了三千年的沙漠古城。聽見鐘聲就往高處爬，找到被偷走的那一塊，在大浪回來之前還給它。',
 };
 
 // ---- 不能走的格子:泥堤 (外觀在 buildTuichao 的地面網格),這裡只放碰撞 ----
@@ -154,7 +154,7 @@ function tcMats() {
 }
 
 function buildTuichao() {
-  BLOCK_Y = 0; tcMats(); const M = MATS, R = ckRnd(1616), rr = (a, b) => a + R() * (b - a);
+  BLOCK_Y = 0; tcMats(); gcMats(); const M = MATS, R = ckRnd(1616), rr = (a, b) => a + R() * (b - a);
   const lit = M.tcLit || (M.tcLit = new THREE.MeshBasicMaterial({ color: 0xffdca0 }));
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const box = (x, y, z, w, h, d, m) => { const o = new THREE.Mesh(unit, m); o.scale.set(w, h, d); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; DECOR.add(o); return o; };
@@ -177,7 +177,7 @@ function buildTuichao() {
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
       const x = X0 + i * S, z = Z0 + j * S, k = j * (NX + 1) + i; let d = 1e9; for (const r of TC_WALK) d = Math.min(d, Math.hypot(Math.max(0, r[0] - x, x - r[2]), Math.max(0, r[1] - z, z - r[3])));
       const deep = z > 78 ? sst(80, 120, z) * 9 : 0, h = d <= 0 ? 0 : sst(0, 5, d) * (2.5 + ns(x, z) * 0.9 + n2(x, z) * 0.35) * (1 - 0.55 * sst(9, 34, d)) - deep; P.set([x, h, z], k * 3); U.set([x / 5, z / 5], k * 2);
-      const q = 0.72 + 0.16 * ns(x * 1.7, z * 1.4) + 0.08 * n2(x * 2.3, z * 2.1) + (d > 0 ? 0.06 : 0), w = 0.5 + 0.5 * ns(x * 0.6 + 40, z * 0.7); C.set([q * (0.86 + 0.08 * w), q * 0.84, q * (0.74 + 0.1 * (1 - w))], k * 3);
+      const q = 0.72 + 0.16 * ns(x * 1.7, z * 1.4) + 0.08 * n2(x * 2.3, z * 2.1) + (d > 0 ? 0.06 : 0), w = 0.5 + 0.5 * ns(x * 0.6 + 40, z * 0.7); const T = sst(-24, -34, z) * sst(-96, -86, x) * sst(92, 84, x); C.set([q * (0.86 + 0.08 * w) * (1 + 0.75 * T), q * 0.84 * (1 + 0.55 * T), q * (0.74 + 0.1 * (1 - w)) * (1 + 0.2 * T)], k * 3);
       if (i < NX && j < NZ) I.push(k, k + NX + 1, k + 1, k + 1, k + NX + 1, k + NX + 2);
     }
     const G0 = new THREE.BufferGeometry(); G0.setAttribute('position', new THREE.BufferAttribute(P, 3)); G0.setAttribute('uv', new THREE.BufferAttribute(U, 2)); G0.setAttribute('color', new THREE.BufferAttribute(C, 3)); G0.setIndex(I); G0.computeVertexNormals();
@@ -201,14 +201,13 @@ function buildTuichao() {
     for (let i = 0; i < P.count; i++) { const X = P.getX(i), Y = P.getY(i), Z = P.getZ(i), wx = X + x1, wz = Z + z1, up = (Y + h / 2) / h, a = Math.sin(wx * 2.3 + Y * 3.1) * Math.cos(wz * 2.7 - Y * 1.7), k = amp * (0.5 + 0.5 * a) + (1 - up) * 0.35, ex = Math.abs(X) / (w / 2), ez = Math.abs(Z) / (d / 2); U.setXY(i, (Math.abs(N.getX(i)) > 0.5 ? wz : wx) / 4, (Math.abs(N.getY(i)) > 0.5 ? wz : Y) / 4); P.setXYZ(i, X + (ex > 0.98 ? Math.sign(X) * k : 0), up > 0.98 ? Y - (ex > 0.98 || ez > 0.98 ? 0.1 + 0.08 * a : 0) : Y, Z + (ez > 0.98 ? Math.sign(Z) * k : 0)); }
     g.computeVertexNormals(); const o = new THREE.Mesh(g, m); o.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2); o.castShadow = o.receiveShadow = true; DECOR.add(o); return o;
   };
-  const roofM = rfPaint('tcRoof', 512, 512, c => { c.fillStyle = '#7d6a56'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { const v = 96 + ((i * 37 + j * 71) % 34); c.fillStyle = `rgb(${v + 20},${v - 6},${v - 24})`; c.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); } speck(c, 9000, '#c8c0a030', '#20241840'); for (let i = 0; i < 26; i++) { c.fillStyle = '#34422c60'; c.beginPath(); c.ellipse(srand() * 512, srand() * 512, 14 + srand() * 60, 10 + srand() * 30, srand() * 3, 0, TAU); c.fill(); } }, false, { roughness: 0.75 });
-  const brickM = rfPaint('tcBrick', 512, 512, c => { c.fillStyle = '#5a4a3c'; c.fillRect(0, 0, 512, 512); for (let j = 0; j < 32; j++) for (let i = -1; i < 9; i++) { const v = 92 + ((i * 53 + j * 31) % 40); c.fillStyle = `rgb(${v + 32},${v - 14},${v - 34})`; c.fillRect(i * 60 + (j % 2) * 30 + 2, j * 16 + 2, 56, 12); } speck(c, 9000, '#e0d0b028', '#18141040'); sea(c, 512, 512, 1.4); }, false, { roughness: 0.85 });
   const cargoM = rfPaint('tcCargo', 512, 512, c => { c.fillStyle = '#6a5b45'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#75664e' : '#5f513c'; c.fillRect(0, i * 64 + 2, 512, 60); } c.fillStyle = '#3c3428'; for (const q of [0, 246, 500]) c.fillRect(q, 0, 12, 512); speck(c, 9000, '#d0c4a02c', '#1a161040'); c.fillStyle = '#1c2c30b0'; c.font = 'bold 54px sans-serif'; c.fillText('汐聲計畫', 40, 180); c.font = 'bold 34px sans-serif'; c.fillText('LIVE · 勿倒置', 40, 232); sea(c, 512, 512, 0.5); }, false, { roughness: 0.85 });
   const RS = 0.4, RD = 0.8;
   const slabBox = (x1, z1, x2, z2, h, kind) => {
     if (kind === 'reef') return rockBox(x1, z1, x2, z2, h);
-    const m = kind === 'roof' ? brickM : kind === 'cargo' ? cargoM : M.tcHull || (M.tcHull = ckPaint(0x5a3a30, 0.2, 0.75, 1)), w = x2 - x1, d = z2 - z1, g = new THREE.BoxGeometry(w, h, d), U = g.attributes.uv; for (let i = 0; i < 24; i++) { const f = i >> 2; U.setXY(i, U.getX(i) * (f < 2 ? d : w) / 4, U.getY(i) * (f === 2 || f === 3 ? d : h) / 4); }
-    const o = new THREE.Mesh(g, m); o.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2); o.castShadow = o.receiveShadow = true; DECOR.add(o); const t = face((x1 + x2) / 2, h + 0.008, (z1 + z2) / 2, w, d, 0, kind === 'roof' ? roofM : kind === 'cargo' ? M.tcWood : M.tcHull, w / 4, d / 4); t.rotation.set(-Math.PI / 2, 0, 0); return o;
+    if (kind === 'roof') { gcBox(x1, 0, z1, x2, h, z2, MATS.gcSand); if (h === TC_TOP) { gcBox(x1 - 0.08, h - 0.3, z1 - 0.08, x2 + 0.08, h - 0.02, z2 + 0.08, MATS.gcTrim); } return; }
+    const m = kind === 'cargo' ? cargoM : M.tcHull || (M.tcHull = ckPaint(0x5a3a30, 0.2, 0.75, 1)), w = x2 - x1, d = z2 - z1, g = new THREE.BoxGeometry(w, h, d), U = g.attributes.uv; for (let i = 0; i < 24; i++) { const f = i >> 2; U.setXY(i, U.getX(i) * (f < 2 ? d : w) / 4, U.getY(i) * (f === 2 || f === 3 ? d : h) / 4); }
+    const o = new THREE.Mesh(g, m); o.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2); o.castShadow = o.receiveShadow = true; DECOR.add(o); const t = face((x1 + x2) / 2, h + 0.008, (z1 + z2) / 2, w, d, 0, kind === 'cargo' ? M.tcWood : M.tcHull, w / 4, d / 4); t.rotation.set(-Math.PI / 2, 0, 0); return o;
   };
   const stairs = (r, side, at, wid, kind, top = TC_TOP) => {   // 從高處往外、每階低 0.4 m
     const n = Math.round(top / RS) - 1; for (let i = 0; i < n; i++) { const h = top - RS * (i + 1), a = i * RD, b = a + RD; let q;
@@ -218,7 +217,7 @@ function buildTuichao() {
   for (const r of TC_HIGH) {
     const [x1, z1, x2, z2, sd, kind] = r; solid(x1, z1, x2, z2, 0, TC_TOP, kind === 'cargo' || kind === 'hull' ? 'crate' : 'concrete'); slabBox(x1, z1, x2, z2, TC_TOP, kind);
     for (const s of sd) stairs(r, s, s === 'e' || s === 'w' ? (z1 + z2) / 2 : (x1 + x2) / 2, Math.min(5, (s === 'e' || s === 'w' ? z2 - z1 : x2 - x1) - 1.2), kind);
-    if (kind === 'roof') { for (const s of 'nesw') { if (sd.includes(s)) continue; const a = s === 'n' || s === 's'; box(a ? (x1 + x2) / 2 : s === 'e' ? x2 - 0.12 : x1 + 0.12, TC_TOP + 0.3, a ? (s === 's' ? z2 - 0.12 : z1 + 0.12) : (z1 + z2) / 2, a ? x2 - x1 : 0.24, 0.6, a ? 0.24 : z2 - z1, M.tcStone); } const cx = x1 + 1.6, cz = sd.includes('n') ? z2 - 1.4 : z1 + 1.4; cyl(cx, TC_TOP, cz, 0.62, 0.62, 1.1, M.tcRust, 18); solid(cx - 0.6, cz - 0.6, cx + 0.6, cz + 0.6, TC_TOP, 1.1); }
+    if (kind === 'roof') { for (const s of 'nesw') { if (sd.includes(s)) continue; const a = s === 'n' || s === 's'; box(a ? (x1 + x2) / 2 : s === 'e' ? x2 - 0.12 : x1 + 0.12, TC_TOP + 0.3, a ? (s === 's' ? z2 - 0.12 : z1 + 0.12) : (z1 + z2) / 2, a ? x2 - x1 : 0.24, 0.6, a ? 0.24 : z2 - z1, M.gcTrim); } const cx = x1 + 1.6, cz = sd.includes('n') ? z2 - 1.4 : z1 + 1.4; cyl(cx, TC_TOP, cz, 0.42, 0.62, 1.1, M.gcTrim, 20); cyl(cx, TC_TOP + 1.05, cz, 0.5, 0.5, 0.06, M.gcDark, 20); solid(cx - 0.6, cz - 0.6, cx + 0.6, cz + 0.6, TC_TOP, 1.1); }
     if (kind === 'cargo') { for (const [u, v] of [[0.16, 0.2], [0.84, 0.82]]) { const cx = ckL(x1, x2, u), cz = ckL(z1, z2, v), o = box(cx, TC_TOP + 0.5, cz, 1.3, 1, 1.1, cargoM); o.rotation.y = 0.1; solid(cx - 0.65, cz - 0.55, cx + 0.65, cz + 0.55, TC_TOP, 1, 'crate'); } }
     if (kind === 'hull') { const g = campaignGroup(DECOR, (x1 + x2) / 2, 0, (z1 + z2) / 2); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry((z2 - z1) / 2, (z2 - z1) / 2 * 0.94, 1.4, 20, 1, false, 0, Math.PI), M.tcHull); b.scale.y = 1.5; b.rotation.y = s > 0 ? 0 : Math.PI; b.position.set(s * (x2 - x1) / 2, 0.95, 0); if (!(sd.includes(s > 0 ? 'e' : 'w'))) g.add(b); } for (let q = -0.4; q <= 0.41; q += 0.2) lb(g, x2 - x1, 0.05, 0.12, M.tcRust, 0, TC_TOP + 0.03, q * (z2 - z1)); }
   }
@@ -260,64 +259,8 @@ function buildTuichao() {
   ribs(-118, 6, 7, 0.1); ribs(-134, -28, 5, 1.2, 2.6); ribs(150, -72, 6, 0.1); ribs(66, 32, 6, 0.2);
   addSandbags(-128, 40, -124, 40.9); cratesAt([[-134, 42, 1.2], [-132.7, 42, 1.1], [-110, 74, 1.2], [-100, 46, 1.2], [-96, 20, 1.2], [-162, -10, 1.2]]);
 
-  // ===== 牌樓與舊城 =====
-  const stoneM = rfPaint('tcStoneP', 512, 512, c => { c.fillStyle = '#8f8c7c'; c.fillRect(0, 0, 512, 512); speck(c, 12000, '#c2beaa40', '#3a3a3040'); c.fillStyle = '#3c3a3090'; for (let i = 0; i < 5; i++) { c.fillRect(0, i * 110, 512, 3); c.fillRect((i * 173) % 512, i * 110, 3, 110); } sea(c, 512, 512, 0.8); }, false, { roughness: 0.9 });
-  const pil = (x, z, w, h, d = w) => { const o = box(x, h / 2, z, w, h, d, stoneM); solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0, h, 'concrete'); return o; };
-  { for (const [z, h] of [[-62.6, 7], [-58.4, 9], [-49.6, 9], [-45.4, 7]]) pil(-64, z, 0.9, h); box(-64, 5.2, -54, 0.7, 0.8, 18.6, stoneM); box(-64, 7.6, -54, 0.7, 0.7, 10.4, stoneM); const rf = (y, z, L) => { for (const s of [-1, 1]) { const o = box(-64 + s * 0.75, y, z, 1.8, 0.16, L, M.tcTile); o.rotation.z = -s * 0.5; } box(-64, y + 0.45, z, 0.3, 0.3, L + 0.5, M.tcTile); for (const s of [-1, 1]) { const e = box(-64, y + 0.75, z + s * (L / 2 + 0.1), 0.24, 0.9, 0.24, M.tcTile); e.rotation.x = s * 0.6; } }; rf(9.4, -54, 11.4); rf(7.3, -61.6, 5); rf(7.3, -46.4, 5);
-    const sg = rfPaint('tcGateS', 768, 200, c => { c.fillStyle = '#5a5244'; c.fillRect(0, 0, 768, 200); c.strokeStyle = '#c0a050'; c.lineWidth = 8; c.strokeRect(12, 12, 744, 176); c.fillStyle = '#e0c878'; c.font = 'bold 130px serif'; c.textAlign = 'center'; c.fillText('潮　安　門', 384, 146); sea(c, 768, 200, 0.4); }); face(-64.4, 6.4, -54, 6, 1.5, -Math.PI / 2, sg); face(-63.6, 6.4, -54, 6, 1.5, Math.PI / 2, sg);
-    for (const z of [-68, -40]) { pil(-68.4, z, 0.8, 1.4); const w = campaignGroup(DECOR, -68.4, 1.9, z); ckCyl(w, 0.5, 0.5, 0.5, 'x', M.tcWood, 0, 0, 0, 16); for (let i = 0; i < 4; i++) { const b = lb(w, 0.07, 1.7, 0.07, M.tcRust, 0.32, 0, 0); b.rotation.x = i * Math.PI / 4; } } }
-  // 店面:紅磚牌樓厝,半截埋在泥裡
-  const SHOP = ['仁濟藥房', '永昌鐘錶', '美芳照相館', '合興布莊', '福泰米行', '海風茶室', '瑞記金銀', '大光電器', '春和食堂', '文明理髮'], fac = i => rfPaint('tcFac' + i, 512, 512, c => {
-    const base = ['#9a5a44', '#a89a80', '#8a6a58', '#7a8a84'][i % 4]; c.fillStyle = base; c.fillRect(0, 0, 512, 512); if (i % 4 === 0 || i % 4 === 2) for (let j = 0; j < 40; j++) for (let q = -1; q < 14; q++) { c.fillStyle = (q + j) % 3 ? '#00000014' : '#ffffff14'; c.fillRect(q * 40 + (j % 2) * 20, j * 13, 37, 11); }
-    speck(c, 9000, '#ffffff14', '#1a141020'); c.fillStyle = '#c9bfa4'; c.fillRect(0, 0, 512, 26); c.fillRect(0, 196, 512, 18); for (const x of [0, 164, 330, 488]) c.fillRect(x, 0, 24, 512); c.fillStyle = '#00000050'; c.fillRect(0, 26, 512, 6); c.fillRect(0, 214, 512, 6);
-    for (const x of [46, 212, 376]) { c.fillStyle = '#d8ccb0'; c.fillRect(x - 6, 52, 102, 134); c.beginPath(); c.arc(x + 45, 56, 51, Math.PI, 0); c.fill(); c.fillStyle = '#10181a'; c.fillRect(x, 58, 90, 122); c.beginPath(); c.arc(x + 45, 60, 45, Math.PI, 0); c.fill(); c.fillStyle = '#4a5a4a'; for (const s of [0, 1]) if ((x + i + s) % 3) { c.fillRect(x + s * 46, 60, 44, 118); c.fillStyle = '#2a362c'; for (let y = 66; y < 172; y += 9) c.fillRect(x + s * 46 + 4, y, 36, 3); c.fillStyle = '#4a5a4a'; } }
-    for (const x of [28, 192, 358]) { c.fillStyle = '#0c1012'; c.fillRect(x, 262, 132, 250); c.fillStyle = '#6a4a30'; for (let q = 0; q < 6; q++) if ((q + x + i) % 4) c.fillRect(x + q * 22, 270, 19, 242); }
-    c.fillStyle = ['#1c3a34', '#5a2018', '#20304a', '#3a2c18'][(i * 3 + 1) % 4]; c.fillRect(30, 222, 452, 42); c.fillStyle = '#e8d8a0'; c.font = 'bold 34px serif'; c.textAlign = 'center'; c.fillText(SHOP[i % SHOP.length].split('').join('　'), 256, 256); sea(c, 512, 512, 1);
-  }, false, { roughness: 0.85 });
-  let hn = 0; const house = (x1, z1, x2, z2, h, sides) => {
-    addBlock(x1, z1, x2, z2, h, 'wall2'); const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, w = x2 - x1, d = z2 - z1; box(cx, h + 0.14, cz, w + 0.5, 0.28, d + 0.5, stoneM); if (hn % 3) for (const s of [-1, 1]) { const o = box(cx, h + 0.9, cz + s * d * 0.25, w + 0.3, 0.14, d * 0.58, M.tcTile); o.rotation.x = s * 0.42; }
-    for (const s of sides) { const L = s === 'n' || s === 's' ? w : d, n = Math.max(1, Math.round(L / 6)); for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, f = fac(hn++ % 10); face(s === 'e' ? x2 + 0.03 : s === 'w' ? x1 - 0.03 : x1 + u * w, h / 2, s === 's' ? z2 + 0.03 : s === 'n' ? z1 - 0.03 : z1 + u * d, L / n, h, { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[s], f); } }
-  };
-  house(-62, -76, -48, -64, 6.4, 's'); house(-42, -70, -22, -64, 5.6, 'sn'); house(-16, -76, 4, -64, 6.8, 's'); house(-42, -81, -16, -76, 5, 's');
-  house(-62, -44, -40, -34, 6, 'n'); house(-34, -44, -18, -38, 5.4, 'n'); house(-12, -44, 4, -34, 6.4, 'n'); house(-34, -32, -12, -27, 4.8, 'n'); house(-42, -32, -34, -27, 4.6, 'n');
-  // 牌樓廣場旁的矮房
-  house(-100, -82, -89, -62, 5.2, 'e'); house(-100, -44, -89, -30, 5, 'e'); house(-65.9, -76, -62, -64.4, 5.4, 'w'); house(-65.9, -43.6, -62, -32, 5.4, 'w');
-  // 街燈、電線、腳踏車、藤椅、人力車
-  const lampP = (x, z) => { cyl(x, 0, z, 0.12, 0.07, 4.6, M.ylDark, 8); line([x, 4.5, z], [x, 4.7, z + (z < -54 ? 0.8 : -0.8)], 0.03); const y = z + (z < -54 ? 0.8 : -0.8); cyl(x, 4.36, y, 0.2, 0.28, 0.12, M.ylDark, 12); cyl(x, 4.22, y, 0.1, 0.1, 0.14, M.tcBulb || (M.tcBulb = new THREE.MeshBasicMaterial({ color: 0x2a2620 })), 10); solid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 0, 4.6); };
-  for (const [x, z] of [[-58, -62.6], [-40, -62.6], [-20, -62.6], [1, -62.6], [-56, -45.4], [-38, -45.4], [-14, -45.4], [1, -45.4], [-86, -48.6], [-86, -59.4], [-70, -73], [-70, -35], [44, -48], [78, -61], [58, -74]]) lampP(x, z);
-  for (const [a, b] of [[-58, -40], [-40, -20], [-20, 1]]) { const g = []; for (let i = 0; i <= 8; i++) { const u = i / 8; g.push([ckL(a, b, u), 4.6 - Math.sin(u * Math.PI) * 0.7, -62.6]); } for (let i = 0; i < 8; i++) line(g[i], g[i + 1], 0.012); }
-  const bike = (x, z, ry) => { const g = campaignGroup(DECOR, x, 0.34, z); g.rotation.set(0, ry, 0.25); for (const s of [-0.52, 0.52]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.025, 6, 20), M.tcRust); w.position.x = s; g.add(w); } ckRod(g, [-0.52, 0, 0], [-0.12, 0.42, 0], 0.02, M.tcRust); ckRod(g, [-0.12, 0.42, 0], [0.4, 0.44, 0], 0.02, M.tcRust); ckRod(g, [0.52, 0, 0], [0.38, 0.6, 0], 0.02, M.tcRust); ckRod(g, [-0.12, 0.42, 0], [0.05, 0, 0], 0.02, M.tcRust); lb(g, 0.24, 0.05, 0.12, M.ylDark, -0.14, 0.52, 0); }; for (const [x, z, a] of [[-46, -45.2, 0.1], [-9, -45.2, 3], [-27, -62.8, 0.2], [-73, -61, 1.6]]) bike(x, z, a);
-  for (const [x, z] of [[-57, -55], [-8, -48], [-40, -48.6], [-24, -60.6]]) { box(x, 0.88, z, 1.7, 0.08, 0.8, M.tcWood); for (const a of [-0.72, 0.72]) for (const b of [-0.3, 0.3]) box(x + a, 0.42, z + b, 0.08, 0.86, 0.08, M.tcRust); box(x, 0.3, z, 1.5, 0.05, 0.62, M.tcWood); box(x - 0.3, 1.06, z, 0.5, 0.28, 0.4, M.tcTile); solid(x - 0.8, z - 0.35, x + 0.8, z + 0.35, 0, 0.95, 'crate'); } cratesAt([[-60, -61.4, 1.2], [-44.6, -73, 1.1], [-19, -66.8, 1.1], [-37, -35, 1.1], [-15, -41, 1.1], [-84, -57, 1.1], [-68, -46, 1.2]]);
-  addSandbags(-66 - 8, -58.8, -66 - 4.6, -57.9); addSandbags(-22, -56.6, -18.4, -55.7);
-
-  // ===== 戲院 (屋頂塌了一半) =====
-  {
-    const [x1, z1, x2, z2] = TC_F, H = 8.4, plM = rfPaint('tcHall', 512, 512, c => { c.fillStyle = '#7a4038'; c.fillRect(0, 0, 512, 512); c.fillStyle = '#8a4a40'; for (let i = 0; i < 16; i++) if (i % 2) c.fillRect(i * 32, 0, 32, 512); c.fillStyle = '#b89a60'; c.fillRect(0, 300, 512, 10); c.fillRect(0, 60, 512, 6); speck(c, 9000, '#ffffff14', '#14100c30'); sea(c, 512, 512, 1.3); }, false, { roughness: 0.9 });
-    const wal = (a, b, c, d, y = 0, h = H) => { addBlock(a, b, c, d, h, 'wall2', y); }; wal(x1 - 1, z1 - 1, x2 + 1, z1); wal(x1 - 1, z2, x2 + 1, z2 + 1); for (const [xa, xb] of [[x1 - 1, x1], [x2, x2 + 1]]) { wal(xa, z1, xb, -58); wal(xa, -50, xb, z2); wal(xa, -58, xb, -50, 3.6, H - 3.6); }
-    face(22, H / 2, z1 + 0.02, 32, H, 0, plM, 6, 1); face(22, H / 2, z2 - 0.02, 32, H, Math.PI, plM, 6, 1); for (const [x, ry] of [[x1 + 0.02, Math.PI / 2], [x2 - 0.02, -Math.PI / 2]]) { face(x, H / 2, -66, 16, H, ry, plM, 3, 1); face(x, H / 2, -44, 12, H, ry, plM, 2.4, 1); face(x, 6, -54, 8, 4.8, ry, plM, 1.6, 0.57); }
-    const fl = face(22, 0.01, -56, 32, 36, 0, rfPaint('tcHallF', 256, 256, c => { c.fillStyle = '#4c4236'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#564a3c' : '#443a30'; c.fillRect(0, i * 32 + 1, 256, 30); } speck(c, 5000, '#8a7c6040', '#14100c50', 256, 256); }, false, { roughness: 0.4 }), 8, 9); fl.rotation.set(-Math.PI / 2, 0, 0);
-    // 舞台、布幕、銀幕
-    const [sx1, sz1, sx2, sz2, sh] = TC_STAGE; solid(x1, z1, x2, sz2, 0, sh, 'crate'); box(22, sh / 2, (z1 + sz2) / 2, 32, sh, sz2 - z1, M.tcWood); for (const at of [11, 33]) stairs([sx1, sz1, sx2, sz2], 's', at, 4, 'cargo', sh);
-    face(22, 4.8, z1 + 0.12, 15, 5.4, 0, M.tcScr || (M.tcScr = std({ color: 0xb8b2a0, roughness: 0.8 }))); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const o = cyl(22 + s * (8.2 + i * 0.62), sh, z1 + 0.7 + (i % 2) * 0.22, 0.36, 0.3, 6.2, M.tcCurt || (M.tcCurt = std({ color: 0x5a1c1c, roughness: 0.95 })), 8); void o; } box(22, 7.9, z1 + 0.9, 32, 1, 0.3, M.tcCurt);
-    const po = face(3.96 + 1.02, 2.4, -48.6, 1.5, 2.1, -Math.PI / 2, rfPaint('tcPoster', 256, 360, c => { c.fillStyle = '#c8b48a'; c.fillRect(0, 0, 256, 360); c.fillStyle = '#7a241c'; c.fillRect(14, 14, 228, 210); c.fillStyle = '#e8d8a0'; c.font = 'bold 54px serif'; c.textAlign = 'center'; c.fillText('潮汐之戀', 128, 130); c.fillStyle = '#2a201a'; c.font = 'bold 26px serif'; c.fillText('最後一場', 128, 268); c.fillText('夜 九 時', 128, 310); sea(c, 256, 360, 0.4); })); void po;
-    // 座椅:三塊,中間留走道
-    const seatM = M.tcSeat || (M.tcSeat = std({ color: 0x5c2622, roughness: 0.9 })); for (const z of [-47.4, -44.8, -42.2, -61.2]) for (const [a, b] of [[10, 18], [25.6, 33.6]]) { for (let x = a + 0.3; x < b; x += 0.66) { if (R() < 0.12) continue; box(x, 0.42, z, 0.56, 0.12, 0.5, seatM); const k = box(x, 0.74, z + 0.26, 0.56, 0.62, 0.1, seatM); k.rotation.x = rr(-0.05, 0.12); } solid(a, z - 0.25, b, z + 0.32, 0, 0.95, 'crate'); }
-    // 屋架與塌下來的屋頂
-    for (const x of [10, 16, 22, 28, 34]) { box(x, H + 0.1, -56, 0.3, 0.36, 37, M.tcWood); } for (let i = 0; i < 26; i++) { const x = rr(7, 21), z = rr(-73, -39); box(x, H + 0.34, z, rr(2, 5), 0.08, rr(1.2, 3), M.tcTile).rotation.z = rr(-0.05, 0.05); } for (let i = 0; i < 16; i++) { const o = box(rr(22, 32), rr(0.05, 0.3), rr(-51, -40), rr(0.6, 2), 0.08, rr(0.4, 1.4), i % 2 ? M.tcTile : M.tcWood); o.rotation.set(rr(-0.3, 0.3), rr(0, 3), rr(-0.3, 0.3)); }
-    const cl = campaignGroup(DECOR, 22, 5.6, -54); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; ckRod(cl, [0, 0.4, 0], [Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3], 0.03, M.tcBrass || (M.tcBrass = std({ color: 0x8a6a34, metalness: 0.6, roughness: 0.5 }))); } ckRod(cl, [0, 0.4, 0], [0, 2.8, 0], 0.03, M.ylDark);
-    pointLights([[22, 5, -68]], 0xffe0b0, 1.3, 20); pointLights([[12, 4, -46]], 0xa8c8d8, 0.9, 18);
-    box(22, sh + 0.45, -71.4, 1.7, 0.08, 0.9, M.tcWood);
-  }
-
-  // ===== 鐘樓廣場 =====
-  {
-    const x = 61, z = -56; addBlock(x - 4, z - 4, x + 4, z + 4, 15, 'wall2'); for (const y of [0.6, 7, 14.8]) box(x, y, z, 8.7, y < 1 ? 1.2 : 0.6, 8.7, stoneM); for (const a of [-4, 4]) for (const b of [-4, 4]) box(x + a, 7.5, z + b, 0.8, 15, 0.8, stoneM);
-    for (const a of [-3, 3]) for (const b of [-3, 3]) box(x + a, 17.3, z + b, 0.9, 5, 0.9, stoneM); box(x, 20, z, 8, 0.7, 8, stoneM); const cone = new THREE.Mesh(new THREE.ConeGeometry(5.6, 5, 4), M.tcTile); cone.rotation.y = Math.PI / 4; cone.position.set(x, 22.8, z); cone.castShadow = true; DECOR.add(cone); cyl(x, 25, z, 0.08, 0.03, 2, M.tcRust, 8);
-    const ck = rfPaint('tcClock', 512, 512, c => { c.fillStyle = '#d8d0b4'; c.beginPath(); c.arc(256, 256, 250, 0, TAU); c.fill(); c.strokeStyle = '#3a3024'; c.lineWidth = 14; c.beginPath(); c.arc(256, 256, 240, 0, TAU); c.stroke(); c.fillStyle = '#2a2018'; c.font = 'bold 52px serif'; c.textAlign = 'center'; ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((s, i) => c.fillText(s, 256 + Math.sin(i / 12 * TAU) * 188, 274 - Math.cos(i / 12 * TAU) * 188)); c.lineCap = 'round'; for (const [a, l, w] of [[(3 + 5 / 60) / 12 * TAU, 110, 18], [5 / 60 * TAU, 170, 11]]) { c.lineWidth = w; c.beginPath(); c.moveTo(256, 256); c.lineTo(256 + Math.sin(a) * l, 256 - Math.cos(a) * l); c.stroke(); } c.globalCompositeOperation = 'source-atop'; sea(c, 512, 512, 0.5); c.globalCompositeOperation = 'source-over'; }, false, { roughness: 0.6, transparent: true });
-    for (const [a, b, ry] of [[0, 4.06, 0], [0, -4.06, Math.PI], [4.06, 0, Math.PI / 2], [-4.06, 0, -Math.PI / 2]]) { face(x + a, 11.2, z + b, 5, 5, ry, ck); face(x + a * 1.002, 3.2, z + b * 1.002, 3, 4.4, ry, fac(4)); }
-    for (const [a, b, r] of [[47, -71.6, 0], [76.6, -60, Math.PI / 2], [62, -34.4, 0]]) { const g = campaignGroup(DECOR, a, 0, b); g.rotation.y = r; lb(g, 1.6, 1.3, 0.5, M.tcRust, 0, 0.65, 0); for (const [q, w, s] of [[-0.4, 1.5, 0.42], [0.36, 1.72, 0.3]]) { const o = new THREE.Mesh(new THREE.TorusGeometry(s, 0.07, 8, 22), M.tcBrass); o.position.set(q, w, 0); g.add(o); for (let i = 0; i < 3; i++) { const k = lb(g, s * 2, 0.05, 0.05, M.tcBrass, q, w, 0); k.rotation.z = i * Math.PI / 3; } } solid(a - 0.8, b - 0.8, a + 0.8, b + 0.8, 0, 1.3); }
-    house(42, -84, 64, -77, 5.6, 's'); house(66, -84, 80, -77, 6.2, 's'); house(41, -31, 58, -25, 5.4, 'n'); house(64, -31, 81, -25, 6, 'n'); house(81, -76, 86, -58.6, 5, 'w'); house(81, -47.4, 86, -32, 5, 'w'); cratesAt([[74, -42, 1.2], [56, -72, 1.1], [44, -66, 1.2]]); addSandbags(68, -51, 72, -50.1); addSandbags(50, -52, 54, -51.1);
-  }
+  // ===== 沙瑪爾古城 (gucheng.js) =====
+  buildGucheng({ R, rr, solid, stairs, slabBox, inst, lit, cyl, line, face });
 
   // ===== 運送船殘骸:船頭與船尾各插在泥裡,中間的貨艙裂開 =====
   {
@@ -333,19 +276,6 @@ function buildTuichao() {
     ckCyl(DECOR, 0.95, 1.05, 0.7, 'y', M.tcHullB, 124, 0.35, -70.6, 24); solid(123.1, -71.5, 124.9, -69.7, 0, 0.8); for (const [x, z, k] of [[116, -72, 0], [131, -72.6, 1], [114.4, -65, 2], [133, -65.6, 1], [119.4, -75, 1], [128.6, -75, 0]]) { const o = box(x, 0.75, z, 1.8, 1.5, 1.5, cargoM); o.rotation.y = k * 0.2; solid(x - 0.95, z - 0.8, x + 0.95, z + 0.8, 0, 1.5, 'crate'); }
     pointLights([[124, 4.4, -70]], 0x7ff0dc, 1.8, 18);
     for (const [x, z, a] of [[110, -30.5, true], [140, -29.6, true], [160, -40, false], [90, -62, false]]) container(x, z, a, 0, MATS.containerB ? 'containerB' : 'container'); for (const [x, z] of [[104, -46], [134, -54], [112, -58], [146, -46], [156, -66 + 20]]) { const o = box(x, 0.6, z, 1.5, 1.2, 1.3, cargoM); o.rotation.set(rr(-0.2, 0.2), rr(0, 1), rr(-0.15, 0.15)); solid(x - 0.75, z - 0.75, x + 0.75, z + 0.75, 0, 1.25, 'crate'); } addSandbags(142, -56, 146, -55.1);
-  }
-
-  // ===== 海底隧道 =====
-  {
-    const [x1, z1, x2, z2] = TC_I, cx = (x1 + x2) / 2, L = z2 - z1, W = x2 - x1, cM = rfPaint('tcTun', 512, 512, c => { c.fillStyle = '#7c7e76'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 4; i++) { c.fillStyle = '#4a4c4690'; c.fillRect(0, i * 128, 512, 4); } c.fillStyle = '#c0b890'; c.fillRect(0, 330, 512, 14); speck(c, 11000, '#ffffff18', '#14181630'); sea(c, 512, 512, 1.4); }, false, { roughness: 0.7 }), rd = rfPaint('tcRoad', 256, 512, c => { c.fillStyle = '#3a3a36'; c.fillRect(0, 0, 256, 512); speck(c, 9000, '#8a886c30', '#0c0c0a40', 256, 512); c.fillStyle = '#c8c4a8a0'; c.fillRect(122, 0, 10, 260); c.fillRect(8, 0, 6, 512); c.fillRect(242, 0, 6, 512); }, false, { roughness: 0.35 });
-    const wal = (a, b) => { solid(a, z1 - 1, b, z2 + 1, 0, 8, 'concrete'); }; wal(x1 - 1.4, x1); wal(x2, x2 + 1.4); solid(x1 - 1.4, z1 - 1, x2 + 1.4, z2 + 1, 6.6, 1, 'concrete');
-    { const g = new THREE.CylinderGeometry(W / 2, W / 2, L, 26, 14, true, 0, Math.PI), P = g.attributes.position, U = g.attributes.uv; g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); for (let i = 0; i < P.count; i++) { const X = P.getX(i), Y = Math.abs(P.getY(i)); P.setY(i, Y * 0.36 + (Y > 0.01 ? 4 : 4)); U.setXY(i, P.getZ(i) / 6, X / 6); } g.computeVertexNormals(); const o = new THREE.Mesh(g, M.tcTunIn || (M.tcTunIn = Object.assign(cM.clone(), { side: THREE.DoubleSide }))); o.position.set(cx, 0, (z1 + z2) / 2); o.castShadow = o.receiveShadow = true; DECOR.add(o); }
-    for (const [x, ry] of [[x1 + 0.02, Math.PI / 2], [x2 - 0.02, -Math.PI / 2]]) face(x, 2, (z1 + z2) / 2, L, 4, ry, cM, L / 6, 1); const f = face(cx, 0.012, (z1 + z2) / 2, W, L, 0, rd, 1, L / 12); f.rotation.set(-Math.PI / 2, 0, 0);
-    for (const [z, ry] of [[z1 - 0.6, Math.PI], [z2 + 0.6, 0]]) { box(cx, 7.3, z, W + 5, 1.6, 1.4, stoneM); for (const x of [x1 - 1.2, x2 + 1.2]) box(x, 3.4, z, 2.4, 6.8, 1.4, stoneM); face(cx, 7.3, z + (ry ? -0.72 : 0.72), 8, 1.2, ry, rfPaint('tcTunS', 768, 120, c => { c.fillStyle = '#1d3a44'; c.fillRect(0, 0, 768, 120); c.fillStyle = '#e8e6d4'; c.font = 'bold 74px sans-serif'; c.textAlign = 'center'; c.fillText('海 底 隧 道', 384, 86); sea(c, 768, 120, 0.4); })); }
-    // 檢修走道 (躲浪)
-    const [a, b, c, d] = TC_CAT; solid(a, b + 3.2, c, d - 3.2, 0, TC_TOP, 'concrete'); slabBox(a, b + 3.2, c, d - 3.2, TC_TOP, 'roof'); stairs([a, b + 3.2, c, d - 3.2], 'n', (a + c) / 2, 2.8, 'roof'); stairs([a, b + 3.2, c, d - 3.2], 's', (a + c) / 2, 2.8, 'roof'); for (const z of [-12, 12]) stairs([a, b, c, d], 'e', z, 4, 'roof');
-    for (const z of [-20, -8, 8, 20]) { box(cx, 6.1, z, 2.4, 0.1, 0.2, z === -20 || z === 20 ? M.ylDark : lit); pointLights([[cx, 5.2, z]], 0xffdca8, z === -20 || z === 20 ? 0 : 1.7, 20); } addCar(149, 10, 0.1); addCar(144.6, 23, 3); addCar(149.2, -20, 0.2); cratesAt([[150.8, -4, 1.1], [150.8, 16, 1.2]]);
-    pil(147.6, -7.4, 0.5, 1.1);
   }
 
   // ===== 巨大的肋骨 =====
