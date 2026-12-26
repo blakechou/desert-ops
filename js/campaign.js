@@ -10,6 +10,7 @@ const CAMPAIGN_TRIALS={...AQUA_TRIALS,...COOP_TRIALS,
   tune:{n:1,title:'救援頻道',hint:'站在接收器旁，指針進入綠色區域時按 E。分三次鎖定訊號，失誤會保留已鎖定的段落。'},
   valve:{n:4,title:'泵站過載',hint:'按 E 開關閥門，讓開啟的流量總和等於目標。超壓會鳴笛，關小流量就能繼續。'},
   voice:{n:3},   // 題目在章節設定裡 (part1.js)
+  altar:{n:3,title:'拼好祭壇',hint:'三塊刻石的方向是亂的。按 E 轉動，讓紅色三角都朝上，拼成一隻完整的眼睛 — 轉左右兩塊，中間那塊會跟著轉。'},   // part2.js
   guest:{n:6,title:'最後一名住客',hint:'先讀櫃檯的登記簿與酒吧的留言，再從四個寄物箱中選出站長的房號。'}
 };
 function campaignSpot(x,z,comp,used=[],r=0.92){
@@ -36,6 +37,7 @@ function campaignItems(P){
   if(COOP_TRIALS[P.kind])return coopItems(P);
   if(AQUA_TRIALS[P.kind])return aquaItems(P);
   if(P.kind==='voice')return voItems(P);
+  if(P.kind==='altar')return alItems(P);
   const {x,z,kind}=P;
   const layout={
     lights:(MAPDEFS[CUR_MAP]||{}).zmLights||[[x,z+7],[x,z],[x,z-7]],
@@ -67,6 +69,7 @@ function campaignTop(Z){
   if(COOP_TRIALS[Z.k])return coopTop(Z);
   if(AQUA_TRIALS[Z.k])return aquaTop(Z);
   if(Z.k==='voice')return voTop(Z);
+  if(Z.k==='altar')return alTop(Z);
   const [a,b]=Z.items;
   if(Z.k==='lights')return '熄滅探照燈　'+Z.items.map((c,i)=>'ABC'[i]+(c.read?' ☀ 亮':' ○ 暗')).join('　')+'　·　開關會連動鄰燈';
   if(Z.k==='valve')return '泵壓 '+pumpSum(Z)+' / '+a.on+'　·　'+Z.items.map(c=>(c.read?'●':'○')+c.d).join('　')+'　·　按 E 開關閥門';
@@ -79,6 +82,7 @@ function campaignLabel(Z,c){
   if(COOP_TRIALS[Z.k])return coopLabel(Z,c);
   if(AQUA_TRIALS[Z.k])return aquaLabel(Z,c);
   if(Z.k==='voice')return voName(Z,c);
+  if(Z.k==='altar')return AL_NAME[c.d];
   if(Z.k==='lights')return '燈柱 '+'ABC'[c.d];
   if(Z.k==='valve')return '流量 +'+c.d;
   if(Z.k==='tune')return '救援接收器';
@@ -93,6 +97,7 @@ function campaignUse(Z,c,a){
   if(COOP_TRIALS[Z.k])return coopUse(Z,c,a);
   if(AQUA_TRIALS[Z.k])return aquaUse(Z,c,a);
   if(Z.k==='voice')return voUse(Z,c,a);
+  if(Z.k==='altar')return alUse(Z,c,a);
   const i=Z.items.indexOf(c),t=game.time;
   if(t<(Z.nextUse||0))return false;
   Z.nextUse=t+0.18;
@@ -134,6 +139,7 @@ function campaignNext(Z){
   if(AQUA_TRIALS[Z.k])return aquaNext(Z);
   const items=Z.items;
   if(Z.k==='voice')return items.find(q=>!q.read)||items.find(q=>q.on);
+  if(Z.k==='altar')return alNext(Z);
   if(Z.k==='tune')return items[0];
   if(Z.k==='guest')return items.slice(0,2).find(q=>!q.read)||items.find(q=>q.d===guestRoom(Z));
   let best=Infinity,first;
@@ -179,6 +185,7 @@ function campaignRing(g,r,t,m,x,y,z){
 function campaignBuildTrial(Z,preview=false){
   if(COOP_TRIALS[Z.k])return coopBuild(Z);
   if(AQUA_TRIALS[Z.k])return aquaBuildTrial(Z);
+  if(Z.k==='altar')return alBuild(Z);
   if(!preview){
     campaignDispose(ZM.campaign.preview);
     ZM.campaign.preview=null;
@@ -264,6 +271,7 @@ function campaignTrialTick(Z){
   if(COOP_TRIALS[Z.k])return coopTick(Z);
   if(AQUA_TRIALS[Z.k])return aquaTrialTick(Z);
   if(Z.k==='voice')return voTick(Z);
+  if(Z.k==='altar')return alTick(Z);
   for(const [i,c] of Z.items.entries()){
     let color=c.read?0x72fbb2:0xffbd50;
     if(c.beam){c.beam.visible=!!c.read;color=c.read?0xffedbb:0x607280;}

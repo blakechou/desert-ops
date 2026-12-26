@@ -190,7 +190,7 @@ function buildFerry() {
   { const g = new THREE.Group(); g.position.set(24, 4.2, 0); DECOR.add(g); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; lb(g, 0.12, 0.25, 0.12, warm, Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3); } lb(g, 0.05, 0.8, 0.05, MATS.brassF, 0, 0.5, 0); }
   pointLights([[24, 4, 0]], 0xffc98a, 1.5, 20);
 
-  // 船醫冷藏櫃 (託運的疫苗)
+  // 船醫冷藏櫃 (託運紀錄)
   addBlock(34, -9.9, 35.9, -7, 2.1, 'shipW', 0); for (const y of [0.55, 1.15, 1.75]) { box(33.97, y, -8.45, 0.05, 0.5, 2.5, glassD); box(33.93, y - 0.22, -8.45, 0.05, 0.05, 2.6, emerg); }
   { const c = std({ color: 0xb8c4c6, metalness: 0.4, roughness: 0.4 }); for (const [x, z] of [[33, -9.4], [32.2, -9.5]]) { box(x, 0.25, z, 0.7, 0.5, 0.6, c); box(x, 0.52, z, 0.72, 0.06, 0.62, red); } }
   label(35.9, 3.1, -7.6, -Math.PI / 2, '船醫室　冷藏託運', 'MEDICAL COLD STORAGE', 3.6);

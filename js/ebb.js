@@ -1,10 +1,10 @@
 'use strict';
 // ======================================================================
-//  第十六章的機制:回頭浪、爛泥、護送標本、埋在泥裡的感染者、漲潮與海燕號 (結尾)
+//  第十六章的機制:回頭浪、爛泥、攜帶樣體、祭石與祭壇、埋在泥裡的感染者、漲潮與海燕號 (結尾)
 //   回頭浪:鐘聲響 11 秒後,浪從東邊掃到西邊;站在低處會被沖走、一直受傷,沒爬上去的感染者會死
 //   爛泥:走起來慢,木棧道和礁石上不會
-//   標本:抱著的人不能開槍,感染者會追他;放下來 14 秒內,附近的一般感染者會圍過去發呆
-//   ZM.tc = { w 鐘聲開始的時間, bu[] 埋伏點 (1 = 還埋著), sp 標本 { c 抱著的人 nid 或 -1, x, y, z, t 放下的時間, lu 誘餌到什麼時候 }, dn 歸還的時間, V 畫面 }
+//   樣體:從頭到祭壇都要有人背著,背著也能攻擊,但感染者會追他;倒下就掉出來,由別人撿。放下來 14 秒內,附近的一般感染者會圍過去發呆
+//   ZM.tc = { w 鐘聲開始的時間, bu[] 埋伏點 (1 = 還埋著), sp 樣體 { c 背著的人 nid 或 -1, x, y, z, t 放下的時間, lu 誘餌到什麼時候 }, dn 歸還的時間, V 畫面 }
 // ======================================================================
 const TC_BELL = 11, TC_SPD = 38, TC_H1 = 1.55, TC_LEN = TC_BELL + 350 / TC_SPD + 8.6, TC_LURE = 14, TC_LCD = 14, TC_LR = 22, TC_SHIP = [-144, 50], TC_TIDE = 1.35, TC_WOUND = [55, 3, 80.6];
 const tcOn = () => game.mode === 'zm' && CUR_MAP === 'tuichao' && !!ZM.tc;
@@ -16,7 +16,7 @@ const tcTide = () => { if (!ZM.tc || !tcLast()) return 0; const t = game.time; l
 const tcWater = x => Math.max(tcWaveH(tcTau(x)), tcTide());
 const tcMudAt = (x, z) => TC_MUD.some(m => ((x - m[0]) / m[2]) ** 2 + ((z - m[1]) / m[3]) ** 2 < 1) && !TC_PLANK.some(p => tcIn(p, x, z, 0.35));
 const tcWade = a => clamp((tcWater(a.pos.x) - a.pos.y) / 1.2, 0, 1);
-const tcSpd = a => !tcOn() || a.zBd ? 1 : (a.pos.y < 0.2 && tcMudAt(a.pos.x, a.pos.z) ? 0.58 : 1) * (1 - 0.38 * tcWade(a)) * (tcHeld(a) ? 0.9 : 1);
+const tcSpd = a => !tcOn() || a.zBd ? 1 : (a.pos.y < 0.2 && tcMudAt(a.pos.x, a.pos.z) ? 0.58 : 1) * (1 - 0.38 * tcWade(a)) * (tcHeld(a) ? 0.95 : 1);
 const tcSlow = z => tcOn() ? z.tcS || 1 : 1;                 // 主機每 0.25 秒更新
 const tcHeld = a => !!(ZM.tc && ZM.tc.sp && ZM.tc.sp.c === a.nid);
 // 會把人沖走的水流 (往西)
@@ -42,7 +42,7 @@ function tcClear() {
 }
 function tcSpawnBlock(n) {
   const s = ZM.stage | 0, x = n.x, z = n.z, q = tcNeed(x, z); if (s < q) return true; if (tcIn(TC_I, x, z, 1) && z < 2 && s >= 9) return true;
-  if (s >= 10) return z < 24 || x > 90; if (s >= 8) return x < 14 || z < -30; if (s >= 6) return x < 40; if (s >= 3) return x < -90; return z > 40 && s > 0;
+  if (s >= 11) return z < 24 || x > 90; if (s >= 8) return x < 14 || z < -30; if (s >= 6) return x < 40; if (s >= 3) return x < -90; return z > 40 && s > 0;
 }
 // 埋伏點:固定亂數,每台電腦算出來都一樣
 function tcBurySpots() {
@@ -70,10 +70,22 @@ function tcBeast() {
   { const n = 130, q = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const u = 0.12 + 0.8 * (i / n), a = Math.PI - 0.5 - 0.14 * Math.sin(i * 0.6), r = prof(u) * 1.03; q.set([L * (u - 0.3), 3.4 + Math.sin(a) * r * 0.74, Math.cos(a) * r], i * 3); } const G1 = new THREE.BufferGeometry(); G1.setAttribute('position', new THREE.BufferAttribute(q, 3)); const p = new THREE.Points(G1, new THREE.PointsMaterial({ map: ydGlow(), color: 0x58f0d8, size: 2, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); p.frustumCulled = false; g.add(p); g.userData.dots = p; }
   return g;
 }
-function tcJar() {   // 標本罐:玻璃筒、金屬蓋、裡面一塊會發光的組織
+function tcJar() {   // 樣體罐:玻璃筒、金屬蓋、裡面一塊會發光的組織
   const g = new THREE.Group(), st = ckSteel(), k = new THREE.Group(); ckCyl(k, 0.2, 0.22, 0.09, 'y', st, 0, 0.045, 0, 20); ckCyl(k, 0.21, 0.2, 0.09, 'y', st, 0, 0.6, 0, 20); for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; ckRod(k, [Math.cos(a) * 0.195, 0.06, Math.sin(a) * 0.195], [Math.cos(a) * 0.195, 0.6, Math.sin(a) * 0.195], 0.012, st); } const h = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 6, 14, Math.PI), st); h.position.y = 0.64; k.add(h); g.add(ckMerge(k));
   const fl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 22, 16), std({ color: 0x2f8a80, emissive: 0x2ad8c0, emissiveIntensity: 0.9, roughness: 0.3 })); { const P = fl.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), q = 1 + 0.22 * Math.sin(x * 30) * Math.cos(y * 26 + z * 18); P.setXYZ(i, x * q, y * q * 1.4, z * q); } fl.geometry.computeVertexNormals(); } fl.position.y = 0.33; g.add(fl);
   const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.5, 20, 1, true), std({ color: 0x9fe8dc, transparent: true, opacity: 0.24, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide })); gl.position.y = 0.33; g.add(gl); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0x58f0d8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.position.y = 0.33; s.scale.setScalar(1.3); g.add(s); g.userData = { fl, s }; return g;
+}
+// 祭石:圓形刻石,三塊拼起來是一隻眼睛 (i = 0 左、1 中、2 右,從祭壇前面看過去)
+function tcStone(i) {
+  const g = new THREE.Group(), R = 0.98, m = rfPaint('tcEyeSt' + i, 384, 384, c => {
+    c.fillStyle = '#a98c60'; c.fillRect(0, 0, 384, 384); for (let k = 0; k < 1500; k++) { c.fillStyle = k % 2 ? '#c8ac7c40' : '#5c462840'; c.fillRect(srand() * 384, srand() * 384, 2 + srand() * 6, 2 + srand() * 4); }
+    c.strokeStyle = '#4c381e'; c.lineWidth = 12; c.beginPath(); c.arc(192, 192, 180, 0, TAU); c.stroke(); const X = -i * 384, eye = () => { c.beginPath(); c.moveTo(X + 60, 192); c.bezierCurveTo(X + 330, -40, X + 822, -40, X + 1092, 192); c.bezierCurveTo(X + 822, 424, X + 330, 424, X + 60, 192); };
+    c.save(); c.beginPath(); c.arc(192, 192, 174, 0, TAU); c.clip(); eye(); c.fillStyle = '#d8c090'; c.fill(); c.strokeStyle = '#3e2c14'; c.lineWidth = 22; c.stroke(); c.lineWidth = 8; for (let k = -6; k <= 6; k++) { c.beginPath(); c.moveTo(X + 576 + k * 84, 192 - 188 + Math.abs(k) * 13); c.lineTo(X + 576 + k * 92, 192 - 240 + Math.abs(k) * 13); c.stroke(); }
+    if (i === 1) { c.fillStyle = '#2f8f84'; c.beginPath(); c.arc(192, 192, 122, 0, TAU); c.fill(); c.strokeStyle = '#d8a850'; c.lineWidth = 7; for (let k = 0; k < 24; k++) { const a = k / 24 * TAU; c.beginPath(); c.moveTo(192 + Math.cos(a) * 56, 192 + Math.sin(a) * 56); c.lineTo(192 + Math.cos(a) * 112, 192 + Math.sin(a) * 112); c.stroke(); } c.fillStyle = '#120c06'; c.beginPath(); c.ellipse(192, 192, 26, 96, 0, 0, TAU); c.fill(); }
+    c.fillStyle = '#7a2a16'; c.beginPath(); c.moveTo(192, 24); c.lineTo(162, 62); c.lineTo(222, 62); c.fill();   // 紅色三角形朝上 = 正的
+    c.restore();
+  }, false, { roughness: 0.75 });
+  const e = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.22, 44), MATS.gcTrim || std({ color: 0xb09468, roughness: 0.85 })); e.rotation.x = Math.PI / 2; e.castShadow = true; g.add(e); const f = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 44), m); f.position.z = 0.115; g.add(f); return g;
 }
 function tuichaoScene() {
   const root = campaignGroup(scene); zmMats();
@@ -94,8 +106,11 @@ function tuichaoScene() {
     V.lids = [1, -1].map(s => { const l = new THREE.Mesh(new THREE.SphereGeometry(3.02, 32, 16, 0, TAU, 0, Math.PI / 2), lidM); l.scale.z = 0.56; const h = campaignGroup(e); h.add(l); l.rotation.x = s > 0 ? 0 : Math.PI; h.userData.s = s; return h; }); }
   // 被切走的傷口
   { const w = V.wound = campaignGroup(root, ...TC_WOUND); const m = new THREE.Mesh(new THREE.CircleGeometry(1.5, 28), std({ color: 0x5a1f28, roughness: 0.25, emissive: 0x2a0810, emissiveIntensity: 0.6, side: THREE.DoubleSide })); m.scale.set(1.2, 0.75, 1); m.rotation.y = Math.PI; w.add(m); const r = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.2, 8, 28), std({ color: 0x7a4a48, roughness: 0.4 })); r.scale.set(1.2, 0.75, 1); w.add(r); const s = V.wg = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0x58f0d8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35, fog: false })); s.position.z = -0.6; s.scale.setScalar(5); w.add(s); V.wm = m; }
-  // 標本
+  // 樣體
   V.jar = tcJar(); V.jar.visible = false; root.add(V.jar); V.jl = new THREE.PointLight(0x58f0d8, 0, 9, 1.8); root.add(V.jl); V.ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.72, 40), new THREE.MeshBasicMaterial({ color: 0x58f0d8, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })); V.ring.rotation.x = -Math.PI / 2; V.ring.visible = false; root.add(V.ring);
+  // 祭壇上的三塊刻石 (湊齊之後才裝上去)、放在中央的樣體
+  V.al = AL_AT.map(([x, z], i) => { const g = campaignGroup(root, x, 1.85, z + 1.74), k = tcStone(i); g.rotation.y = Math.PI; g.add(k); g.visible = false; g.userData = { k, a: 0 }; return g; });
+  V.aj = tcJar(); V.aj.position.set(50, 1.26, 76.6); V.aj.visible = false; root.add(V.aj);
   // 泥包
   { const g = new THREE.SphereGeometry(0.85, 16, 7, 0, TAU, 0, Math.PI / 2); const m = V.dome = new THREE.InstancedMesh(g, MATS.tcDome || (MATS.tcDome = std({ color: 0x3a3022, roughness: 0.42 })), V.spots.length); if (location.protocol !== 'file:') PH.loadSet('brown_mud_02').then(ok => { if (ok) { MATS.tcDome.normalMap = PH.t('brown_mud_02', 'nor'); MATS.tcDome.needsUpdate = true; } }); m.frustumCulled = false; m.receiveShadow = true; root.add(m); V.dk = ''; tcDomes(); }
   // 高處的指引
@@ -103,8 +118,6 @@ function tuichaoScene() {
   // 大道的燈光、海燕號
   MATS.tcBulb && MATS.tcBulb.color.setHex(0x2a2620); V.sl = [[-40, -61.4], [-14, -46.6], [-58, -61.4]].map(([x, z]) => { const l = new THREE.PointLight(0xffc880, 0, 22, 1.8); l.position.set(x, 4, z); root.add(l); return l; });
   const S = ZM.truck = bkShip(); root.add(S); ZM.truckOff = 0; ZM.truckVis = null; { const st = ckSteel(), yl = ckFlat(0xd2a02c, 0.1, 0.6), g = V.gang = campaignGroup(root, 0, 0, 0), k = new THREE.Group(); lb(k, 1.9, 0.09, 3.9, st, 0, 0, 0); for (const s of [-0.92, 0.92]) lb(k, 0.06, 0.14, 3.9, yl, s, 0.05, 0); g.add(ckMerge(k)); g.visible = false; }
-  // 結尾:走進海裡的人
-  { const L = [], R = ckRnd(9); for (let i = 0; i < 70; i++) L.push([R() * 44, 0, (R() - 0.5) * 30, -Math.PI / 2 + (R() - 0.5) * 0.5, 0.94 + R() * 0.1]); V.crowd = bkCrowd(root, L, 'calm'); V.crowd.visible = false; }
   tcEndTick(); return { root, shade: 1, animate() {} };
 }
 function tcDomes() { const V = ZM.tc.V, k = ZM.tc.bu.join(''); if (V.dk === k) return; V.dk = k; const o = new THREE.Object3D(); V.spots.forEach(([x, z], i) => { const s = ZM.tc.bu[i] ? 0.85 + (i % 4) * 0.12 : 0.001; o.position.set(x, 0, z); o.scale.set(s, s * 0.3, s * 0.9); o.rotation.y = i; o.updateMatrix(); V.dome.setMatrixAt(i, o.matrix); }); V.dome.instanceMatrix.needsUpdate = true; }
@@ -119,11 +132,11 @@ function tcEndTick() {
   if (run && t > (ZM.truckSnd || 0) && nearCam(g.position, 90)) { ZM.truckSnd = t + 0.95; Snd.play('zRotor', { pos: g.position.clone(), vol: 0.8, rate: ZM.outro ? 0.4 : 0.3, range: 50, curve: 1 }); }
   if (ready && !V.horn) { V.horn = 1; Snd.play('bkHorn', { pos: g.position.clone(), vol: 1.1, range: 120, curve: 0.6, rev: 0.4 }); }
   if (!ZM.outro) return; const q = t - ZM.outro.t0; for (const a of actors) if (a.model) a.model.visible = false;
-  g.position.x += Math.max(0, q - 0.8) ** 2 * 0.42; g.rotation.z = 0.05 * Math.sin(q * 1.3) * sst(2, 4, q); V.crowd.visible = true; V.crowd.position.set(-86 + q * 1.15, -0.04, 62); V.jar.visible = false;
+  g.position.x += Math.max(0, q - 0.8) ** 2 * 0.42; g.rotation.z = 0.05 * Math.sin(q * 1.3) * sst(2, 4, q); V.jar.visible = false; { const u = Math.max(0, q - 0.3), dx = u * u * 1.5, dz = u * u * 0.7; V.beast.position.set(71 + dx, Math.sin(q * 1.2) * 0.8, 91 + dz); V.beast.rotation.y = -0.05 * u; V.eye.position.set(47 + dx, 5.4 + Math.sin(q * 1.2) * 0.8, 80.3 + dz); V.wound.position.set(TC_WOUND[0] + dx, TC_WOUND[1], TC_WOUND[2] + dz); }
   if (!V.o1) { V.o1 = 1; Snd.play('tcRoar', { vol: 0.8, rev: 0.5, rate: 0.8 }); } if (q > 3.2 && !V.o2) { V.o2 = 1; Snd.play('bkHorn', { vol: 0.9, rev: 0.5 }); }
   if (Math.random() < 0.8) PS.soft.spawn(new V3(g.position.x - 10 + rand(-1, 1), td + 0.2, g.position.z + rand(-2, 2)), new V3(-rand(1, 3), rand(0.2, 0.9), rand(-0.6, 0.6)), [0.8, 0.84, 0.84], rand(0.7, 1.4), 0.6, 2.4, 0.45, 0, 0.6);
 }
-function tcOutroCam(O) { const k = game.time - O.t0; if (k < 3.3) { camera.position.set(-93 + k * 0.5, 3.6, 71 - k * 0.4); camera.lookAt(-62 + k * 1.2, 1.2, 58); } else { const q = k - 3.3; camera.position.set(-170 + q * 1.6, 9.5 + q * 0.8, 74 - q * 0.6); camera.lookAt(-128 + q * 3, 4.6, 52); } return true; }
+function tcOutroCam(O) { const k = game.time - O.t0; if (k < 3.3) { camera.position.set(12 + k * 1.2, 9 + k * 0.6, 46); camera.lookAt(58 + k * 3, 4.5, 86); } else { const q = k - 3.3; camera.position.set(-170 + q * 1.6, 9.5 + q * 0.8, 74 - q * 0.6); camera.lookAt(-128 + q * 3, 4.6, 52); } return true; }
 
 // ---------------------------------------------------------------------
 //  主機
@@ -133,7 +146,7 @@ function tcHost(dt) {
   if (!tcOn()) return; const Y = ZM.tc, t = game.time; if (game.state !== 'live' || zmCine() || ZM.outro) return; const sv = zmSv(), st = ZM.stage;
   // 回頭浪:到了沉船墳場之後開始
   if (!Y.nw) { if (st >= 1) Y.nw = t + 7; }
-  else if (Y.w && t > Y.w + TC_LEN) { Y.w = 0; Y.nw = Math.max(Y.nw, t + (st >= 10 ? 34 : rand(68, 84))); V3x: for (let i = 0; i < Y.bu.length; i++) { const [x, z] = Y.V.spots[i]; if (Y.bu[i]) continue; for (const s of sv) if (Math.hypot(s.pos.x - x, s.pos.z - z) < 16) continue V3x; Y.bu[i] = 1; } }   // 浪過之後,泥底又埋了新的
+  else if (Y.w && t > Y.w + TC_LEN) { Y.w = 0; Y.nw = Math.max(Y.nw, t + (st >= 11 ? 34 : rand(68, 84))); V3x: for (let i = 0; i < Y.bu.length; i++) { const [x, z] = Y.V.spots[i]; if (Y.bu[i]) continue; for (const s of sv) if (Math.hypot(s.pos.x - x, s.pos.z - z) < 16) continue V3x; Y.bu[i] = 1; } }   // 浪過之後,泥底又埋了新的
   else if (!Y.w && t > Y.nw) { if (bdReady() || (tcLast() && ZM.finEnd && ZM.finEnd - t < TC_LEN) || (tcLast() && !ZM.finEnd)) Y.nw = t + 5; else tcWaveStart(t); }
   if (Y.w && t > Y.w + TC_BELL && t > (Y.hT || 0)) {
     Y.hT = t + 0.5; for (const a of actors) { if (!a.alive || a.isHostage || a.zCaged || a.zBd) continue; const tau = tcTau(a.pos.x); if (tau < 0.25 || tau > 5) continue; const d = tcWaveH(tau) - a.pos.y; if (d < 0.6) continue;
@@ -148,26 +161,26 @@ function tcHost(dt) {
   if (Y.dn && t < Y.dn + 30) { ZM.hordeLeft = 0; ZM.hordeT = Math.max(ZM.hordeT, Y.dn + 32); }
 }
 function tcSpHost(t, sv) {
-  const Y = ZM.tc, st = ZM.stage; if (st < 7 || st > 9) { if (st > 9) Y.sp = null; return; }
-  if (!Y.sp) { const P = ZM.pts[st]; Y.sp = { c: -1, x: P.x, y: topGround(P.x, P.z), z: P.z, t, lu: 0 }; }
+  const Y = ZM.tc, st = ZM.stage; if (st > 10) { Y.sp = null; return; }
+  if (!Y.sp) { const P = ZM.pts[0]; Y.sp = { c: -1, x: P.x - 1.2, y: topGround(P.x - 1.2, P.z - 2.4), z: P.z - 2.4, t, lu: 0 }; }   // 一開始放在出發點旁邊
   const S = Y.sp; if (S.c < 0) return; const a = actors[S.c]; if (!a) { S.c = -1; return; } if (!a.alive || a.downed || a.zmPin || a.zCaged) { tcDrop(a, 1); return; } S.x = a.pos.x; S.y = a.pos.y; S.z = a.pos.z;
 }
 function tcDrop(a, forced) {
   const Y = ZM.tc, S = Y.sp, t = game.time; if (!S) return; let x = a.pos.x, z = a.pos.z; if (!forced) { const f = fwd(a.yaw, 0), X = x + f.x * 0.8, Z = z + f.z * 0.8; if (boxFree(X, Z, 0.25, a.pos.y + 0.1, a.pos.y + 0.7) && Math.abs(groundAt(X, Z, a.pos.y + 0.5) - a.pos.y) < 0.6) { x = X; z = Z; } }
-  S.c = -1; S.x = x; S.z = z; S.y = groundAt(x, z, a.pos.y + 0.5); S.t = t; const ok = t > Y.lcd; S.lu = ok ? t + TC_LURE : 0; if (ok) Y.lcd = t + TC_LURE + TC_LCD; Snd.play('land', { pos: a.pos.clone(), vol: 0.6, range: 10 });
-  if (!forced) hintA(a, ok ? `放下標本 — ${TC_LURE} 秒內，附近的感染者會圍過去` : `放下標本 — 牠們剛醒過來，${Math.ceil(Y.lcd - t)} 秒後才會再被吸引`, 2.4); else { const m = '標本掉在地上了！'; HUD.hint(m, 2.4); NET.ev({ t: 'hi', s: m, d: 2.4 }); }
+  S.c = -1; S.x = x; S.z = z; S.y = groundAt(x, z, a.pos.y + 0.5); S.t = t; S.f = forced ? 1 : 0; const ok = t > Y.lcd; S.lu = ok ? t + TC_LURE : 0; if (ok) Y.lcd = t + TC_LURE + TC_LCD; Snd.play('land', { pos: a.pos.clone(), vol: 0.6, range: 10 });
+  if (!forced) hintA(a, ok ? `放下樣體 — ${TC_LURE} 秒內，附近的感染者會圍過去` : `放下樣體 — 牠們剛醒過來，${Math.ceil(Y.lcd - t)} 秒後才會再被吸引`, 2.4); else { const m = a.name + ' 倒下了，樣體掉在地上 — 快去撿起來！'; HUD.hint(m, 2.4); NET.ev({ t: 'hi', s: m, d: 2.4 }); }
 }
-function tcTake(a) { const Y = ZM.tc, S = Y.sp; if (!S) return false; S.c = a.nid; S.lu = 0; a.reloading = false; a.zoom = 0; hintA(a, '抱起標本 — 不能開槍，牠們會追著你。按 E 放下', 2.4); Snd.play('pickup', { pos: a.pos.clone(), vol: 0.7, range: 9 }); return true; }
-// 走到這個目標時,標本也要在旁邊
-function tcOkAt(N) { if (!tcOn() || !N) return true; const i = ZM.pts.indexOf(N); if (i < 8 || i > 10) return true; const S = ZM.tc.sp; return !!S && Math.hypot(S.x - (N.ox == null ? N.x : N.ox), S.z - (N.oz == null ? N.z : N.oz)) < (i === 10 ? 6 : 17); }
+function tcTake(a) { const Y = ZM.tc, S = Y.sp; if (!S) return false; S.c = a.nid; S.lu = 0; hintA(a, '背起樣體 — 可以攻擊，但是牠們會追著你。按 E 放下', 2.6); { const m = a.name + ' 帶著樣體'; for (const o of zmSv()) if (o !== a && !o.isBot) hintA(o, m, 2); } Snd.play('pickup', { pos: a.pos.clone(), vol: 0.7, range: 9 }); return true; }
+// 走到每一個目標時,樣體都要在旁邊
+function tcOkAt(N) { if (!tcOn() || !N) return true; const i = ZM.pts.indexOf(N); if (i < 1 || i > 11) return true; const S = ZM.tc.sp; return !!S && Math.hypot(S.x - (N.ox == null ? N.x : N.ox), S.z - (N.oz == null ? N.z : N.oz)) < (i === 11 ? 6 : 17); }
 function tcAdvance(N, t, by) {
   if (!tcOn()) return; const Y = ZM.tc, i = ZM.pts.indexOf(N), k = Math.ceil(zmN() / 4), R = (n, x) => Array.from({ length: n }, () => x);
   if (N.kind === 'duo' || N.kind === 'sync' || N.kind === 'switch') zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
-  if (i === 7) { Y.sp = { c: -1, x: N.ox, y: 0, z: N.oz, t, lu: 0 }; if (by && by.alive && !by.downed) tcTake(by); zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo']), ['nade', 'he']], 1.5, 4); ZM.hordeT = Math.min(ZM.hordeT, t + 12); }
-  if (i === 10) { Y.sp = null; Y.dn = t; Y.nw = Math.max(t + 26, Y.w ? Y.w + TC_LEN + 6 : 0); ZM.hordeLeft = 0; ZM.hordeT = t + 32; for (const z of actors) if (z.zkind === 'common' && z.alive) z.tcG = 0; }
-  if (i === 11) zmLoot({ x: -142, y: TC_TOP, z: 61 }, [...R(2 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 6);
+  if (i === 7 || i === 9) { zmLoot(N, [...R(k, ['med']), ...R(2 * k, ['ammo']), ['nade', 'he']], 1.5, 4); ZM.hordeT = Math.min(ZM.hordeT, t + 12); }
+  if (i === 11) { Y.sp = null; Y.dn = t; Y.nw = Math.max(t + 26, Y.w ? Y.w + TC_LEN + 6 : 0); ZM.hordeLeft = 0; ZM.hordeT = t + 32; for (const z of actors) if (z.zkind === 'common' && z.alive) z.tcG = 0; }
+  if (i === 12) zmLoot({ x: -142, y: TC_TOP, z: 61 }, [...R(2 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 6);
 }
-// 放下的標本、或它安靜下來之後:一般感染者走過去站著 (剛被打的、貼著人的不理)
+// 放下的樣體、或它安靜下來之後:一般感染者走過去站著 (剛被打的、貼著人的不理)
 function tcLure(z) {
   if (!tcOn() || z.zkind !== 'common') return null; const Y = ZM.tc, t = game.time, S = Y.sp; let L = null;
   if (Y.dn && t < Y.dn + 22) L = [z.pos.x + (46 - z.pos.x) * 0.25, 75]; else if (S && S.c < 0 && t < S.lu && t > S.t + 0.6 && t > (z.tcG || 0) && Math.hypot(S.x - z.pos.x, S.z - z.pos.z) < TC_LR && !zmSv().some(s => s.alive && Math.hypot(s.pos.x - z.pos.x, s.pos.z - z.pos.z) < 2.2)) L = [S.x + Math.cos(z.nid * 2.4) * 1.6, S.z + Math.sin(z.nid * 2.4) * 1.6];
@@ -180,7 +193,7 @@ function tcMudFx(x, z, n, v) { if (!nearCam(new V3(x, 0, z), 45)) return; for (l
 function tcPopFx(i) { const [x, z] = ZM.tc.V.spots[i]; ZM.tc.bu[i] = 0; (ZM.tc.V.pop || (ZM.tc.V.pop = [])).push({ x, z, t: game.time }); if (nearCam(new V3(x, 0, z), 30)) Snd.play('tcMudPop', { pos: new V3(x, 0.3, z), vol: 1, range: 16 }); }
 
 // ---------------------------------------------------------------------
-//  互動:拿起、放下標本;電腦隊友
+//  互動:背起、放下樣體;電腦隊友
 // ---------------------------------------------------------------------
 function tcNear(p) {
   if (!tcOn() || !p.alive || p.downed || p.zmPin) return null; const S = ZM.tc.sp; if (!S) return null; if (S.c === p.nid) return 'drop'; if (Math.hypot(S.x - p.pos.x, S.z - p.pos.z) > 2.1 || Math.abs(S.y - p.pos.y) > 1.7) return null; return S.c < 0 || (actors[S.c] && actors[S.c].isBot) ? 'take' : null;
@@ -196,7 +209,7 @@ function tcBot(b) {
   }
   b.tcHi = null; if (!S || ZM.finEnd) return drop();
   if (me) { const N = ZM.pts[ZM.stage + 1], h = zmLead(b); if (h && Math.hypot(h.pos.x - b.pos.x, h.pos.z - b.pos.z) > 5) return go(h.pos.x + (b.nid % 3 - 1), h.pos.z + 1, 'c' + Math.round(h.pos.x / 4) + ',' + Math.round(h.pos.z / 4)); if (!h && N) return go(N.ox == null ? N.x : N.ox, (N.oz == null ? N.z : N.oz) - 0.5, 'n' + ZM.stage); return drop(); }
-  if (S.c >= 0 || t < S.lu || t < S.t + 6) return drop(); const d = o => Math.hypot(o.pos.x - S.x, o.pos.z - S.z); if (zmSv().some(s => !s.isBot && zmStanding(s) && d(s) < 14) && t < S.t + 30) return drop();
+  if (S.c >= 0 || (t < S.lu && !S.f) || t < S.t + 5) return drop(); const d = o => Math.hypot(o.pos.x - S.x, o.pos.z - S.z); if (zmSv().some(s => !s.isBot && zmStanding(s) && d(s) < 14) && t < S.t + 14) return drop();
   const L = zmSv().filter(s => s.isBot && zmStanding(s)).sort((p, q) => d(p) - d(q)); if (L[0] !== b || (G && G.revive)) return drop(); if (d(b) < 1.8) { tcTake(b); return true; } return go(S.x, S.z, 'sp');
 }
 
@@ -231,18 +244,21 @@ function tcVis(dt) {
   for (const z of actors) { if (!z.zkind) continue; if (z.tcUp && z.model) { const k = (t - z.tcUp) / 0.95; if (k >= 1 || !z.alive) z.tcUp = 0; else if (k > 0) z.model.position.y = z.pos.y - 1.75 * (1 - k) * (1 - k); } }
   // 踩進爛泥、涉水
   if (t > (V.ft || 0)) { V.ft = t + 0.22; for (const a of actors) if (a.alive && a.onGround && Math.hypot(a.vel.x, a.vel.z) > 1.5 && nearCam(a.pos, 24)) { if (tcWade(a) > 0.1) PS.soft.spawn(new V3(a.pos.x, tcWater(a.pos.x), a.pos.z), new V3(rand(-0.6, 0.6), rand(0.6, 1.4), rand(-0.6, 0.6)), [0.8, 0.85, 0.85], 0.5, 0.14, 0.5, 0.5, 0.8, 0.4); else if (a.pos.y < 0.2 && tcMudAt(a.pos.x, a.pos.z)) PS.soft.spawn(new V3(a.pos.x, 0.1, a.pos.z), new V3(rand(-0.7, 0.7), rand(0.6, 1.3), rand(-0.7, 0.7)), [0.2, 0.17, 0.13], 0.45, 0.06, 0.2, 0.8, 1, 0.3); } }
-  // 標本
+  // 樣體
   const S = Y.sp, J = V.jar; J.visible = !!S && !zmCine() && !ZM.outro; V.ring.visible = false; V.jl.intensity = 0;
   if (J.visible) {
-    const a = S.c >= 0 ? actors[S.c] : null, me = a === player; if (a) { const f = fwd(a.yaw, 0), d = me ? 0.62 : 0.34, sx = me ? -f.z * 0.2 : 0, sz = me ? f.x * 0.2 : 0; J.scale.setScalar(me ? 0.72 : 1); J.position.set(a.pos.x + f.x * d + sx, a.pos.y + (me ? a.eyeH - 0.86 : 0.86), a.pos.z + f.z * d + sz); J.rotation.set(0, a.yaw, 0); } else { J.scale.setScalar(1); J.position.set(S.x, S.y, S.z); J.rotation.set(0, 0.4, 0); }
+    const a = S.c >= 0 ? actors[S.c] : null, me = a === player; if (a) { const f = fwd(a.yaw, 0), d = me ? 0.7 : -0.33, sx = me ? f.z * 0.4 : 0, sz = me ? -f.x * 0.4 : 0; J.scale.setScalar(me ? 0.5 : 0.9); J.position.set(a.pos.x + f.x * d + sx, a.pos.y + (me ? a.eyeH - 0.62 : a.crouch ? 0.66 : 0.98), a.pos.z + f.z * d + sz); J.rotation.set(0, a.yaw, 0); if (me && (p1 => p1 && p1.zoom > 0)(player)) J.visible = false; } else { J.scale.setScalar(1); J.position.set(S.x, S.y, S.z); J.rotation.set(0, 0.4, 0); }
     const b = 0.5 + 0.5 * Math.sin(t * 5), lu = S.c < 0 && t < S.lu; J.userData.fl.scale.setScalar(1 + 0.1 * b); J.userData.fl.material.emissiveIntensity = 0.6 + 0.7 * b; J.userData.s.scale.setScalar(me ? 0.8 : lu ? 2.6 + b : 1.5); J.userData.s.material.opacity = me ? 0.2 : 0.55; V.jl.position.copy(J.position).y += 0.4; V.jl.intensity = 0.9 + 0.7 * b;
     if (!a) { V.ring.visible = true; V.ring.position.set(S.x, S.y + 0.05, S.z); const q = lu ? 1 + ((t - S.t) % 1.6) / 1.6 * 5 : 0.6 + 0.08 * b; V.ring.scale.setScalar(q); V.ring.material.opacity = lu ? 0.75 * (1 - (q - 1) / 5) : 0.6; }
   }
+  // 祭壇:刻石慢慢轉到位;歸還之後樣體留在上面
+  { const Z = ZM.puz && ZM.puz.k === 'altar' ? ZM.puz : null, on = ZM.stage >= 9; V.al.forEach((g, i) => { g.visible = on; if (!on) return; const u = g.userData, w = Z ? Z.items[i].read : ZM.stage >= 10 ? 0 : [1, 3, 2][i], goal = -w * Math.PI / 2; let d = (goal - u.a) % TAU; if (d > 0.01) d -= TAU; u.a += d * Math.min(1, dt * 7); u.k.rotation.z = u.a; });
+    V.aj.visible = !!Y.dn; if (Y.dn) { const q = 0.5 + 0.5 * Math.sin(t * 1.4); V.aj.userData.fl.material.emissiveIntensity = 0.5 + 0.8 * q; V.aj.userData.s.scale.setScalar(2 + q); } }
   // 它:呼吸、眼睛跟著人、歸還時的光
   { const D = Y.dn ? t - Y.dn : -1, br = Math.sin(t * 0.7), near = cp.z > 6 && cp.x > -40; V.beast.scale.y = 1 + 0.022 * br; V.beast.userData.dots.material.opacity = D >= 0 ? 0.55 + 0.45 * Math.sin(t * 1.1) : 0.45 + 0.35 * Math.abs(Math.sin(t * 2.4)) * Math.abs(Math.sin(t * 0.37)); const ex = clamp((cp.x - 47) / 40, -0.5, 0.5), ey = clamp((5.4 - cp.y) / 30, -0.2, 0.3); V.iris.rotation.y += (ex * -0.7 + (0) - V.iris.rotation.y) * Math.min(1, dt * 2.4); V.iris.rotation.x += (ey * -0.6 - V.iris.rotation.x) * Math.min(1, dt * 2.4);
     const bl = (t % 9) < 0.3 ? Math.sin((t % 9) / 0.3 * Math.PI) : 0, op = D < 0 ? (ZM.stage >= 8 ? 1 : 0.35) : D < 5 ? 1 - 0.95 * sst(2.5, 5, D) : 0.05, o = Math.max(0.04, op * (1 - bl)); for (const h of V.lids) h.rotation.x = h.userData.s * o * 1.25;
     V.wg.material.opacity = D >= 0 ? 0.9 * (1 - sst(3, 9, D)) + 0.15 : 0.22 + 0.14 * br; V.wg.scale.setScalar(D >= 0 && D < 9 ? 5 + 9 * Math.sin(clamp(D / 5, 0, 1) * Math.PI) : 5); if (D > 4) V.wm.material.color.setHex(0x3f6a64);
-    if (D >= 0 && D < 4 && near) for (let i = 0; i < 3; i++) { const u = Math.random(); PS.soft.spawn(new V3(ckL(50, TC_WOUND[0], u) + rand(-0.4, 0.4), ckL(1, TC_WOUND[1], u) + rand(-0.4, 0.4), ckL(74.5, TC_WOUND[2], u)), new V3(0.4, rand(0.3, 1), 1), [0.4, 0.95, 0.86], rand(0.6, 1.2), 0.08, 0.3, 0.7, 0, 0.2); }
+    if (D >= 0 && D < 4 && near) for (let i = 0; i < 3; i++) { const u = Math.random(); PS.soft.spawn(new V3(ckL(50, TC_WOUND[0], u) + rand(-0.4, 0.4), ckL(1.7, TC_WOUND[1], u) + rand(-0.4, 0.4), ckL(76.6, TC_WOUND[2], u)), new V3(0.4, rand(0.3, 1), 1), [0.4, 0.95, 0.86], rand(0.6, 1.2), 0.08, 0.3, 0.7, 0, 0.2); }
     if (D >= 0 && V.dn !== Y.dn) { V.dn = Y.dn; Snd.play('bkSong', { vol: 0.9, rate: 0.36, rev: 0.9 }); shake = Math.max(shake, 0.3); } else if (D < 0 && ZM.stage >= 6 && live && t > (V.sg || 0)) { if (V.sg) Snd.play('bkSong', { pos: new V3(60, 4, 78), vol: ZM.stage >= 9 ? 1 : 0.6, rate: 0.42, range: 160, curve: 0.5, rev: 0.8 }); V.sg = t + rand(20, 30); } }
   // 市集大道的燈
   { const on = ZM.stage >= 4, w = V.lo = (V.lo || 0) + ((on ? 1 : 0) - (V.lo || 0)) * Math.min(1, dt * 1.5), k = on && w < 0.95 && Math.random() < 0.3 ? 0.3 : 1; if (MATS.tcBulb) MATS.tcBulb.color.setHex(w * k > 0.4 ? 0xffe2a8 : 0x2a2620); for (const l of V.sl) l.intensity = 1.5 * w * k; }
@@ -261,9 +277,10 @@ function tcHudBits(p, bits) {
   if (!tcOn()) return; const S = ZM.tc.sp, t = game.time, k = tcNear(p);
   if (S) {
     const a = S.c >= 0 ? actors[S.c] : null, d = Math.hypot(S.x - p.pos.x, S.z - p.pos.z);
-    if (k === 'drop') bits.unshift('<b style="color:#7ff0dc">抱著標本 (不能開槍)</b> · E 放下，引開牠們'); else if (k === 'take') bits.unshift(`<b style="color:#7ff0dc">按 E ${a ? '接過' : '抱起'}標本</b>`); else if (a) bits.push(`<span style="color:#7ff0dc">${esc(a.name)} 抱著標本 · ${Math.round(d)} 公尺</span>`); else bits.unshift(`<b style="color:#7ff0dc">標本在 ${Math.round(d)} 公尺外的地上</b>`);
-    if (S.c < 0 && t < S.lu) bits.push(`<span style="color:#9fe86a">牠們圍著標本 ${Math.ceil(S.lu - t)} 秒</span>`); const N = ZM.pts[ZM.stage + 1]; if (N && !ZM.finEnd && !tcOkAt(N) && Math.hypot(p.pos.x - N.x, p.pos.z - N.z) < 9) bits.unshift('<b style="color:#ff9a6a">要把標本帶過來才能繼續</b>');
+    if (k === 'drop') bits.unshift('<b style="color:#7ff0dc">背著樣體</b> · E 放下，引開牠們'); else if (k === 'take') bits.unshift(`<b style="color:#7ff0dc">按 E ${a ? '接過' : '背起'}樣體</b>`); else if (a) bits.push(`<span style="color:#7ff0dc">${esc(a.name)} 背著樣體 · ${Math.round(d)} 公尺</span>`); else bits.unshift(`<b style="color:#7ff0dc">樣體在 ${Math.round(d)} 公尺外的地上</b>`);
+    if (S.c < 0 && t < S.lu) bits.push(`<span style="color:#9fe86a">牠們圍著樣體 ${Math.ceil(S.lu - t)} 秒</span>`); const N = ZM.pts[ZM.stage + 1]; if (N && !ZM.finEnd && !tcOkAt(N) && Math.hypot(p.pos.x - N.x, p.pos.z - N.z) < 9) bits.unshift('<b style="color:#ff9a6a">要把樣體帶過來才能繼續</b>');
   }
+  if (ZM.stage >= 5 && ZM.stage < 10) bits.push(`<span style="color:#ffda96">祭石 ${ZM.stage >= 9 ? 3 : ZM.stage >= 7 ? 2 : 1} / 3</span>`);
   if (p.alive && p.pos.y < 0.2 && !p.zBd && tcMudAt(p.pos.x, p.pos.z)) bits.push('<span style="color:#c8a878">爛泥 · 走木棧道比較快</span>');
 }
 const tcNet = () => { const Y = ZM.tc; return Y ? [r2n(Y.w), Y.bu.join(''), Y.sp ? [Y.sp.c, r2n(Y.sp.x), r2n(Y.sp.y), r2n(Y.sp.z), r2n(Y.sp.t), r2n(Y.sp.lu)] : 0, Y.dn ? r2n(Y.dn) : 0] : 0; };
@@ -272,9 +289,12 @@ function tcNetIn(a, d) { if (d.t !== 'tcu') return false; tcDo(a); return true; 
 function tcNetEv(d) { if (d.t === 'tcw') { if (ZM.tc) ZM.tc.w = d.w; return true; } if (d.t === 'tcb') { if (ZM.tc) tcPopFx(d.i); return true; } if (d.t === 'tcr') { const z = actors[d.i]; if (z && ZM.tc) tcRiseFx(z); return true; } return false; }
 function tcActProp(P) {
   const i = ZM.pts.indexOf(P), M = zmMats(), g = new THREE.Group(), y = topGround(P.ox, P.oz); g.position.set(P.ox, y, P.oz); P.prop = g; zmAddMesh(g);
-  if (i === 5) { const m = rfPaint('tcMap', 256, 160, c => { c.fillStyle = '#d8cca4'; c.fillRect(0, 0, 256, 160); c.strokeStyle = '#3a5a68'; c.lineWidth = 2; for (let k = 0; k < 7; k++) { c.beginPath(); for (let x = 0; x <= 256; x += 8) c.lineTo(x, 20 + k * 20 + Math.sin(x * 0.03 + k) * 9); c.stroke(); } c.strokeStyle = '#c0301c'; c.lineWidth = 5; c.beginPath(); c.arc(180, 80, 16, 0, TAU); c.stroke(); }); const p = lb(g, 1.1, 0.015, 0.68, m, 0, 0.51, -0.8); p.rotation.y = 0.08; P.hot = lb(g, 0.12, 0.02, 0.12, M.sirenM, 0.3, 0.52, -0.7); return true; }
-  if (i === 7) { const j = tcJar(); j.position.set(0, 0.72, -2.2); g.add(j); P.hot = j; return true; }
-  if (i === 10) { const r = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.95, 44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58f0d8, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide })); r.position.y = 0.05; g.add(r); P.hot = r; return true; }
+  if (i === 5 || i === 7 || i === 9) {   // 三塊祭石:神殿的石台、打撈隊的貨台、骸骨中間
+    const k = [5, 7, 9].indexOf(i), o = tcStone(k); o.position.set(...[[0, 1.28, -0.9], [0, 1.5, -2.2], [0, 0.98, 1.5]][k]); o.rotation.set(k === 2 ? 0.22 : -0.2, k === 2 ? Math.PI : 0, [0.4, -0.5, 1.1][k]); g.add(o);
+    if (k === 2) for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.16, 9, 20, Math.PI * 0.95), std({ color: 0xb4ab94, roughness: 0.9 })); b.position.set(s * 0.55, 0.1, 1.5); b.rotation.y = Math.PI / 2 + s * 0.35; b.castShadow = true; g.add(b); }
+    P.hot = o; return true;
+  }
+  if (i === 11) { const r = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.22, 44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58f0d8, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide })); r.position.y = 0.05; g.add(r); P.hot = r; return true; }
   if (P.kind !== 'truck' && P.kind !== 'alarm') return false; if (P.kind === 'truck') P.y = TC_TOP;   // 起錨機和上船的位置都在 2 公尺高的礁台上
   const yel = ckPaint(0xc89a24, 0.25, 0.5, 0.7), blk = ckBlack(), st = ckSteel(), k = new THREE.Group(); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
   lb(k, 0.9, 0.95, 0.5, yel, 0, 0.48, 0); lb(k, 0.94, 0.07, 0.56, blk, 0, 1, 0.02).rotation.x = 0.3; for (const s of [-0.22, 0.22]) { ckRod(k, [s, 1.02, 0], [s, 1.3, 0.05], 0.022, st); ckCyl(k, 0.05, 0.05, 0.1, 'y', blk, s, 1.33, 0.05, 10); } g.add(ckMerge(k)); P.hot = lb(g, 0.12, 0.05, 0.12, M.sirenM, 0, 1.06, 0.12); return true;

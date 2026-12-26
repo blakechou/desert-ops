@@ -234,6 +234,9 @@ function bkVis(dt) {
   // 歌聲:三段長音疊在一起,越靠海越清楚
   if (song && t < Y.s + BK_SONG - 3 && t > V.st) { V.st = t + 4.2; Snd.play('bkSong', { vol: bkIndoor(cp.x, cp.z) ? 0.45 : 0.95, rate: rand(0.97, 1.03), rev: 0.7 }); }
   if (Y.s && V.seen !== Y.s && t > Y.s - BK_WARN) { V.seen = Y.s; if (t < Y.s + 2) { HUD.hint('海要唱歌了 — 快到燈下，或就近點亮探照燈！', 3.4); Snd.play('zFar', { vol: 0.5, rev: 0.8, rate: 0.6 }); } }
+  // 外海:偶爾有三個光點從海面升起來,沒有人提到它 (彩蛋)
+  { if (!V.ufo) { V.ufo = campaignGroup(V.root); V.ufoL = [[0, 5], [-6, -5], [6, -5]].map(([x, y]) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xc8f0ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); o.position.set(x, y, 0); o.scale.setScalar(7); V.ufo.add(o); return o; }); }
+    const u = (t % 83) / 11, o = ZM.stage >= 1 && u < 1 ? Math.sin(u * Math.PI) : 0; V.ufo.visible = o > 0.01; if (o) { V.ufo.position.set(cp.x + 90, 4 + u * u * 120, 260); V.ufo.rotation.z = u * 0.7; V.ufoL.forEach(l => { l.material.opacity = 0.75 * o; }); } }
   V.fog += ((song ? 1 : 0) - V.fog) * Math.min(1, dt * 0.7); if (CUR_THEME) scene.fog.density = CUR_THEME.fogD * (1 + 0.6 * V.fog) * (ZM.outro ? 0.7 : 1);
   if (song && cp.x < 64 && Math.random() < dt * 9) PS.soft.spawn(new V3(cp.x + rand(-22, 22), 0.4, 12.5), new V3(rand(-0.3, 0.3), 0.05, rand(-2.2, -1)), [0.5, 0.6, 0.66], rand(4, 6), 2, 6, 0.16, 0, 0.1);
   // 探照燈:三盞共用的點光源給最近的亮燈

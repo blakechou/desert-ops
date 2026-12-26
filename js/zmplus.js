@@ -567,6 +567,12 @@ function zxNetEv(d) {
 }
 // 任務物件:升橋鈕 (橋控室裡的紅色按鈕台)、停好的軍卡不用另外擺東西
 function zxActProp(P) {
+  if (CUR_MAP === 'islet' && P.kind === 'key' && P.i === 8) {   // 檢疫站的檔案櫃:拉開的抽屜裡夾著 0213 號檔案
+    const M = zmMats(), g = new THREE.Group(), st = ckPaint(0x5f6f6c, 0.35, 0.5, 0.6), dk = ckBlack(); g.position.set(P.ox, topGround(P.ox, P.oz), P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
+    for (const x of [-0.62, 0, 0.62]) { lb(g, 0.6, 1.5, 0.62, st, x, 0.75, -0.2); for (const y of [0.25, 0.72, 1.2]) { lb(g, 0.54, 0.42, 0.03, st, x, y, 0.13); lb(g, 0.2, 0.035, 0.05, dk, x, y + 0.08, 0.16); } }
+    lb(g, 0.54, 0.36, 0.5, st, 0, 1.2, 0.36); const f = lb(g, 0.36, 0.44, 0.04, rfPaint('ilFile', 192, 224, c => { c.fillStyle = '#d8b878'; c.fillRect(0, 0, 192, 224); c.fillStyle = '#7a1c14'; c.font = 'bold 44px sans-serif'; c.fillText('0213', 42, 74); c.font = 'bold 26px sans-serif'; c.fillText('試驗疫苗', 42, 118); c.fillText('第一批', 56, 154); }), 0, 1.5, 0.38); f.rotation.x = -0.25;
+    P.hot = lb(g, 0.12, 0.06, 0.03, M.sirenM, 0, 1.24, 0.63); zmAddMesh(g); P.prop = g; return true;
+  }
   if (CUR_MAP === 'yunding' && ydActProp(P)) return true;
   if (CUR_MAP === 'jingcheng' && qtActProp(P)) return true;
   if (CUR_MAP === 'beian' && bkActProp(P)) return true;

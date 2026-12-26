@@ -84,8 +84,8 @@ const ZM_CHAPTER_1 = {
   story: [null,
     { goal: '找出三個數字，打開軍醫室的門', done: ['門開了', '門外很安靜。桌上只有手術刀和軍刀，先拿著。', '#a6d8ff'],
       talk: [['你', '點滴架上寫著日期。最後一次換藥，是三天前。']] },
-    { goal: '穿過護理站，到處置室找值班軍官的識別卡', act: '拿走值班識別卡', done: ['接種名冊', '「試驗疫苗，第一批。」其他頁全部蓋了死亡章。你們的名字也是。', '#ffd27a'],
-      talk: [['軍醫', '（錄音）我把你們列在死亡名單上。這樣就不會有人來帶走你們。'], ['你', '疫苗？我們打了什麼？'], ['軍醫', '（錄音）往南穿過寢室，軍械室在警衛廳後面。別驚動他們。']] },
+    { goal: '穿過護理站，到處置室找值班軍官的識別卡', act: '拿走值班識別卡', done: ['床位名冊', '四張床、四個名字，每一個都蓋了死亡章。是你們的名字。', '#ffd27a'],
+      talk: [['軍醫', '（錄音）我把你們列在死亡名單上。這樣就不會有人來帶走你們。'], ['你', '死亡名單？我們明明還活著。誰要帶走我們？'], ['軍醫', '（錄音）往南穿過寢室，軍械室在警衛廳後面。別驚動他們。']] },
     { goal: '安靜穿過寢室，到警衛廳一起打開軍械室', done: ['軍械室開了', '終於有像樣的東西可以用了。', '#9fe86a'] },
     { goal: '進軍械室，每個人選一把槍', done: ['武器在手', '出口的鐵捲門要通電才會升起。馬達很吵，先補滿彈藥。', '#9fe86a'],
       talk: [['你', '手指自己知道該怎麼上膛。看來我真的是軍人。']] },
@@ -174,7 +174,7 @@ function buildCamp() {
   for (const x of [-94, -89.9, -81.4]) box(x, 0.4, -36.4, 0.4, 0.05, 0.4, MATS.jyWood), box(x, 0.2, -36.4, 0.06, 0.4, 0.06, MATS.jyDark);
   box(-77.1, 1.0, -37, 1.1, 2, 2.6, MATS.jySteel); box(-77.68, 1.3, -37, 0.04, 1.2, 2.3, MATS.jyCurt); solid(-77.7, -38.4, -76, -35.7, 2); sign(-77.7, 2.3, -37, -Math.PI / 2, '藥品櫃', 'PHARMACY', 1.4, '#7c2a22');
   sign(-76.05, 2.75, -32, -Math.PI / 2, '軍醫室', 'INFIRMARY · 閒人勿進', 2.6); blood(-80, -31, 2.4); blood(-86, -34, 1.4);
-  rfFace(DECOR, -95.94, 1.7, -32, 1.6, 1.1, rfPaint('jyBoard', 512, 352, c => { c.fillStyle = '#e4e2d6'; c.fillRect(0, 0, 512, 352); c.fillStyle = '#26332a'; c.font = 'bold 34px sans-serif'; c.fillText('試驗疫苗　第一批', 24, 48); c.font = '28px sans-serif'; for (let i = 0; i < 4; i++) c.fillText(`床 ${i + 1}　無發燒　無症狀`, 28, 104 + i * 44); c.fillStyle = '#b02a1e'; c.font = 'bold 40px sans-serif'; c.fillText('不要讓任何人帶走他們', 24, 318); }, true)).rotation.y = Math.PI / 2;
+  rfFace(DECOR, -95.94, 1.7, -32, 1.6, 1.1, rfPaint('jyBoard', 512, 352, c => { c.fillStyle = '#e4e2d6'; c.fillRect(0, 0, 512, 352); c.fillStyle = '#26332a'; c.font = 'bold 34px sans-serif'; c.fillText('觀察病床　第一批', 24, 48); c.font = '28px sans-serif'; for (let i = 0; i < 4; i++) c.fillText(`床 ${i + 1}　無發燒　無症狀`, 28, 104 + i * 44); c.fillStyle = '#b02a1e'; c.font = 'bold 40px sans-serif'; c.fillText('不要讓任何人帶走他們', 24, 318); }, true)).rotation.y = Math.PI / 2;
 
   // ===== 1 護理站、處置室 =====
   addBlock(-70.6, -40, -69.4, -36, 1.1, 'jyWood'); addBlock(-70.6, -36, -66.6, -34.9, 1.1, 'jyWood');
@@ -224,7 +224,7 @@ function buildCamp() {
   const tower = (x, z) => { for (const sx of [-1.3, 1.3]) for (const sz of [-1.3, 1.3]) addBlock(x + sx - 0.12, z + sz - 0.12, x + sx + 0.12, z + sz + 0.12, 5, 'metalCap', 0, { ao: false }); box(x, 5.05, z, 3.6, 0.16, 3.6, MATS.jyWood); for (const s of [-1, 1]) { box(x + s * 1.75, 5.6, z, 0.08, 1, 3.6, MATS.jyOlive); box(x, 5.6, z + s * 1.75, 3.6, 1, 0.08, MATS.jyOlive); } box(x, 7.4, z, 4, 0.14, 4, MATS.jyOlive); for (const sx of [-1.6, 1.6]) for (const sz of [-1.6, 1.6]) box(x + sx, 6.4, z + sz, 0.1, 2, 0.1, MATS.jyDark); };
   tower(80, -42); tower(12, 36); tower(126, 40);
   const tent = (x, z) => { for (const s of [-1, 1]) { const o = box(x + s * 1.55, 2.15, z, 3.5, 0.06, 5.6, MATS.jyBlanket); o.rotation.set(0, 0, -s * 0.52); for (const e of [-2.6, 2.6]) box(x + s * 2.95, 0.65, z + e, 0.08, 1.3, 0.08, MATS.jyDark); } for (const e of [-2.6, 2.6]) box(x, 1.5, z + e, 0.08, 3, 0.08, MATS.jyDark); solid(x + 2.2, z - 2, x + 3, z + 2, 0.7, 'wood'); box(x + 2.6, 0.45, z, 0.8, 0.14, 3.8, MATS.jySheet); };
-  tent(66, -14); tent(66, -24); tent(24, -14); sign(66, 2.7, -11.1, 0, '疫苗接種站', 'VACCINATION', 2.6, '#8c2a20');
+  tent(66, -14); tent(66, -24); tent(24, -14); sign(66, 2.7, -11.1, 0, '戶外醫療站', 'MEDICAL', 2.6, '#8c2a20');
   for (const [x, z, b] of [[34, 4, 0], [58, 6, 0], [34, -14, 1], [56, -30, 0], [20, 14, 1], [74, 6, 1]]) addSandbags(x, z, x + (b ? 0.6 : 4.4), z + (b ? 4 : 0.6));
   cratesAt([[30, -4, 1.2], [31.3, -4, 1.0], [70, 14, 1.2], [12, -10, 1.2], [12, -8.7, 1.2], [80, -8, 1.2], [38, 34, 1.2], [39.3, 34, 1.2], [38.6, 34, 1, 1.2]]);
   addCar(54, 28, 0.6); addCar(22, 2, 1.3); container(76, -20, false, 0, 'containerG'); container(40, 26, true, 0, 'containerG'); blood(20, 10, 3.4); blood(44, 6, 3); blood(66, -18, 2.6);

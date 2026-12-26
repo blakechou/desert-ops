@@ -1,13 +1,14 @@
 'use strict';
 // ======================================================================
-//  第十二章的機制:失溫與火盆、暴風雪、引雷 (storm)、雪地履帶車 (結尾)
-//   ZM.yd = { g0 暴風雪開始的時間, gn 下一陣, fire[] 每個火盆燒到什麼時候, si/st 正在充電的避雷塔與開始時間, sl 上次落雷, full 雷打進發射塔的時間 }
+//  第十二章的機制:失溫與火盆、暴風雪、自毀倒數 (讀取研究紀錄之後)、引雷、雪地履帶車 (結尾)
+//   ZM.yd = { g0 暴風雪開始的時間, gn 下一陣, fire[] 每個火盆燒到什麼時候, si/st 正在充電的避雷塔與開始時間, sl 上次落雷, ds 自毀啟動的時間, full 實驗室爆炸的時間 }
 //   a.zCold 0~100;主機計算,客人從連線資料拿到
 //  暴風雪的強弱、落雷的時刻只由時間決定,每台電腦算出來都一樣
 // ======================================================================
-const YD_GUST = 17, YD_BURN = 110, YD_CHG = 3.8, YD_CD = 9, YD_STORM = 90, YD_R = 9, YD_FR = 4.6;
+const YD_GUST = 17, YD_BURN = 110, YD_CHG = 3.8, YD_CD = 9, YD_R = 9, YD_FR = 4.6;
 const ydOn = () => CUR_MAP === 'yunding' && !!ZM.yd;
-const ydRun = () => ydOn() && zxCurK() === 'storm' && !!ZM.finEnd && !ZM.yd.full;
+const ydRun = () => ydOn() && !!ZM.yd.ds && !ZM.yd.full && !ZM.outro;      // 自毀倒數中
+const ydLeft = () => Math.max(0, ZM.yd.ds + zmCh().destruct.sec - game.time);
 const ydIn = (x, z) => YD_INDOOR.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 const ydLit = i => ZM.yd.fire[i] > game.time;
 function ydGustK(t) { const Y = ZM.yd; if (!Y || !Y.g0) return 0; const k = t - Y.g0; return k < 0 || k > YD_GUST ? 0 : clamp(k / 3.5, 0, 1) * clamp((YD_GUST - k) / 3.5, 0, 1); }
@@ -43,7 +44,7 @@ function yundingScene() {
   const root = campaignGroup(scene), t = game.time;
   for (const o of scene.children) if (o.isMesh && ((o.renderOrder === -2 && o.geometry && o.geometry.type === 'PlaneGeometry') || (o.renderOrder === -1 && o.material && o.material.blending === THREE.CustomBlending))) o.visible = false;
   zmMats();
-  const Y = ZM.yd = { g0: 0, gn: 0, fire: YD_FIRES.map(f => f[2] ? 1e9 : 0), si: -1, st: 0, sl: 0, as: 0, full: 0, hit: false };
+  const Y = ZM.yd = { g0: 0, gn: 0, fire: YD_FIRES.map(f => f[2] ? 1e9 : 0), si: -1, st: 0, sl: 0, as: 0, ds: 0, full: 0, hit: false };
   const V = Y.V = { root, hemi: hemi.intensity, wind: 0, far: t + 12, fl: 0, flA: 0 };
   // 火盆:鐵桶、木柴、火光 (真正的燈只有三盞,跟著最近的火走)
   V.fires = YD_FIRES.map(([x, z]) => {
@@ -77,6 +78,24 @@ function yundingScene() {
     return { g, ring, disc, s, h };
   });
   V.boltL = new THREE.PointLight(0xbfe0ff, 0, 70, 1.6); root.add(V.boltL);
+  // 天文圓頂:開著一道縫,望遠鏡跟著天上的東西慢慢轉
+  {
+    const g = V.dome = campaignGroup(root, 109, YD_UP + 7.5, 3), wh = ckPaint(0xd4dade, 0.25, 0.45, 0.5), dk = ckPaint(0x2a3238, 0.4, 0.5, 0.4), T = new THREE.Group(), R = 5.7, gap = 0.44;
+    const shell = (r, m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 44, 18, gap / 2, TAU - gap, 0, Math.PI / 2), m); o.castShadow = true; g.add(o); return o; };
+    shell(R, wh); shell(R - 0.12, new THREE.MeshStandardMaterial({ color: 0x39434a, side: THREE.BackSide, roughness: 0.8 }));
+    for (const r of [R + 0.06]) { const o = new THREE.Mesh(new THREE.TorusGeometry(r, 0.2, 8, 60), dk); o.rotation.x = Math.PI / 2; g.add(o); }
+    for (let i = 1; i < 9; i++) { const a = gap / 2 + (TAU - gap) * i / 9, o = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, 0.045, 5, 20, Math.PI / 2), dk); o.rotation.y = -a + Math.PI; g.add(o); }
+    for (const e of [-1, 1]) { const o = new THREE.Mesh(new THREE.TorusGeometry(R + 0.03, 0.11, 6, 22, Math.PI / 2), dk); o.rotation.y = Math.PI + e * gap / 2; g.add(o); }
+    ckCyl(T, 0.95, 0.95, 7.4, 'y', wh, 0, 2.6, 0, 26); ckCyl(T, 1.08, 1.08, 0.5, 'y', dk, 0, 6.2, 0, 26); ckCyl(T, 1.05, 1.05, 0.4, 'y', dk, 0, 1.2, 0, 26); ckCyl(T, 0.24, 0.24, 6, 'y', dk, 1.1, 2.4, 0.4, 12);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.9, 26), new THREE.MeshBasicMaterial({ color: 0x2a5a7a })); lens.rotation.x = -Math.PI / 2; lens.position.y = 6.46; T.add(lens); T.rotation.z = 0.86; g.add(T);
+  }
+  // 自毀程式的紅色警示燈
+  V.beac = [[82.2, 3.9, -19.8], [97.8, 3.9, -19.8], [103.2, 5.2, 8], [148.2, 5.6, -6], [148.2, 5.6, 8.6], [80, 1.6, -7], [118, 3.2, 21]].map(([x, y, z]) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xff2414, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); o.position.set(x, YD_UP + y, z); o.scale.setScalar(3.2); root.add(o); return o; });
+  // 遠處打雷的時候,雲裡面有東西
+  {
+    const g = V.ufo = campaignGroup(root, -30, 175, -330), m = new THREE.Mesh(new THREE.CircleGeometry(92, 3, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x05070c, transparent: true, opacity: 0, fog: false, depthWrite: false })); g.add(m); g.rotation.x = 0.5; V.ufoM = m; g.visible = false;
+    V.ufoL = [0, 1, 2].map(i => { const a = Math.PI / 2 + i * TAU / 3, o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xbfe8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); o.position.set(Math.cos(a) * 74, Math.sin(a) * 74, 1); o.scale.setScalar(15); g.add(o); return o; });
+  }
   // 雲海
   {
     const m = MATS.ydCloud || rfPaint('ydCloud', 512, 512, c => { c.fillStyle = '#76849a'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 260; i++) { const x = srand() * 512, y = srand() * 512, r = 18 + srand() * 70, k = i % 3 ? '#b6c4d6' : '#4a5870'; for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) { const g = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); g.addColorStop(0, k + '40'); g.addColorStop(1, k + '00'); c.fillStyle = g; c.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } } }, false, { roughness: 1 });
@@ -175,29 +194,48 @@ function ydVis(dt) {
 }
 // 閃電:充電 → 落雷 → 光慢慢退 (亮度有上限,不連續頻閃)
 function ydBoltVis(dt, t, V, Y) {
-  const armed = ZM.stage >= 7 && !Y.full;
+  const armed = !!Y.ds && !Y.full;
   V.masts.forEach((M, i) => {
     const c = Y.si === i && Y.st && t < Y.st + YD_CHG ? (t - Y.st) / YD_CHG : -1; M.s.material.opacity = c >= 0 ? 0.5 + 0.5 * c : armed ? 0.25 + 0.1 * Math.sin(t * 3 + i) : 0; M.s.scale.setScalar(c >= 0 ? 3 + c * 4 : 2.4);
     M.ring.material.opacity = c >= 0 ? 0.55 + 0.35 * c : ydRun() ? 0.12 : 0; M.disc.material.opacity = c >= 0 ? 0.16 + 0.26 * c : 0; M.h.rotation.x = armed ? 0.7 : 0;
     if (c >= 0) { const g = M.g.position; for (let q = 0; q < 2; q++) PS.add.spawn(new V3(g.x + rand(-0.8, 0.8), g.y + rand(1, 17), g.z + rand(-0.8, 0.8)), new V3(rand(-2, 2), rand(-1, 2), rand(-2, 2)), [0.55, 0.82, 1], rand(0.12, 0.3), 0.09, 0.02, 1, 0, 1); if (t > (V.arc || 0)) { V.arc = t + 0.9; Snd.play('yArc', { pos: new V3(g.x, g.y + 2, g.z), vol: 0.9, range: 30, rate: rand(0.9, 1.15) }); } }
   });
   if (Y.si >= 0 && Y.st && t >= Y.st + YD_CHG && Y.sl < Y.st) { Y.sl = t; const [x, z] = YD_MASTS[Y.si]; ydBolt(new V3(x, YD_UP + 17, z), 1); }
-  if (Y.full && !V.fd) { V.fd = 1; if (t < Y.full + 3) ydBolt(new V3(YD_ANT[0], YD_UP + 40, YD_ANT[1]), 1.6); }
   // 遠處的雷光
-  if (t > V.far && !Y.full) { V.far = t + rand(11, 24); if (!ydRun()) { V.flA = 0.35; V.fl = t; Snd.play('yThunder', { vol: 0.32, rate: rand(0.5, 0.7), delay: rand(0.8, 2), rev: 0.6 }); } }
+  if (t > V.far && !Y.full) { V.far = t + rand(11, 24); if (!ydRun()) { V.flA = 0.35; V.fl = t; V.ufT = t; Snd.play('yThunder', { vol: 0.32, rate: rand(0.5, 0.7), delay: rand(0.8, 2), rev: 0.6 }); } }
   const q = t - V.fl, f = q >= 0 && q < 0.7 ? Math.exp(-q * 6) * V.flA : 0; hemi.intensity = V.hemi * (1 + 1.5 * f); V.boltL.intensity = V.flA > 0.6 ? 5 * f : 0;
+  { const u = t - (V.ufT || -9), o = u < 1.1 ? Math.sin(clamp(u / 1.1, 0, 1) * Math.PI) : 0; V.ufo.visible = o > 0.01 && ZM.stage >= 2; if (V.ufo.visible) { V.ufoM.material.opacity = 0.5 * o; V.ufoL.forEach(l => { l.material.opacity = 0.55 * o; }); } }
+  V.dome.rotation.y = 0.35 + 0.4 * Math.sin(t * 0.03); ydDsVis(t, V, Y, f);
   if (V.bolt) { V.bolt.material.opacity = clamp(1 - (t - V.bt) / 0.38, 0, 1); if (t > V.bt + 0.38) ydDrop(V); }
   // 發射塔:紅燈 → 起火、傾斜 → 結尾倒下
   const A = V.ant, w = Y.full ? t - Y.full : 0; V.antL.visible = !Y.full && Math.sin(t * 2.4) > 0;
   const fall = ZM.outro ? clamp((t - ZM.outro.t0 - 1.9) / 4, 0, 1) : 0; A.rotation.z = Y.full ? 0.05 * clamp(w / 5, 0, 1) + fall * fall * 1.35 : 0;
   if (Y.full && nearCam(A.position, 120)) for (let i = 0; i < 2; i++) { const h = rand(6, 30), s = Math.sin(A.rotation.z), c = Math.cos(A.rotation.z), o = new V3(A.position.x - s * h + rand(-0.8, 0.8), A.position.y + c * h, A.position.z + rand(-0.8, 0.8)); if (Math.random() < 0.5) PS.fire.spawn(o, new V3(rand(-0.3, 0.3), rand(1, 2), rand(-0.3, 0.3)), [1, 0.6, 0.25], rand(0.4, 0.8), 1.1, 0.3, 0.8, 0, 0.3); else if (Math.random() < 0.3) PS.soft.spawn(o, new V3(1, 1.6, 0.3), [0.1, 0.1, 0.12], 2.2, 0.8, 3.4, 0.5, -0.03, 0.3); if (Math.random() < 0.08) PS.add.spawn(o, new V3(rand(-2, 2), 0, rand(-2, 2)), [1, 0.7, 0.35], 1.2, 0.09, 0.03, 1, 0.5, 0.3); }
 }
+// 自毀倒數:警示燈、警報、廣播報時;時間到或開車離開之後爆炸
+function ydDsVis(t, V, Y, f) {
+  const D = zmCh().destruct, on = ydRun(); for (const [i, b] of V.beac.entries()) b.material.opacity = on ? 0.15 + 0.85 * Math.max(0, Math.sin(t * 5 + i)) ** 2 : 0;
+  if (on) {
+    const left = ydLeft(); if (V.flA <= 0.6 || f < 0.05) { V.boltL.color.setHex(0xff3018); V.boltL.position.set(clamp(camera.position.x, 86, 150), YD_UP + 6.5, clamp(camera.position.z, -24, 24)); V.boltL.intensity = 1.5 * Math.max(0, Math.sin(t * 5)) ** 2; } else V.boltL.color.setHex(0xbfe0ff);
+    if (!V.dsOn) { V.dsOn = 1; V.left = D.left.filter(o => o[0] < left - 1); }
+    if (!V.dsC && t > Y.ds + 5.2) { V.dsC = 1; if (left > 30) HUD.center('自毀程式啟動', `實驗室 ${Math.ceil(left)} 秒後爆炸 — 解開三個鎖控箱,開履帶車離開`, 5, '#ff5a3a'); }
+    if (t > (V.sir || 0)) { V.sir = t + (left < 30 ? 2.6 : 4.4); Snd.play('zAlarm', { vol: left < 30 ? 0.42 : 0.26, rate: left < 30 ? 1.15 : 0.94, rev: 0.4 }); }
+    while (V.left.length && left <= V.left[0][0]) zmTalk(V.left.shift()[1], true);
+    if (left < 25) shake = Math.max(shake, 0.05 + 0.12 * (1 - left / 25));
+  } else if (V.dsOn && V.flA <= 0.6) V.boltL.color.setHex(0xffa050);
+  if (ZM.outro && Y.ds && !Y.full && t > ZM.outro.t0 + 1.7) Y.full = t;
+  if (!Y.full || t > Y.full + 7) return;
+  if (!V.bm) { V.bm = [[90, 2, -26, 0, 2.2], [109, 8, 3, 0.45, 2.6], [96, 1, 12, 0.8, 1.6], [121, 6, -8, 1.1, 2], [84, 2, 24, 1.5, 1.6], [126, 2, 18, 1.8, 1.8], [100, 3, -8, 2.3, 2.4], [134, 1, -22, 2.7, 1.7]]; Snd.play('explosion', { vol: 1, rate: 0.55, rev: 0.7 }); Snd.play('yThunder', { vol: 1, rate: 0.6, rev: 0.6 }); }
+  while (V.bm.length && t >= Y.full + V.bm[0][3]) { const [x, y, z, , k] = V.bm.shift(), P = new V3(x, YD_UP + y, z); fxExplosion(P, k); V.fl = t; V.flA = 0.55; V.boltL.color.setHex(0xffa050); V.boltL.position.copy(P); Snd.play('explosion', { pos: P, vol: 1, range: 150, curve: 0.5, rate: rand(0.6, 0.85), rev: 0.6 }); shake = Math.max(shake, 0.7); for (let i = 0; i < 26; i++) PS.fire.spawn(P.clone().add(rv3(2.5 * k)), new V3(rand(-3, 3), rand(2, 9), rand(-3, 3)), [1, 0.55, 0.2], rand(0.6, 1.4), rand(1.6, 3) * k, 0.4, 0.9, -0.05, 0.6); if (x === 109) V.dome.visible = false; }
+  V.boltL.intensity = 5 * Math.max(0.25, 1 - (t - V.fl) * 1.4);
+  for (let i = 0; i < 3; i++) { const P = new V3(rand(82, 136), YD_UP + rand(0, 4), rand(-30, 30)); PS.fire.spawn(P, new V3(rand(-0.4, 0.4), rand(2, 5), rand(-0.4, 0.4)), [1, 0.5, 0.2], rand(0.6, 1.2), rand(1.6, 3), 0.4, 0.85, -0.05, 0.4); if (i === 0) PS.soft.spawn(P, new V3(2, 4, 0), [0.09, 0.08, 0.09], 3, 1.6, 7, 0.55, -0.04, 0.4); }
+}
 function ydBolt(p, big) {
   const V = ZM.yd.V, t = game.time; ydDrop(V);
   const g = [], top = new V3(p.x + rand(-26, 26), p.y + 85, p.z + rand(-26, 26)), seg = (a, b, r) => { const d = b.clone().sub(a), L = d.length(), c = new THREE.CylinderGeometry(r, r, L, 5, 1, true); c.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize()), new V3(1, 1, 1))); g.push(c); };
   let a = top; for (let i = 1; i <= 15; i++) { const u = i / 15, b = top.clone().lerp(p, u); if (i < 15) b.add(new V3(rand(-3, 3), rand(-1, 1), rand(-3, 3))); seg(a, b, (0.16 + 0.1 * u) * big); if (i % 4 === 2) { let c = b; for (let j = 0; j < 4; j++) { const e = c.clone().add(new V3(rand(-5, 5), rand(-6, -2), rand(-5, 5))); seg(c, e, 0.07 * big); c = e; } } a = b; }
   const G = mergeGeos(g); G.deleteAttribute('color'); V.bolt = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); V.bolt.frustumCulled = false; V.root.add(V.bolt); V.bt = t;
-  V.fl = t; V.flA = big > 1 ? 1.2 : 1; V.boltL.position.set(p.x, YD_UP + 6, p.z);
+  V.fl = t; V.flA = big > 1 ? 1.2 : 1; V.boltL.color.setHex(0xbfe0ff); V.boltL.position.set(p.x, YD_UP + 6, p.z);
   Snd.play('yThunder', { pos: new V3(p.x, YD_UP + 6, p.z), vol: 1, range: 90, curve: 0.6, rate: big > 1 ? 0.8 : rand(0.95, 1.1), rev: 0.5 });
   const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); shake = Math.max(shake, clamp(0.7 - d / 60, 0.1, 0.6) * big);
   for (let i = 0; i < 46; i++) { const r = rand(0, TAU), q = rand(3, 13); PS.add.spawn(new V3(p.x, YD_UP + rand(0.2, 2), p.z), new V3(Math.cos(r) * q, rand(1, 8), Math.sin(r) * q), [0.7, 0.88, 1], rand(0.2, 0.6), 0.1, 0.02, 1, 0.8, 0.6); }
@@ -220,10 +258,13 @@ function ydHost(dt) {
   }
   // 落雷
   if (ydRun() && Y.si >= 0 && Y.st && t >= Y.st + YD_CHG && Y.hit !== Y.st) { Y.hit = Y.st; ydStrike(YD_MASTS[Y.si]); }
-  if (ydRun() && t > ZM.finT0 + 8 && t > Math.max(Y.st, Y.as) + 17) {      // 沒有人引雷:自己挑殭屍最多、旁邊沒有人的塔
+  if (ydRun() && t > Y.ds + 14 && t > Math.max(Y.st, Y.as) + 19) {      // 沒有人引雷:自己挑殭屍最多、旁邊沒有人的塔
     let b = -1, bn = -1; YD_MASTS.forEach(([x, z], i) => { if (zmSv().some(s => s.alive && Math.hypot(s.pos.x - x, s.pos.z - z) < YD_R + 1)) return; const n = actors.filter(a => a.zkind && a.alive && Math.hypot(a.pos.x - x, a.pos.z - z) < YD_R + 3).length + Math.random() * 0.5; if (n > bn) { bn = n; b = i; } });
     if (b >= 0) ydArm(b, null); else Y.as = t - 14;
   }
+  // 時間到:已經在車上的人先走,其他人來不及了
+  if (ydRun() && ydLeft() <= 0) { if (ZM.heli && zmHeliLanded() && zmSv().some(s => s.alive && s.zBd)) { bdLast(); ZM.heli.gone = true; } else { Y.full = t; Y.dead = t + 1.8; } }
+  if (Y.dead && t > Y.dead && game.state === 'live') { Y.dead = 0; zmFinish(false, '自毀程式倒數結束,沒有人來得及離開雪山'); }
 }
 // 充電的電弧聲會把附近的一般殭屍引過去 (已經貼到人身邊的不理它)
 function ydLure(z) {
@@ -243,23 +284,13 @@ function ydStrike([x, z]) {
     else { if (a.zPin) { a.zPin.zmPin = null; a.zPin = null; } killActor(a, by, '雷擊', false, dir); }
   }
 }
-function ydDirector(t) { if (ydRun() && !ZM.hordeOn && t > (ZM.zxWave || 0) && t > ZM.finT0 + 7) { ZM.zxWave = t + rand(15, 19); ZM.hordeLeft += Math.round(zmD().horde * 0.6); ZM.hordeSpot = null; ZM.hordeT = Math.min(ZM.hordeT, t + 0.5); } }
+function ydDirector(t) { if (ydRun() && !ZM.hordeOn && t > (ZM.zxWave || 0) && t > ZM.yd.ds + 9) { ZM.zxWave = t + (ZM.finEnd ? rand(26, 32) : rand(17, 22)); ZM.hordeLeft += Math.round(zmD().horde * 0.55); ZM.hordeSpot = null; ZM.hordeT = Math.min(ZM.hordeT, t + 0.5); } }
 function ydAdvance(N, t) {
   if (!ydOn()) return;
   const k = Math.ceil(zmN() / 4), R = (n, x) => Array.from({ length: n }, () => x);
-  if (N.kind === 'radio') zmLoot(N, [...R(2 * k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
-  if (N.kind === 'sync') zmLoot(ZM.pts.find(p => p.kind === 'storm'), [...R(3 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 6);
-  if (N.kind === 'storm') { ZM.finT0 = t; ZM.finEnd = t + YD_STORM; ZM.yd.as = t; ZM.hordeT = t + 2; ZM.hordeLeft += Math.round(zmD().horde * 0.9); ZM.hordeSpot = null; }
-}
-function ydStageFx(P, fin) {
-  if (P.kind !== 'storm') return false;
-  ZM.finEnd = fin; ZM.finT0 = game.time; HUD.center('主開關拉下了!', `${Math.round(fin - game.time)} 秒後雷會打進發射塔 — 在避雷塔下按 E 引雷,電弧聲會把屍群引過去,三秒內離開藍圈`, 7, '#7ad8ff'); Snd.play('zScream', { vol: 0.8, rev: 0.5 }); return true;
-}
-function ydAlarmOff(P) {
-  if (P.kind !== 'storm' || !ZM.yd || ZM.yd.full) return; const t = ZM.yd.full = game.time; ZM.yd.si = -1; if (NET.client) return;
-  for (const a of actors) if (a.zkind && a.alive) { if (a.zPin) { a.zPin.zmPin = null; a.zPin = null; } if (a.zkind === 'brute' || a.zMut) applyDamage(a, null, 1500, 'chest', '雷擊', 1, new V3(0, 0.2, 1), true); else killActor(a, null, '雷擊', false, new V3(rand(-1, 1), 0.3, rand(-1, 1))); }
-  ZM.hordeLeft = 0; ZM.hordeT = t + 40;
-  const k = Math.ceil(zmN() / 4), L = []; for (let i = 0; i < 2 * k; i++) L.push(['med'], ['ammo']); zmLoot(ZM.pts[ZM.pts.length - 1], L, 2, 5);
+  if (N.kind === 'code') zmLoot(N, [...R(2 * k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
+  if (N.kind === 'key' && N.i === 6) { ZM.yd.ds = ZM.yd.as = t; ZM.hordeT = Math.min(ZM.hordeT, t + 5); ZM.hordeLeft += Math.round(zmD().horde * 0.6); ZM.hordeSpot = null; }   // 讀了紀錄:自毀程式啟動
+  if (N.kind === 'sync') zmLoot(ZM.pts[ZM.pts.length - 1], [...R(2 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 5);
 }
 
 // ---------------------------------------------------------------------
@@ -291,12 +322,10 @@ function ydBot(b) {
   if (ydRun()) {
     // 充電中的塔旁邊:先跑開
     if (Y.si >= 0 && t < Y.st + YD_CHG) { const m = YD_MASTS[Y.si], d = Math.hypot(b.pos.x - m[0], b.pos.z - m[1]); if (d < YD_R + 1.5) { const q = YD_POSTS.slice().sort((p, q) => Math.hypot(p[0] - b.pos.x, p[1] - b.pos.z) - Math.hypot(q[0] - b.pos.x, q[1] - b.pos.z))[0]; go(q[0], q[1], 'flee', 1); return true; } }
-    if (b.curGoal && b.curGoal.revive) return false; if (zmSv().some(s => s !== b && s.alive && s.downed && !s.revivedBy && Math.hypot(s.pos.x - b.pos.x, s.pos.z - b.pos.z) < 35)) return false;
-    const q = YD_POSTS[zmSv().indexOf(b) % YD_POSTS.length]; if (go(q[0], q[1], 'post', 1.4)) b.holdUntil = t + 0.7; return true;
   }
   // 快凍僵了:附近有火就過去暖一下
-  if (b.zCold > 62 && !b.ydWarm && !ZM.puz && !(b.curGoal && b.curGoal.revive) && !b.zCan) { let bi = -1, bd = 16; YD_FIRES.forEach((f, i) => { const d = Math.hypot(b.pos.x - f[0], b.pos.z - f[1]); if (d < bd && Math.abs(topGround(f[0], f[1]) - b.pos.y) < 2) { bd = d; bi = i; } }); if (bi >= 0) b.ydWarm = { i: bi, t: t + 12 }; }
-  if (b.ydWarm) { const f = YD_FIRES[b.ydWarm.i]; if (b.zCold < 12 || t > b.ydWarm.t || ZM.puz || ZM.outro) b.ydWarm = null; else { if (go(f[0], f[1], 'warm', 2.6)) b.holdUntil = t + 0.5; return true; } }
+  if (!Y.ds && b.zCold > 62 && !b.ydWarm && !ZM.puz && !(b.curGoal && b.curGoal.revive) && !b.zCan) { let bi = -1, bd = 16; YD_FIRES.forEach((f, i) => { const d = Math.hypot(b.pos.x - f[0], b.pos.z - f[1]); if (d < bd && Math.abs(topGround(f[0], f[1]) - b.pos.y) < 2) { bd = d; bi = i; } }); if (bi >= 0) b.ydWarm = { i: bi, t: t + 12 }; }
+  if (b.ydWarm) { const f = YD_FIRES[b.ydWarm.i]; if (b.zCold < 12 || t > b.ydWarm.t || ZM.puz || ZM.outro || Y.ds) b.ydWarm = null; else { if (go(f[0], f[1], 'warm', 2.6)) b.holdUntil = t + 0.5; return true; } }
   if (b.curGoal && b.curGoal.yd) { b.curGoal = null; b.path = null; }
   return false;
 }
@@ -306,7 +335,7 @@ function ydBot(b) {
 // ---------------------------------------------------------------------
 function ydHudTop(top) {
   if (!ydOn()) return top; const t = game.time, Y = ZM.yd;
-  if (ydRun()) { const s = Math.max(0, Math.ceil(ZM.finEnd - t)), c = Math.ceil(ydCdLeft()), ch = Y.si >= 0 && t < Y.st + YD_CHG; return `<b style="color:#ff8a5a">${s} 秒後雷打進發射塔 — 撐住!</b> · ` + (ch ? '<b style="color:#7ad8ff">落雷中,離開藍圈!</b>' : c > 0 ? `避雷塔放電 ${c} 秒` : '<b style="color:#7ad8ff">可以引雷 (避雷塔下按 E)</b>'); }
+  if (ydRun()) { const s = Math.ceil(ydLeft()), c = Math.ceil(ydCdLeft()), ch = Y.si >= 0 && t < Y.st + YD_CHG; return `<b style="color:${s <= 60 ? '#ff3a2a' : '#ff8a5a'};font-size:1.25em">實驗室爆炸倒數 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b> · ` + (ch ? '<b style="color:#7ad8ff">落雷中,離開藍圈!</b> · ' : '') + top; }
   return top;
 }
 function ydHudBits(p, bits) {
@@ -316,17 +345,21 @@ function ydHudBits(p, bits) {
   if (c >= 100) bits.push('<b style="color:#ff6a4a">凍傷中!快找火盆或進屋</b>'); else if (c > 20) bits.push(`<b style="color:${c > 75 ? '#ff9a6a' : '#a6d8ff'}">失溫 ${c}%</b>${w ? ' · 回暖中' : c > 75 ? ' · 腳步變慢了' : ''}`);
   if (ydGustK(game.time) > 0.3) bits.push('<b style="color:#dcecff">暴風雪</b>');
 }
-const ydNet = () => { const Y = ZM.yd; return Y ? [r2n(Y.g0), Y.fire.map(f => f > 1e8 ? -1 : f > game.time ? r2n(f) : 0), Y.si, r2n(Y.st), Y.full ? r2n(Y.full) : 0, zmSv().map(a => [a.nid, Math.round(a.zCold || 0)])] : 0; };
+const ydNet = () => { const Y = ZM.yd; return Y ? [r2n(Y.g0), Y.fire.map(f => f > 1e8 ? -1 : f > game.time ? r2n(f) : 0), Y.si, r2n(Y.st), Y.full ? r2n(Y.full) : 0, r2n(Y.ds), zmSv().map(a => [a.nid, Math.round(a.zCold || 0)])] : 0; };
 function ydFromNet(X) {
   const Y = ZM.yd; if (!X || !Y) return; Y.g0 = X[0]; X[1].forEach((f, i) => { Y.fire[i] = f < 0 ? 1e9 : f; }); if (X[3] > Y.st + 0.05) { Y.si = X[2]; Y.st = X[3]; } if (X[4] && !Y.full) { Y.full = X[4]; Y.si = -1; }
-  for (const [id, c] of X[5]) { const a = actors[id]; if (a) a.zCold = c; }
+  if (X[5]) Y.ds = X[5];
+  for (const [id, c] of X[6]) { const a = actors[id]; if (a) a.zCold = c; }
 }
 function ydNetIn(a, d) { if (d.t !== 'ydu') return false; ydDo(a); return true; }
 function ydNetEv(d) { if (d.t !== 'yds') return false; const Y = ZM.yd; if (Y && d.t0 > Y.st + 0.05) { Y.si = d.i; Y.st = d.t0; ydArmFx(d.i); } return true; }
 function ydActProp(P) {
   if (P.kind === 'truck') { P.prop = null; P.hot = null; return true; }
-  if (P.kind !== 'storm') return false;
+  if (P.kind !== 'key' || P.i !== 6) return false;
+  // 研究紀錄的電腦:螢幕上是樣本的切片,旁邊一罐冰封的組織
   const M = zmMats(), g = new THREE.Group(); g.position.set(P.ox, topGround(P.ox, P.oz), P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
-  lb(g, 1.2, 1.7, 0.5, ckPaint(0x4a5a50, 0.4, 0.55, 0.7), 0, 0.85, 0); lb(g, 1.28, 0.1, 0.6, ckPaint(0xd0a030, 0.3, 0.5, 0.4), 0, 1.74, 0); lb(g, 0.8, 0.9, 0.04, ckBlack(), 0, 1.05, 0.26);
-  const h = lb(g, 0.1, 0.55, 0.1, ckPaint(0xc03020, 0.2, 0.5, 0.2), 0, 1.3, 0.36); h.rotation.x = -0.5; P.hot = lb(g, 0.16, 0.16, 0.03, M.sirenM, 0.42, 1.55, 0.26); zmAddMesh(g); P.prop = g; return true;
+  lb(g, 2.0, 0.08, 0.8, ckPaint(0x5a666a, 0.4, 0.5, 0.4), 0, 0.86, 0); for (const x of [-0.9, 0.9]) lb(g, 0.1, 0.86, 0.7, ckBlack(), x, 0.43, 0); lb(g, 1.0, 0.68, 0.12, ckBlack(), -0.25, 1.32, -0.12); lb(g, 0.6, 0.04, 0.24, ckBlack(), -0.25, 0.92, 0.22);
+  const sc = lb(g, 0.92, 0.6, 0.02, rfPaint('ydScreen', 384, 256, c => { c.fillStyle = '#06181c'; c.fillRect(0, 0, 384, 256); c.fillStyle = '#7ff0dc'; c.font = 'bold 30px sans-serif'; c.fillText('樣本 0213', 18, 42); c.font = '22px sans-serif'; c.fillText('來源：不明生物', 18, 76); for (let i = 0; i < 60; i++) { const a = i * 2.4, r = 6 + i * 1.1; c.strokeStyle = i % 3 ? '#2fae98' : '#ff9a6a'; c.lineWidth = 2; c.beginPath(); c.arc(270 + Math.cos(a) * r, 160 + Math.sin(a) * r * 0.8, 5 + i % 5, 0, TAU); c.stroke(); } c.fillStyle = '#ff6a4a'; c.fillText('未授權存取', 18, 230); }, true), -0.25, 1.33, -0.05); void sc;
+  const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 18), new THREE.MeshBasicMaterial({ color: 0x7ff0dc, transparent: true, opacity: 0.5 })); jar.position.set(0.68, 1.16, 0); g.add(jar); const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), std({ color: 0x8a4a5a, roughness: 0.4 })); f.position.copy(jar.position); g.add(f);
+  P.hot = lb(g, 0.16, 0.05, 0.1, M.sirenM, 0.25, 0.93, 0.2); zmAddMesh(g); P.prop = g; return true;
 }
