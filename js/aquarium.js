@@ -173,7 +173,7 @@ function aquariumGlass(){
 }
 
 const AQUA_TRIALS={
-  prism:{n:3,radius:11,title:'鯨骨下的光路',hint:'按 E 讓稜鏡轉四分之一圈。把藍光從 A 引到 B、C，最後照進金色接收環。'},
+  prism:{n:3,radius:11,title:'光束斷了，防火門鎖死',hint:'按 E 讓反射鏡轉四分之一圈。把光束從 A 引到 B、C，最後照進門邊的光電鎖。'},
   listen:{n:2,radius:14,title:'池底的聲音',hint:'在兩座水聽器旁各按一次 E，原地站穩三秒。可以分頭錄音，移動只會中斷自己的錄音。'}
 };
 const AQ_DIR=[[1,0],[0,1],[-1,0],[0,-1]],AQ_TARGET=[3,0,1];
@@ -183,7 +183,7 @@ function aquaItems(P){
   return coords.map(([x,z],i)=>({x,y:0,z,on:0,d:i,read:prism?(AQ_TARGET[i]+pick([1,2,3]))%4:0}));
 }
 function aquaLabel(Z,c){
-  return Z.k==='prism'?'轉動稜鏡 '+'ABC'[c.d]:'錄音 '+'左右'[c.d]+'池';
+  return Z.k==='prism'?'轉動反射鏡 '+'ABC'[c.d]:'錄音 '+'左右'[c.d]+'池';
 }
 function aquaNext(Z){
   return Z.items.find(c=>Z.k==='prism'?c.read!==AQ_TARGET[c.d]:!c.read);
@@ -200,8 +200,7 @@ function aquaBuildTrial(Z){
     c.lamp=new THREE.MeshBasicMaterial({color:0xffb03a});
     c.tag=metroLabel(g,aquaLabel(Z,c),2.55,'#9bfdff',2.55);
     c.ring=campaignRing(g,1.1,.034,c.lamp,0,.046,0);c.ring.rotation.x=Math.PI/2;
-    lb(g,1,.2,1,dark,0,.1,0);lb(g,.55,1.26,.55,dark,0,.76,0);
-    for(const y of [.26,1.23])lb(g,.64,.08,.64,gold,0,y,0);
+    {const k=new THREE.Group(),M=RIG.m();if(Z.k==='prism'){ckCyl(k,.34,.38,.08,'y',M.blk,0,.04,0,24);ckCyl(k,.07,.1,1.1,'y',M.st,0,.6,0,18);ckCyl(k,.16,.16,.07,'y',M.br,0,1.15,0,22);for(const s of [-.47,.47])lb(k,.05,.5,.05,M.br,s,1.4,0);lb(k,1,.05,.07,M.br,0,1.17,0);}else RIG.hydro(k,M.blu);g.add(ckMerge(k));}
     if(Z.k==='prism'){
       c.head=campaignGroup(g,0,1.59,0);
       lb(c.head,.75,.52,.12,c.lamp,0,0,0).rotation.y=.785;
@@ -209,8 +208,7 @@ function aquaBuildTrial(Z){
       c.ray=lb(c.head,.07,.07,12,c.lamp,0,0,6);
       c.halo=lb(c.head,.26,.26,12,new THREE.MeshBasicMaterial({color:0x53edff,transparent:true,opacity:.12,depthWrite:false}),0,0,6);
     }else{
-      for(let i=0;i<4;i++)campaignRing(g,.3-i*.04,.032,c.lamp,0,1.5+i*.12,0).rotation.x=Math.PI/2;
-      lb(g,.55,.21,.62,c.lamp,0,1,0);
+      lb(g,.2,.08,.04,c.lamp,0,.8,-.48);
       rod(g,new V3(0,.16,0),new V3(c.d?-7:7,.14,0),.05,gold);
     }
   }
@@ -267,7 +265,7 @@ function aquaScene(){
   const amber=new THREE.MeshBasicMaterial({color:0xffb142});
   const receiver=campaignRing(root,.85,.11,amber,-32,1.59,24);
   lb(root,.27,1,.27,std({color:0x6c4c35}),-32,.5,24);
-  const label=metroLabel(receiver,'光學接收環',1.45,'#ffc051');
+  const label=metroLabel(receiver,'光電鎖',1.45,'#ffc051');
 
   const tank=campaignGroup(root,40,0,-43);
   const metal=std({color:0x263d4b,metalness:.67});

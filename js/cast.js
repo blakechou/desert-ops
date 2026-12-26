@@ -117,13 +117,14 @@ const CAST = {
     Object.assign(m, o);
     const z = !!(sk && sk.zkind), sh = z ? tint(sk.shirt.color) : new THREE.Color(1, 1, 1), pa = z ? tint(sk.pants.color) : new THREE.Color(1, 1, 1);
     const eye = z ? new THREE.Color(sk.eye || 0x8a8a78).convertSRGBToLinear().multiplyScalar(sk.eye ? 1.5 : .35) : new THREE.Color(0, 0, 0);
-    const U = { uMask: { value: D.mask }, uShirt: { value: sh }, uPants: { value: pa }, uEye: { value: eye }, uDet: { value: this.detail() }, uSss: { value: z ? .5 : 1 }, uSpan: { value: D.span[o && o.morphTargets ? 1 : 0] } };
+    const U = { uMask: { value: D.mask }, uShirt: { value: sh }, uPants: { value: pa }, uEye: { value: eye }, uDet: { value: this.detail() }, uSss: { value: z ? .5 : 1 }, uSpan: { value: D.span[o && o.morphTargets ? 1 : 0] },
+      uBurn: { value: sk && sk.burn || 0 }, uHide: { value: new THREE.Vector3(...(sk && sk.wear && sk.wear.skin === 2 ? [.34, .23, .14] : sk && sk.wear && sk.wear.skin ? [.42, .56, .55] : [1, 1, 1])) }, uGore: { value: new THREE.Vector3(z && !(sk && sk.burn) ? 1 : 0, (sk && sk.stainSeed || 0) * .37 % 50, o && o.morphTargets ? 1 : 0) } };
     { const F = sk && sk.wear, c = F && (F.camo || F.camoPants) && FIT_CAMO[F.camo || F.camoPants]; U.uCamA = { value: c ? tint(c[1]) : new THREE.Color() }; U.uCamB = { value: c ? tint(c[2]) : new THREE.Color() }; U.uCamK = { value: new THREE.Vector3(F && F.camo ? 1 : 0, c ? 1 : 0, F && F.band || 0) }; }   // 迷彩 (上衣、褲子)、反光條
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 castP;').replace('#include <begin_vertex>', '#include <begin_vertex>\ncastP = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye; uniform sampler2D uDet; uniform float uSpan, uSss; float castSkin = 0.0; varying vec3 castP; uniform vec3 uCamA, uCamB, uCamK;
+        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye; uniform sampler2D uDet; uniform float uSpan, uSss; float castSkin = 0.0; varying vec3 castP; uniform vec3 uCamA, uCamB, uCamK, uGore, uHide; uniform float uBurn; float castWet = 0.0, castEmb = 0.0;
         float castH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float castV(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(castH(i), castH(i + vec3(1,0,0)), f.x), mix(castH(i + vec3(0,1,0)), castH(i + vec3(1,1,0)), f.x), f.y), mix(mix(castH(i + vec3(0,0,1)), castH(i + vec3(1,0,1)), f.x), mix(castH(i + vec3(0,1,1)), castH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
         // 皮下散射:明暗交界往暗面延伸,並透出血色
@@ -143,16 +144,29 @@ const CAST = {
         if (uCamK.y > 0.5) { float n1 = castV(castP * vec3(17.0, 12.0, 17.0)) + .35 * castV(castP * 41.0), n2 = castV(castP * vec3(15.0, 11.0, 15.0) + 9.3) + .35 * castV(castP * 37.0 + 4.1);
           vec3 cm = mix(uPants, uCamA, smoothstep(.72, .76, n1)); cm = mix(cm, uCamB, smoothstep(.86, .9, n2)); castT = cm; if (uCamK.x > 0.5) castS = cm; }
         if (uCamK.z > 0.5) { float y = castP.y, bd = step(abs(y - 1.13), .024) + step(abs(y - 1.27), .024) * step(1.5, uCamK.z) + step(abs(y - .3), .024) + step(abs(abs(castP.x) - .345), .02) * step(1.1, y); bd = min(1.0, bd); vec3 rf = uCamK.z > 1.5 ? vec3(.62, .66, .12) : vec3(.6, .62, .6); castS = mix(castS, rf, bd); castT = mix(castT, rf, bd); }
-        diffuseColor.rgb *= mix(mix(mix(vec3(1.0), castS, castM.r), castT, castM.g), vec3(1.0), castE);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.92, .26, castM.b);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uEye * castE * dot(diffuseColor.rgb, vec3(1.2));')
+        diffuseColor.rgb *= mix(mix(mix(vec3(1.0), castS, castM.r), castT, castM.g), vec3(1.0), castE);
+        diffuseColor.rgb *= mix(uHide, vec3(1.0), max(castE, max(castM.r, castM.g)));   // 乾屍的皮革色、溺者的青灰色
+        if (uGore.x > 0.5) {   // 血:嘴邊往下巴流、胸口、袖口;每一種外觀的位置不同
+          vec3 q = castP + vec3(uGore.y); float n = castV(q * 9.0) * .6 + castV(q * 27.0) * .4, m;
+          if (uGore.z > 0.5) m = (1.0 - smoothstep(.02, .13, castP.y)) * (1.0 - smoothstep(-.06, .0, castP.z)) * .62 + .1;
+          else m = .2 + .34 * smoothstep(.95, 1.35, castP.y) * (1.0 - smoothstep(-.05, .06, castP.z)) + .3 * smoothstep(.42, .62, abs(castP.x)) + .16 * (1.0 - smoothstep(.1, .5, castP.y));
+          float run = castV(vec3(q.x * 34.0, q.y * 5.0, q.z * 34.0)); float g = smoothstep(.69, .80, n * .72 + run * .26 + m * .46) * (1.0 - castE);
+          castWet = g * smoothstep(.35, .6, castV(q * 5.0)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.030, .009, .006), vec3(.055, .004, .004), castWet) * (.5 + .9 * n), g * .9);   // 乾掉的偏褐、還濕的偏紅
+        }
+        if (uBurn > 0.5) {   // 焦屍:碳化的皮、裂縫裡露出的紅肉、還沒熄的餘燼
+          float n = castV(castP * 13.0) * .6 + castV(castP * 38.0) * .4, k = 1.0 - smoothstep(.0, .022, abs(castV(castP * 19.0 + 5.0) * .7 + castV(castP * 43.0) * .3 - .5)); float lum = dot(diffuseColor.rgb, vec3(.33));
+          vec3 ch = mix(vec3(.022, .018, .016), vec3(.085, .074, .066), smoothstep(.35, .75, n)) * (.7 + 1.2 * lum); ch = mix(ch, vec3(.15, .026, .015), smoothstep(.60, .72, castV(castP * 7.0 + 3.0) * .7 + n * .3) * .85); castWet = .4 * smoothstep(.6, .72, castV(castP * 7.0 + 3.0)); diffuseColor.rgb = mix(ch, diffuseColor.rgb, castE);
+          castEmb = k * .55 * smoothstep(.58, .82, castV(castP * 5.0 + 2.0)) * (1.0 - castE);
+        }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.92, .26, castM.b), .36, castWet);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uEye * castE * dot(diffuseColor.rgb, vec3(1.2)) + vec3(1.5, .26, .03) * castEmb;')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { float nv = saturate(dot(normal, normalize(vViewPosition)));
           reflectedLight.indirectDiffuse *= 1.25;
           float glint = pow(saturate(dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(-.28, .55, .78)))), 260.0);   // 眼球上的高光點
           reflectedLight.directSpecular += castE * glint * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.03)) * 1.6 + .05); reflectedLight.indirectDiffuse += diffuseColor.rgb * pow(1.0 - nv, 2.8) * vec3(.22, .24, .28); }`);
     };
-    m.customProgramCacheKey = () => 'cast3' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
+    m.customProgramCacheKey = () => 'cast4' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
     m.clone = () => this.mat(n, sk, Object.assign({}, o, { skinning: false }));   // three 的 clone 不會帶走著色器修改
     return m;
   },

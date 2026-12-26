@@ -63,7 +63,7 @@ void main(){
 }`;
 const POST_COPY = `uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }`;
 const POST_FINAL = `
-uniform sampler2D tMain, tB1, tB2, tB3; uniform float exposure, bloom, time, hurt, sat, aspect, sunI, cine; uniform vec3 sunPos; uniform vec2 res; uniform float fxAll; varying vec2 vUv;
+uniform sampler2D tMain, tB1, tB2, tB3; uniform float exposure, bloom, time, hurt, sat, aspect, sunI, cine, grit; uniform vec3 sunPos; uniform vec2 res; uniform float fxAll; varying vec2 vUv;
 float luma(vec3 c){ return dot(min(c, vec3(4.0)), vec3(0.299, 0.587, 0.114)); }
 vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 color){
@@ -106,9 +106,14 @@ void main(){
   if (cine > 0.0) {
     // 屍潮求生底片:壓低中間調彩度但保留血紅,暗部偏冷青、皮膚與火光偏暖,對比更重
     float L = dot(c, vec3(0.2126, 0.7152, 0.0722)), red = smoothstep(0.03, 0.22, c.r - max(c.g, c.b) * 1.25);
-    vec3 g = mix(vec3(L), c, mix(0.74, 1.16, red));
-    g = mix(g, g * g * (3.0 - 2.0 * g), 0.42);
+    vec3 g = mix(vec3(L), c, mix(mix(0.74, 0.62, grit), mix(1.16, 1.22, grit), red));
+    g = mix(g, g * g * (3.0 - 2.0 * g), 0.42 + 0.16 * grit * smoothstep(0.04, 0.3, L));
     g *= mix(vec3(0.80, 1.0, 1.12), vec3(1.07, 1.0, 0.90), smoothstep(0.02, 0.42, L));
+    if (grit > 0.0) {   // 戰地底片 (屍潮求生):漂白效果 — 銀鹽留在底片上,反差硬、顏色淡;亮部壓下來一點
+      float L2 = dot(g, vec3(0.2126, 0.7152, 0.0722)); vec3 ov = mix(2.0 * g * L2, 1.0 - 2.0 * (1.0 - g) * (1.0 - L2), step(0.5, L2));
+      g = mix(g, ov, 0.26 * grit * smoothstep(0.03, 0.3, L2)); g += vec3(0.006, 0.0085, 0.0105) * grit * (1.0 - smoothstep(0.0, 0.12, L2));   // 暗部留一點細節,不要壓成純黑
+      g = mix(g, g / (1.0 + 0.16 * g), grit);
+    }
     c = mix(c, g, cine);
   }
   c = c * 0.991 + 0.004;
@@ -227,7 +232,7 @@ const POST = {
     this.m.aoMix = mk(POST_AOMIX, { tScene: { value: null }, tAO: { value: null }, tRays: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, useAO: { value: 1 },
       rayI: { value: 0 }, hazeI: { value: 0.6 }, sunCol: { value: new V3() }, sunV: { value: new V3() }, projInv: { value: new THREE.Matrix4() } });
     this.m.rays = mk(POST_RAYS, { tDepth: { value: null }, sunUv: { value: new THREE.Vector2() }, aspect: { value: 1 } });
-    this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, cine: { value: 0 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() }, fxAll: { value: 0 } });
+    this.m.final = mk(POST_FINAL, { tMain: { value: null }, tB1: { value: null }, tB2: { value: null }, tB3: { value: null }, exposure: { value: 1 }, bloom: { value: 0.55 }, time: { value: 0 }, hurt: { value: 0 }, sat: { value: 1.08 }, aspect: { value: 1 }, sunI: { value: 1 }, cine: { value: 0 }, grit: { value: 0 }, sunPos: { value: new V3(0.5, 0.5, 0) }, res: { value: new THREE.Vector2() }, fxAll: { value: 0 } });
     this.ok = true;
     this.resize();
   },
@@ -302,7 +307,7 @@ const POST = {
     }
     // 曝光適應:進入室內/暗處時慢慢變亮
     const infected = playing && isZm(), film = playing ? LOOK.film() : 0;
-    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : (infected ? 1.42 : 1.34) + 0.38 * ENV.indoor) : 1;
+    const tgt = playing ? (BSPW ? clamp(0.8 / Math.max(0.2, _vmLight), 0.95, 1.6) : (infected ? 1.52 : 1.34) + 0.38 * ENV.indoor) : 1;
     this.exposure += (tgt - this.exposure) * Math.min(1, dt * (tgt > this.exposure ? 0.9 : 2.2));
     const dead = playing && !player.alive, low = playing && player.alive && player.hp <= 25;
     const st = dead ? 0.35 : low ? 0.72 : playing && !BSPW ? 0.93 : playing ? 0.98 : 1.01; this.sat += (st - this.sat) * Math.min(1, dt * 3);
@@ -313,7 +318,7 @@ const POST = {
     U.tMain.value = this.rt.texture; U.tB1.value = this.lv[0].a.texture; U.tB2.value = this.lv[1].a.texture; U.tB3.value = this.lv[2].a.texture;
     U.bloom.value = this.hi ? (playing && !BSPW ? 0.62 : playing ? 0.5 : 0.42) : 0; U.exposure.value = this.exposure * (infected && ZM.metro ? 0.69 * (ZM.metro.light ?? 1) : infected ? (ZM.campaign?.shade ?? 1) : 1); U.sat.value = this.sat; U.time.value = performance.now() / 1000;
     U.hurt.value = playing ? HUD.dmgT : 0; U.aspect.value = this.w / this.h; U.res.value.set(this.w, this.h); U.fxAll.value = this.hi && !(this.rtS && this.aoOn !== false) ? 1 : 0;
-    U.cine.value = film; U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
+    U.cine.value = film; U.grit.value = infected ? 1 : 0; U.sunI.value = (camera.fov < 40 ? 0.4 : 0.76) * SKY_U.glowI.value;
     this.pass(m.final, null);
   },
 };

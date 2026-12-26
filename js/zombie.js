@@ -206,7 +206,7 @@ function zmContactSound(z, victim, bite) {
 //  角色:倖存者 (CT) + 殭屍池 (T)
 // ---------------------------------------------------------------------
 function zmMake(kind, zvar, i) {
-  const K = ZK[kind], skin = zvar === 'riot' ? ZK.riotSkin : kind === 'common' ? fitPick(i) : K.skin;
+  const K = ZK[kind], skin = zvar === 'riot' ? ZK.riotSkin : zvar === 'burnt' ? ZK.burntSkin : kind === 'common' ? fitPick(i) : K.skin;
   const a = makeActor(zvar ? ZV[zvar].name : K.name, 'T', true, skin);
   zmInitLook(a, skin); a.zBornVar = zvar || ''; a.squad = 100; a.model.visible = false; a.weapons = [null, null, null, null, null];
   actors.push(a); return a;
@@ -232,8 +232,8 @@ function zmSetupActors() {
     a.squad = 0; actors.push(a);
   }
   const e = zmScale(clamp(hum.length, 4, ZM_MAXP)), nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 + 3 * e : 36 + 5 * e + (zmChOf(game.zmCh).siege ? 18 : 0);   // 人多,同時在場的殭屍也多
-  const mix = zmChOf(game.zmCh).mix || '..F.R..C.';   // 屍群組成:每九隻的種類 (章節可以自己決定)
-  for (let i = 0; i < nC; i++) zmMake('common', { R: 'riot', C: 'crawler', F: 'runner' }[mix[i % 9]] || '', i);
+  const mix = zmChOf(game.zmCh).mix || HD_MIX[game.zmCh] || '..F.R..C.';   // 屍群組成:每九隻的種類 (章節可以自己決定)
+  for (let i = 0; i < nC; i++) zmMake('common', { R: 'riot', C: 'crawler', F: 'runner', B: 'burnt' }[mix[i % 9]] || '', i);
   for (const k of ZM_SPECIALS.concat('brute')) ZM.spec[k] = zmMake(k);
   ZM.brute = ZM.spec.brute; ZM.mut = zxMakeMut();
   NET.number();
@@ -474,7 +474,7 @@ function zmMats() {
     can: new THREE.BoxGeometry(0.42, 0.26, 0.22), kit: new THREE.BoxGeometry(0.34, 0.12, 0.26), crate: new THREE.BoxGeometry(1.1, 0.5, 0.7),
     canM: std({ color: 0x4a5236, roughness: 0.6, metalness: 0.4 }), crateM: std({ color: 0x5b4a33, roughness: 0.9 }),
     kitM: std({ map: canvasTex(c, { srgb: true, repeat: false }), roughness: 0.6 }),
-    beam: new THREE.CylinderGeometry(0.55, 0.55, 40, 16, 1, true),
+    beam: new THREE.CylinderGeometry(0.3, 0.3, 40, 16, 1, true),
     beamM: new THREE.MeshBasicMaterial({ map: canvasTex(column, {repeat:false}), color: 0xffb27a, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     pool: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
     poolM: new THREE.MeshBasicMaterial({ color: 0x8cff2a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false }),
@@ -576,11 +576,14 @@ function zmTrainTick(dt) {
 const ZM_PUZ = { ...CAMPAIGN_TRIALS, switch: { n: 3, hold: 15 }, code: { n: 3 }, signal: { n: 3 } };
 // 密碼鎖的說法:地圖可以用 zmCode 換掉 (at 固定位置、name 每張紙條的名字)
 const zmCodeT = () => ((MAPDEFS[CUR_MAP] || {}).zmCodeAt || {})[ZM.puz ? ZM.puz.P.i : ZM.stage + 1] || (MAPDEFS[CUR_MAP] || {}).zmCode || { pad: '保險箱', what: '密碼', title: '保險箱上了密碼鎖!', hint: '密碼的 3 個數字寫在附近的紙條上 (黃色光柱) — 找到紙條按 E 查看,湊齊後回保險箱輸入' };
+// 三個要同時合上的開關:預設是斷路器,地圖可以用 zmSwitch 換掉說法、位置 (古城是火盆)
+const zmSwT = () => ((MAPDEFS[CUR_MAP] || {}).zmSwitch) || { title: '斷路器跳掉了!', hint: '附近有 3 個斷路器 (藍色光柱) — 合上後 {h} 秒就會跳開,要同時全部合上才行,分頭行動!', top: '合上斷路器', sub: '合上後 {h} 秒會跳開,要同時全部合上', use: '合上斷路器', did: '合上了斷路器', left: '其他的要在 {h} 秒內合上', out: '有一個斷路器跳開了!' };
+const zmSwS = k => zmSwT()[k].replace('{h}', ZM_PUZ.switch.hold);
 const zmCodeName = i => (zmCodeT().name || [])[i] || '紙條';
 function zmPuzStart(P) {
   const K = ZM_PUZ[P.kind], comp = zmComp(P.x, P.z), lock = (MAPDEFS[CUR_MAP] || {}).zmLocked || (() => false);
   const N = NAV.nodes.filter(n => { const d = Math.hypot(n.x - P.x, n.z - P.z); return d > 12 && d < 36 && n.c === comp && !lock(n.x, n.z) && !zmInRoomXZ(n.x, n.z, 1); });
-  const items = CAMPAIGN_TRIALS[P.kind] ? campaignItems(P) : CUR_MAP === 'tunnel' ? metroItems(P.kind) : P.kind === 'code' && zmCodeT().at ? zmCodeT().at.map(([x, z]) => ({ x, y: topGround(x, z), z, on: 0, read: 0, d: (Math.random() * 10) | 0 })) : [];
+  const items = CAMPAIGN_TRIALS[P.kind] ? campaignItems(P) : CUR_MAP === 'tunnel' ? metroItems(P.kind) : P.kind === 'switch' && zmSwT().at ? zmSwT().at.map(([x, z]) => ({ x, y: topGround(x, z), z, on: 0, read: 0, d: 0 })) : P.kind === 'code' && zmCodeT().at ? zmCodeT().at.map(([x, z]) => ({ x, y: topGround(x, z), z, on: 0, read: 0, d: (Math.random() * 10) | 0 })) : [];
   for (let k = 0; k < 600 && items.length < K.n; k++) {
     const n = pick(N); if (!n) break; const y = n.y != null ? n.y : topGround(n.x, n.z);
     if (items.some(c => Math.hypot(c.x - n.x, c.z - n.z) < (k < 300 ? 11 : 7))) continue;
@@ -604,7 +607,7 @@ function zmPuzFx() {
   const Z = ZM.puz; if (!Z) return;
   const trial=COOP_TRIALS[Z.k]?coopK(Z.k):CAMPAIGN_TRIALS[Z.k];
   if (trial) { const T = Z.k === 'voice' ? zmCh().voice : trial; HUD.center(T.title,T.hint,7,'#ffda96'); }
-  else if (Z.k === 'switch') HUD.center('斷路器跳掉了!', `附近有 ${Z.items.length} 個斷路器 (藍色光柱) — 合上後 ${ZM_PUZ.switch.hold} 秒就會跳開,要同時全部合上才行,分頭行動!`, 6, '#7ad8ff');
+  else if (Z.k === 'switch') HUD.center(zmSwS('title'), zmSwS('hint'), 6, '#7ad8ff');
   else if (Z.k === 'signal') HUD.center('停駛列車仍在報站','按 E 依發車時間從早到晚確認三班車。按錯會重置，警報會引來屍群。',7,'#7ad8ff');
   else if (CUR_MAP === 'tunnel') HUD.center('樓梯門禁鎖死','找齊三張值班密碼條，回到保險箱取門卡。也能按樓梯旁的紅色開關，守住 24 秒。',7,'#ffd27a');
   else HUD.center(zmCodeT().title, zmCodeT().hint, 6, '#ffd27a');
@@ -622,22 +625,21 @@ function zmPuzBuild() {
     const g = new THREE.Group(); g.position.set(c.x, c.y, c.z); g.rotation.y = Math.random() * TAU;
     const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
     if (Z.k === 'signal') {
-      box(0.96,1.2,0.6,M.brk,0,0.6,0); box(1.12,0.52,0.72,M.brkH,0,1.38,0);
-      box(0.86,0.3,0.76,MATS.neon,0,1.38,0);
+      const k = new THREE.Group(); RIG.console(k); g.add(ckMerge(k));
       c.label=metroLabel(g,'02:'+c.d,2.1);
-    } else if (Z.k === 'switch') {
-      box(0.08, 1.5, 0.08, M.brk, -0.22, 0.75, -0.1); box(0.08, 1.5, 0.08, M.brk, 0.22, 0.75, -0.1);
-      box(0.62, 0.8, 0.3, M.brk, 0, 1.15, 0); box(0.52, 0.06, 0.32, M.brkH, 0, 1.56, 0);
-      const pv = new THREE.Group(); pv.position.set(-0.08, 1.12, 0.17); g.add(pv); c.lever = pv;
+    } else if (Z.k === 'switch' && ancOn()) c.flame = ancBrazier(g);
+    else if (Z.k === 'switch') {
+      const bk = new THREE.Group(); RIG.breaker(bk); g.add(ckMerge(bk));
+      const pv = new THREE.Group(); pv.position.set(-0.08, 1.12, 0.13); g.add(pv); c.lever = pv;
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.06), M.brkH); h.position.y = 0.18; pv.add(h);
       const k = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.07), M.brkK); k.position.y = 0.36; pv.add(k);
-      c.lamp = box(0.1, 0.1, 0.04, std({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 2 }), 0.18, 1.4, 0.16);
+      c.lamp = box(0.1, 0.1, 0.04, std({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 2 }), 0.15, 1.38, 0.1);
     } else {
-      box(0.9, 0.06, 0.6, M.desk, 0, 0.75, 0); for (const sx of [-0.4, 0.4]) for (const sz of [-0.25, 0.25]) box(0.05, 0.75, 0.05, M.desk, sx, 0.375, sz);
+      const sk = new THREE.Group(), top = RIG.stand(sk, { camp: 'cab', tunnel: 'cab', ferry: 'ship', yunding: 'case' }[CUR_MAP]); g.add(ckMerge(sk));
       c.paper = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.32), std({ color: 0xf2e6b0, emissive: 0xffe070, emissiveIntensity: 0.6, side: THREE.DoubleSide }));
-      c.paper.rotation.x = -Math.PI / 2; c.paper.rotation.z = rand(-0.5, 0.5); c.paper.position.set(rand(-0.2, 0.2), 0.785, 0); g.add(c.paper);
+      c.paper.rotation.x = -Math.PI / 2; c.paper.rotation.z = rand(-0.5, 0.5); c.paper.position.set(rand(-0.12, 0.05), top + 0.006, 0.04); g.add(c.paper);
     }
-    const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 14, 10, 1, true), Z.k === 'switch' ? M.beamB : M.beamY); bm.position.y = 7; g.add(bm); c.beam = bm;
+    const bm = rigBeam(Z.k === 'switch' ? (ancOn() ? 0xff9a40 : 0x5ac8ff) : 0xffd24a); g.add(bm); c.beam = bm;
     c.g = zmAddMesh(g);
   }
 }
@@ -653,12 +655,12 @@ function zmPuzTick() {
   if(CAMPAIGN_TRIALS[Z.k]) { campaignTrialTick(Z); return; }
   for (const c of Z.items) {
     if (Z.k === 'switch') {
-      const on = c.on > t; if (c.lever) c.lever.rotation.x = on ? -2.4 : -0.5;
+      const on = c.on > t; if (c.flame) { c.flame.visible = on; if (on) { c.flame.scale.set(1 + Math.sin(t * 13) * 0.12, 0.8 + Math.sin(t * 9 + c.x) * 0.2, 1 + Math.cos(t * 11) * 0.12); ancFire(new V3(c.x, c.y + 1.3, c.z), c.on - t < 4 ? 0.4 : 1); } } if (c.lever) c.lever.rotation.x = on ? -2.4 : -0.5;
       if (c.lamp) { const m = c.lamp.material, left = c.on - t; m.color.setHex(on ? 0x40ff60 : 0xff3020); m.emissive.setHex(on ? 0x20ff40 : 0xff2010); m.emissiveIntensity = on && left < 4 ? (Math.sin(t * 18) > 0 ? 2.5 : 0.3) : 2; }
       if (c.beam) c.beam.visible = !on;
       if (c.wasOn != null && c.wasOn !== on) {
-        Snd.play('ammoLoad', { pos: new V3(c.x, c.y + 1, c.z), vol: 0.9, rate: on ? 0.55 : 0.4, range: 16 });
-        if (!on && nearCam(new V3(c.x, c.y, c.z), 40)) HUD.hint('有一個斷路器跳開了!', 1.6);
+        Snd.play(c.flame ? 'yFire' : 'ammoLoad', { pos: new V3(c.x, c.y + 1, c.z), vol: 0.9, rate: on ? 0.55 : 0.4, range: 16 });
+        if (!on && nearCam(new V3(c.x, c.y, c.z), 40)) HUD.hint(zmSwS('out'), 1.6);
       }
       c.wasOn = on;
     } else {
@@ -696,7 +698,7 @@ function zmPuzUse(a) {
     c.on = t + ZM_PUZ.switch.hold;
     const n = Z.items.filter(x => x.on > t).length;
     if (n >= Z.items.length) { zmPuzDone(); return true; }
-    const m = `合上了斷路器 (${n}/${Z.items.length})`; hintA(a, m + ' — 其他的要在 ' + ZM_PUZ.switch.hold + ' 秒內合上', 2); NET.ev({ t: 'hi', s: a.name + ' ' + m, d: 1.6 });
+    const m = `${zmSwS('did')} (${n}/${Z.items.length})`; hintA(a, m + ' — ' + zmSwS('left'), 2); NET.ev({ t: 'hi', s: a.name + ' ' + m, d: 1.6 });
   } else {
     c.read = 1; const i = Z.items.indexOf(c);
     const X = (zmCodeT().txt || [])[i] || '';                             // 文件的內容 (第一章指揮部、第二章鎮公所)
@@ -709,7 +711,7 @@ function zmPuzDone() { const Z = ZM.puz; if (!Z) return; const P = Z.P; campaign
 function zmPuzTop() {
   const Z = ZM.puz, t = game.time, N = Z.items.length;
   if(CAMPAIGN_TRIALS[Z.k])return campaignTop(Z);
-  if (Z.k === 'switch') { const on = Z.items.filter(c => c.on > t).length; return `<b style="color:#7ad8ff">合上斷路器 (${on}/${N})</b> · 合上後 ${ZM_PUZ.switch.hold} 秒會跳開,要同時全部合上`; }
+  if (Z.k === 'switch') { const on = Z.items.filter(c => c.on > t).length; return `<b style="color:#7ad8ff">${zmSwS('top')} (${on}/${N})</b> · ${zmSwS('sub')}`; }
   if (Z.k==='signal') return '<b style="color:#7ad8ff">依發車時間由早到晚按 E</b>　'+Z.items.filter(c=>c.read).length+'/3　·　月台兩端與中央各一台';
   if (Z.bypass) return '<b style="color:#ff9955">緊急開門中，守住樓梯 '+Math.max(0,Math.ceil(Z.bypass-t))+' 秒</b>';
   const r = Z.items.filter(c => c.read).length, code = Z.items.map(c => c.read ? c.d : '_').join(' ');
@@ -757,16 +759,9 @@ function zmBotPuz(b) {
   return true;
 }
 function zmPuzProp(P) {
-  const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
-  if (!M.safe) { M.safe = std({ color: 0x3a3f44, metalness: 0.7, roughness: 0.4 }); M.pad = std({ color: 0x9fe0a0, emissive: 0x40c050, emissiveIntensity: 0.8 }); }
-  const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
-  if (P.kind === 'code') {
-    box(0.9, 0.9, 0.7, M.safe, 0, 0.45, 0); box(0.74, 0.74, 0.04, M.safe, 0, 0.45, 0.36); box(0.18, 0.24, 0.03, M.pad, 0.2, 0.56, 0.39);
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 16), M.pad); w.rotation.x = Math.PI / 2; w.position.set(-0.15, 0.45, 0.4); g.add(w);
-  } else {
-    box(1.4, 2.0, 0.45, M.safe, 0, 1.0, 0); for (let i = 0; i < 4; i++) box(0.18, 0.3, 0.05, M.pad, -0.45 + i * 0.3, 1.3, 0.24); box(1.2, 0.08, 0.05, M.safe, 0, 0.7, 0.24);
-  }
-  zmAddMesh(g); P.prop = g;
+  if (ancOn()) return;   // 古城:火盆自己就是機關,不需要電箱
+  const D = MAPDEFS[CUR_MAP] || {}, T = (D.zmCodeAt || {})[P.i] || D.zmCode || {};
+  rigGroup(P, P.kind !== 'code' ? 'board' : /門禁/.test(T.pad || '') ? 'keypad' : 'safe');
 }
 
 // ---------------------------------------------------------------------
@@ -881,9 +876,9 @@ function zmBuildProps() {
     if (ZM_COLL[P.kind]) zmGenProp(P);
     if (ZM_PUZ[P.kind] && !CAMPAIGN_TRIALS[P.kind]) zmPuzProp(P);
     if (zmEvac(P.kind)) { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
-    if (P.kind === 'alarm') {
+    if (P.kind === 'alarm' && !ancOn()) {
       // 警報器:鐵柱 + 會轉的紅燈
-      const g = new THREE.Group(), y = topGround(P.x, P.z); g.position.set(P.ox + 1.2, y, P.oz + 1.2);
+      const g = new THREE.Group(), y = topGround(P.x, P.z), q = [[2.5, 1.7], [-2.5, 1.7], [2.5, -1.7], [-2.5, -1.7]].find(([x, z]) => boxFree(P.ox + x, P.oz + z, 0.3, y + 0.1, y + 3) && Math.abs(topGround(P.ox + x, P.oz + z) - y) < 0.3) || [1.2, 1.2]; g.position.set(P.ox + q[0], y, P.oz + q[1]);   // 立在旁邊,不要擋住機關
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 10), M.poleM); pole.position.y = 1.6; g.add(pole);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 0.3), M.poleM); box.position.y = 1.2; g.add(box);
       const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12), M.sirenM); lamp.position.y = 3.3; g.add(lamp);
@@ -944,20 +939,8 @@ function zmWreckAt(S) {
 }
 function zmGenProp(P) {
   if (P.kind === 'parts') return;
-  if (P.kind === 'fuse') {   // 配電箱:灰色鐵櫃 + 三個保險絲座
-    const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
-    if (!M.fbox) M.fbox = std({ color: 0x5a6068, roughness: 0.6, metalness: 0.5 });
-    const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; g.add(o); return o; };
-    box(1.2, 1.8, 0.5, M.fbox, 0, 0.9, 0); for (let i = 0; i < 3; i++) box(0.22, 0.14, 0.06, M.poleM, -0.35 + i * 0.35, 1.2, 0.27);
-    box(0.1, 0.1, 0.02, M.sirenM, 0.45, 1.65, 0.26);
-    P.hot = box(0.14, 0.14, 0.02, M.sirenM, 0.45, 1.65, 0.27); zmAddMesh(g); P.prop = g; return;
-  }
-  const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
-  if (!M.gen) M.gen = std({ color: 0xc8a02a, roughness: 0.6, metalness: 0.4 });
-  const box = (w, h, d, m, x, yy, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, yy, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
-  box(1.4, 0.9, 0.8, M.gen, 0, 0.45, 0); box(0.6, 0.3, 0.6, M.poleM, -0.3, 1.05, 0); box(0.12, 0.6, 0.12, M.poleM, 0.5, 1.2, 0.2);
-  P.hot = box(0.14, 0.14, 0.02, M.sirenM, 0.4, 0.7, -0.41);
-  zmAddMesh(g); P.prop = g;
+  const { g, h } = rigGroup(P, P.kind === 'fuse' ? 'board' : P.kind === 'blast' ? 'plunger' : CUR_MAP === 'camp' ? 'cans' : 'gen');
+  P.hot = lb(g, 0.07, 0.035, 0.035, RIG.m().gR, ...h);
 }
 function zmActNear(a) {
   const N = ZM.pts[ZM.stage + 1];
@@ -1433,6 +1416,7 @@ function zmSpawnAt(z, P, rush) {
   z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
   z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z); z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else dqRise(z); }
+  hdSpawn(z, rush || P.mud || P.sea != null);
   return true;
 }
 // 從池子裡找一隻可以用的普通殭屍 (死掉最久的;沒有就把遠處閒晃的收回來)
@@ -1450,6 +1434,7 @@ function zmFreeCommon() {
 function zmRecycle(z) { z.alive = false; z.hp = 0; z.zDeadT = game.time - 30; z.model.visible = false; z.tp = (z.tp | 0) + 1; z.pos.y = -60; }
 function zmLive(kind) { let n = 0; for (const z of actors) if (z.zkind === kind && z.alive) n++; return n; }
 function zmAggro(z, s) {
+  if (z.zFake) hdWake(z);
   if (z.zst !== 'chase') { z.zst = 'chase'; if (Math.random() < 0.55) { zmSnd(z, Math.random() < 0.5 ? 'zAlert' : 'zGroan', 0.9, 11); NET.ev({ t: 'zal', i: z.nid }); } }
   if (s) z.target = s;
 }
@@ -1457,7 +1442,7 @@ function zmAggro(z, s) {
 function zmHear(src, pos, radius) {
   if (qtHear(src, pos, radius)) return;                          // 第十三章:鐘聲蓋過槍聲
   const r = radius * 0.6;
-  for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < r) zmAggro(z, src && src.team === 'CT' ? src : null);
+  for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < (z.zFake === 1 ? 5 : r)) zmAggro(z, src && src.team === 'CT' ? src : null);
 }
 function zmOnHurt(z, att, part) {
   if (!z.zkind) return;
@@ -1495,6 +1480,7 @@ function zmThink(z) {
   if (!tg) { z.zst = 'idle'; z.target = null; return; }
   const d = Math.hypot(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z);
   if (z.zst !== 'chase') {
+    if (hdSleep(z, tg, d)) return;
     if (qtOn() ? qtWakes(z, tg, d) : z.zDoze && jySneak() ? jyWakes(z, tg, d) : d < 8 || tg.zBile > t || z.zkind !== 'common' || (d < 26 && zmSees(z, tg))) zmAggro(z, tg); else return;
   }
   z.target = tg;
@@ -1517,6 +1503,7 @@ function zmZombie(z, dt) {
   if (z.zPin) { zmPinTick(z, dt); return; }
   z.thinkT -= dt;
   if (z.thinkT <= 0) { z.thinkT = (0.2 + Math.random() * 0.15) * (actors.length > 40 && typeof TOUCH !== 'undefined' && TOUCH.on ? 1.5 : 1); zmThink(z); }
+  if (z.zFake) { z.vel.x = z.vel.z = 0; moveActor(z, dt); return; }
   const tg = z.target;
   let wx = 0, wz = 0, spd = 0, face = null, crouch = false;
   // 打一下的判定 (出手後 0.22 秒)
@@ -1691,11 +1678,11 @@ function zmSpitTick(dt) {
     }
   }
 }
-function zmPoolAdd(x, y, z, r, dur, fromNet) {
-  const m = new THREE.Mesh(zmMats().pool, zmMats().poolM.clone()); m.position.set(x, y + 0.04, z); m.scale.setScalar(0.3); scene.add(m);
-  ZM.pools.push({ x, y, z, r, end: game.time + dur, t0: game.time, mesh: m, tick: 0 });
-  if (nearCam(new V3(x, y, z), 40)) Snd.play('zAcid', { pos: new V3(x, y + 0.3, z), vol: 0.8, range: 8, curve: 1.6 });
-  if (!fromNet && !NET.client) NET.ev({ t: 'zac', x: r2n(x), y: r2n(y), z: r2n(z), r, d: dur });
+function zmPoolAdd(x, y, z, r, dur, fromNet, fire) {
+  const m = new THREE.Mesh(zmMats().pool, zmMats().poolM.clone()); m.position.set(x, y + 0.04, z); m.scale.setScalar(0.3); scene.add(m); if (fire) { m.material.map = TEX.spark; m.material.color.setHex(0xff7a30); }
+  ZM.pools.push({ x, y, z, r, fire, end: game.time + dur, t0: game.time, mesh: m, tick: 0 });
+  if (nearCam(new V3(x, y, z), 40)) Snd.play(fire ? 'yFire' : 'zAcid', { pos: new V3(x, y + 0.3, z), vol: 0.8, range: 8, curve: 1.6 });
+  if (!fromNet && !NET.client) NET.ev({ t: 'zac', x: r2n(x), y: r2n(y), z: r2n(z), r, d: dur, f: fire ? 1 : 0 });
 }
 function zmPoolTick(dt) {
   const t = game.time;
@@ -1703,10 +1690,11 @@ function zmPoolTick(dt) {
     const P = ZM.pools[i], age = t - P.t0, left = P.end - t;
     if (left <= 0) { scene.remove(P.mesh); ZM.pools.splice(i, 1); continue; }
     P.mesh.scale.setScalar(P.r * Math.min(1, 0.3 + age * 2)); P.mesh.material.opacity = 0.5 * Math.min(1, left / 1.5) * (0.85 + 0.15 * Math.sin(t * 6 + i));
-    if (Math.random() < dt * 14) { const a = Math.random() * TAU, r = Math.random() * P.r * 0.9; PS.soft.spawn(new V3(P.x + Math.cos(a) * r, P.y + 0.08, P.z + Math.sin(a) * r), new V3(0, rand(0.3, 0.8), 0), [0.3, 0.5, 0.1], rand(0.5, 1), 0.1, 0.35, 0.45, 0, 0.5); }
+    if (P.fire) hdPoolFx(P, dt);
+    else if (Math.random() < dt * 14) { const a = Math.random() * TAU, r = Math.random() * P.r * 0.9; PS.soft.spawn(new V3(P.x + Math.cos(a) * r, P.y + 0.08, P.z + Math.sin(a) * r), new V3(0, rand(0.3, 0.8), 0), [0.3, 0.5, 0.1], rand(0.5, 1), 0.1, 0.35, 0.45, 0, 0.5); }
     if (NET.client) continue;
     P.tick -= dt; if (P.tick > 0) continue; P.tick = 0.5;
-    for (const s of actors) if (s.team === 'CT' && s.alive && Math.hypot(s.pos.x - P.x, s.pos.z - P.z) < P.r && Math.abs(s.pos.y - P.y) < 1.4) applyDamage(s, null, Math.round(3 + Math.min(age, 4) * 1.5), 'chest', '酸液', 1, null, true);
+    for (const s of actors) if (s.team === 'CT' && s.alive && Math.hypot(s.pos.x - P.x, s.pos.z - P.z) < P.r && Math.abs(s.pos.y - P.y) < 1.4) applyDamage(s, null, Math.round(3 + Math.min(age, 4) * 1.5), 'chest', P.fire ? '火焰' : '酸液', 1, null, true);
   }
 }
 // 爆裂者爆開:附近的人被噴到屍液 (畫面變綠、屍群會一直衝著他來),還會引來一小波屍潮
@@ -2052,6 +2040,7 @@ function zmOnKill(v, k) {
   }
   if (v.zkind === 'bloater') zmBileHost(v);
   if (v.zkind === 'spitter') zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.8, 4);
+  if (v.zVar === 'burnt') zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.5, 5, false, 1);
   if (v.zkind === 'shocker') { zmShockBlast(v, 4.5, 10); zmShockFx(v, 2); NET.ev({ t: 'zsh', i: v.nid, d: 2 }); }
   if (v.zkind === 'brute' && !v.zMut) { HUD.center('', '巨屍倒下了!', 3, '#ffd27a'); NET.ev({ t: 'hi', s: '巨屍倒下了!', d: 3 }); }
   zxOnKill(v, k);
@@ -2376,12 +2365,12 @@ function zmTick(dt) {
   // 屍體:倒地超過 15 秒、離鏡頭遠了就收掉 (主機和客人各自處理)
   for (const z of actors) if (z.zkind && !z.alive && z.model.visible && (z.deathT > 9 && !nearCam(z.pos, 20) || z.deathT > 4 && !nearCam(z.pos, 45))) z.model.visible = false;
   if(ZM.campaign) campaignTick(ZM.campaign);
-  metroTick(); zmDoorAnim(dt); zmCageAnim(); zmGateTick(); zmGatesTick(); zmTalkTick(); zmPuzTick(); zmShockTick(dt); zmAmbience(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt); zxVis(dt);
+  metroTick(); zmDoorAnim(dt); zmCageAnim(); zmGateTick(); zmGatesTick(); zmTalkTick(); zmPuzTick(); zmShockTick(dt); zmAmbience(dt); hdTick(dt); zmGlints(); zmCineTick(dt); zmCanVis(); zmHeliVis(dt); zxVis(dt);
   { const N = ZM.pts[ZM.stage + 1]; if (N && N.hot) N.hot.visible = Math.sin(game.time * 8) > -0.3; }
   if (ZM.beam) {
     const P = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
     ZM.beam.visible = !!P && !CAMPAIGN_TRIALS[ZM.puz?.k] && game.state === 'live' && !zmCine() && !(ZM.exitDoor && P.kind === 'exit'); if (P) ZM.beam.position.set(P.act ? P.ox : P.x, P.y + 20, P.act ? P.oz : P.z);
-    ZM.beam.material.opacity = 0.12 + 0.06 * Math.sin(game.time * 2.5);
+    ZM.beam.material.opacity = 0.035 + 0.02 * Math.sin(game.time * 2.5);
   }
   Score.tick();
   if (game.state !== 'live') { InfectedAudio.clear(); HordeMusic.set(false); return; }
@@ -2658,7 +2647,7 @@ function zmStep(leg, phase, stride, rise, drop, blend, drag) {
   leg.ankle.rotation.x = (bend - hip - lift * (0.32 + drag) * (1 - swing)) * blend;
 }
 function zmGait(a, u, dt, speed, crouch) {
-  const sd = a.zSeed || 0, limp = a.zkind === 'common' ? 0.18 + 0.28 * (sd % 1) : 0;
+  const sd = a.zSeed || 0, limp = a.zkind === 'common' ? 0.18 + 0.28 * (sd % 1) + ((a.nid | 0) % 5 === 1 ? 0.34 : 0) : 0;   // 每五隻有一隻拖著腿走
   const moving = a.onGround && !a.downed && !a.zCrawl;
   const ease = 1 - Math.exp(-dt * 13);
   u.pace = (u.pace || 0) + ((moving ? speed : 0) - (u.pace || 0)) * ease;
@@ -2716,6 +2705,9 @@ function zmHands(a, u, phase, run, wind, reach, follow, bite, pin, scream) {
       if (a.zkind === 'bloater') { x=side*.33; y=-.36+.05*wave; z=-.31; }
       if (a.zkind === 'leaper') { x=side*.42; y=-.31+.12*wave; z=-.33+.14*wave; }
       if (a.zkind === 'brute') { x=side*.36; y=-.44+.08*wave; z=-.21+.2*wave; }
+    }
+    if (a.zkind === 'common' && !a.zCrawl && !low) {   // 全力衝刺:兩手亂甩、左右不同步
+      const s = sst(4.9, 6.8, u.pace); if (s > 0) { const q = Math.sin(phase * (i ? 1 : 1.5) + i * 2.4 + sd); x += side * 0.1 * s; y += (0.16 + 0.24 * q) * s; z += 0.12 * Math.cos(phase + i * 1.9 + sd) * s; }
     }
     const active = bite || a.zSwing === 2 || side === a.zHand || a.zkind === 'brute';
     const prep = active ? wind : wind * 0.3, k = active ? reach : reach * 0.40;
@@ -2790,6 +2782,7 @@ function zmAnim(a, u) {
     }
   }
   zmHands(a, u, a.zCrawl ? a.walkPhase : phase, run, wind, reach, follow, bite, pin, scream);
+  hdAnim(a, u);
 }
 
 // ---------------------------------------------------------------------
@@ -2849,7 +2842,7 @@ function zmHUD() {
       else if (p.zCan) bits.push(zmAtGen(p) ? (fz ? '<b style="color:#ffd27a">按 E 裝上保險絲</b>' : `<b style="color:#ffd27a">按 E ${ZM.fuel.P.kind === 'blast' ? '把油桶堆在' + zmBlastN() + '前' : '把油倒進' + zmFuelN()}</b>`) : fz ? '<b style="color:#ffd24a">拿著保險絲</b> · E 放下' : '<b style="color:#ffb06a">搬著油桶 (不能開槍)</b> · E 放下');
       else if (zmCanNear(p) && ZM.fuel.P.kind === 'parts') bits.push(`<b style="color:#ffd27a">按住 E 搬起${zxPartName(zmCanNear(p))}</b>`);
       else if (zmCanNear(p)) bits.push(fz ? '<b style="color:#ffd27a">按住 E 撿起保險絲</b>' : '<b style="color:#ffd27a">按住 E 搬起油桶</b>');
-      { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${CAMPAIGN_TRIALS[ZM.puz.k] ? campaignLabel(ZM.puz,pz) : pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? '合上斷路器' : '查看紙條'}</b>`); }
+      { const pz = zmPuzNear(p); if (pz) bits.push(`<b style="color:#7ad8ff">按 E ${CAMPAIGN_TRIALS[ZM.puz.k] ? campaignLabel(ZM.puz,pz) : pz === 'override' ? '緊急開門（引來屍潮）' : ZM.puz.k==='signal' ? '確認 02:'+pz.d : pz === 'pad' ? '輸入密碼' : ZM.puz.k === 'switch' ? zmSwS('use') : '查看紙條'}</b>`); }
       if (zmActNear(p) && !p.zAct) bits.push(`<b style="color:#ffd27a">按住 E ${zmActText(ZM.pts[ZM.stage + 1])}</b>`);
       { const C = zmCageNear(p); if (C) bits.push(`<b style="color:#7ad8ff">按 E 打開籠門,救出 ${esc(C.who ? C.who.name : '隊友')}</b>`); }
       if (zmCrateNear(p)) bits.push('<b style="color:#ffd27a">按住 E 拿補給</b>');
@@ -3127,7 +3120,7 @@ function zmNet() {
   const t = game.time;
   return [ZM.stage, ZM.finEnd ? r2n(ZM.finEnd) : 0, ZM.hordeOn ? 1 : 0,
     zmSv().map(a => [a.nid, a.zKits | 0, a.zHeal ? r2n(a.zHeal) : 0, a.zDowns | 0, a.zBile > t ? r2n(a.zBile) : 0, a.zmPin ? a.zmPin.nid : -1, a.zSpec | 0, a.revives | 0, a.zHealOn ? a.zHealOn.nid : -1, a.zAct ? r2n(a.zAct) : 0, a.zHelp | 0, ...zxRowOut(a)]),
-    actors.filter(z => z.zCrawl && z.alive).map(z => z.nid), ZM.room && ZM.room.door && ZM.room.door.closed ? 1 : 0,
+    actors.filter(z => (z.zCrawl || z.zFake) && z.alive).map(z => z.nid + 1000 * (z.zFake | 0)), ZM.room && ZM.room.door && ZM.room.door.closed ? 1 : 0,
     ZM.fuel ? [ZM.fuel.need, ZM.fuel.got, ZM.cans.map(c => [r2n(c.x), r2n(c.y), r2n(c.z), c.carrier ? c.carrier.nid : -1, c.type || 0])] : 0,
     ZM.heli ? [r2n(ZM.heli.t0), r2n(ZM.heli.leave)] : 0, zxNet()];
 }
@@ -3137,7 +3130,7 @@ function zmFromNet(Z) {
   if (ZM.finEnd && !Z[1] && game.state === 'live') zmAlarmOff();
   ZM.finEnd = Z[1] || 0;
   for (const z of actors) if (z.zkind === 'leaper') z.zPin = null;
-  const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) a.zCrawl = cr.has(a.nid);
+  const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) { a.zCrawl = cr.has(a.nid); hdSet(a, cr.has(a.nid + 1000) ? 1 : cr.has(a.nid + 2000) ? 2 : 0); }
   if (ZM.room && ZM.room.door && !!Z[5] !== ZM.room.door.closed) zmDoorSet(!!Z[5]);
   const F = Z[6];
   if (F) {
@@ -3190,7 +3183,7 @@ function zmNetEv(d) {
   if (d.t === 'zlp') { const z = A(d.i); if (z) zmSnd(z, 'zLeap', 1, 12); return true; }
   if (d.t === 'zpn') { const z = A(d.z), s = d.s >= 0 ? A(d.s) : null; if (z) { z.zPin = s; if (s) { s.zmPin = z; zmPinFx(z, s); } } return true; }
   if (d.t === 'zsp') { zmSpitAdd(new V3(d.o[0], d.o[1], d.o[2]), new V3(d.v[0], d.v[1], d.v[2]), false); Snd.play('zSpit', { pos: new V3(d.o[0], d.o[1], d.o[2]), vol: 0.9, range: 10, curve: 1.5 }); return true; }
-  if (d.t === 'zac') { zmPoolAdd(d.x, d.y, d.z, d.r, d.d, true); return true; }
+  if (d.t === 'zac') { zmPoolAdd(d.x, d.y, d.z, d.r, d.d, true, d.f); return true; }
   if (d.t === 'zbl') { zmBile(new V3(d.x, d.y, d.z), (d.h || []).map(A).filter(Boolean)); return true; }
   if (d.t === 'zhd') { zmHordeFx(); return true; }
   if (d.t === 'zbr') { zmBruteFx(); return true; }

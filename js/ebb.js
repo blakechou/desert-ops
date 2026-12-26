@@ -85,7 +85,7 @@ function tcStone(i) {
     c.fillStyle = '#7a2a16'; c.beginPath(); c.moveTo(192, 24); c.lineTo(162, 62); c.lineTo(222, 62); c.fill();   // 紅色三角形朝上 = 正的
     c.restore();
   }, false, { roughness: 0.75 });
-  const e = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.22, 44), MATS.gcTrim || std({ color: 0xb09468, roughness: 0.85 })); e.rotation.x = Math.PI / 2; e.castShadow = true; g.add(e); const f = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 44), m); f.position.z = 0.115; g.add(f); return g;
+  const e = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.22, 44), (ancMats(), MATS.ancStone)); e.rotation.x = Math.PI / 2; e.castShadow = true; g.add(e); const f = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 44), m); f.position.z = 0.115; g.add(f); return g;
 }
 function tuichaoScene() {
   const root = campaignGroup(scene); zmMats();
@@ -118,6 +118,7 @@ function tuichaoScene() {
   // 大道的燈光、海燕號
   MATS.tcBulb && MATS.tcBulb.color.setHex(0x2a2620); V.sl = [[-40, -61.4], [-14, -46.6], [-58, -61.4]].map(([x, z]) => { const l = new THREE.PointLight(0xffc880, 0, 22, 1.8); l.position.set(x, 4, z); root.add(l); return l; });
   const S = ZM.truck = bkShip(); root.add(S); ZM.truckOff = 0; ZM.truckVis = null; { const st = ckSteel(), yl = ckFlat(0xd2a02c, 0.1, 0.6), g = V.gang = campaignGroup(root, 0, 0, 0), k = new THREE.Group(); lb(k, 1.9, 0.09, 3.9, st, 0, 0, 0); for (const s of [-0.92, 0.92]) lb(k, 0.06, 0.14, 3.9, yl, s, 0.05, 0); g.add(ckMerge(k)); g.visible = false; }
+  V.wheel = ancWheel(root, 151.5, 2.1, -12.2); { const w = LOOK.water(0x2e5a5c); w.transparent = true; w.opacity = 0.85; V.cw = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 56).rotateX(-Math.PI / 2), w); V.cw.position.set(146.4, 0.05, 2); V.cw.visible = false; root.add(V.cw); }
   tcEndTick(); return { root, shade: 1, animate() {} };
 }
 function tcDomes() { const V = ZM.tc.V, k = ZM.tc.bu.join(''); if (V.dk === k) return; V.dk = k; const o = new THREE.Object3D(); V.spots.forEach(([x, z], i) => { const s = ZM.tc.bu[i] ? 0.85 + (i % 4) * 0.12 : 0.001; o.position.set(x, 0, z); o.scale.set(s, s * 0.3, s * 0.9); o.rotation.y = i; o.updateMatrix(); V.dome.setMatrixAt(i, o.matrix); }); V.dome.instanceMatrix.needsUpdate = true; }
@@ -260,8 +261,12 @@ function tcVis(dt) {
     V.wg.material.opacity = D >= 0 ? 0.9 * (1 - sst(3, 9, D)) + 0.15 : 0.22 + 0.14 * br; V.wg.scale.setScalar(D >= 0 && D < 9 ? 5 + 9 * Math.sin(clamp(D / 5, 0, 1) * Math.PI) : 5); if (D > 4) V.wm.material.color.setHex(0x3f6a64);
     if (D >= 0 && D < 4 && near) for (let i = 0; i < 3; i++) { const u = Math.random(); PS.soft.spawn(new V3(ckL(50, TC_WOUND[0], u) + rand(-0.4, 0.4), ckL(1.7, TC_WOUND[1], u) + rand(-0.4, 0.4), ckL(76.6, TC_WOUND[2], u)), new V3(0.4, rand(0.3, 1), 1), [0.4, 0.95, 0.86], rand(0.6, 1.2), 0.08, 0.3, 0.7, 0, 0.2); }
     if (D >= 0 && V.dn !== Y.dn) { V.dn = Y.dn; Snd.play('bkSong', { vol: 0.9, rate: 0.36, rev: 0.9 }); shake = Math.max(shake, 0.3); } else if (D < 0 && ZM.stage >= 6 && live && t > (V.sg || 0)) { if (V.sg) Snd.play('bkSong', { pos: new V3(60, 4, 78), vol: ZM.stage >= 9 ? 1 : 0.6, rate: 0.42, range: 160, curve: 0.5, rev: 0.8 }); V.sg = t + rand(20, 30); } }
-  // 市集大道的燈
-  { const on = ZM.stage >= 4, w = V.lo = (V.lo || 0) + ((on ? 1 : 0) - (V.lo || 0)) * Math.min(1, dt * 1.5), k = on && w < 0.95 && Math.random() < 0.3 ? 0.3 : 1; if (MATS.tcBulb) MATS.tcBulb.color.setHex(w * k > 0.4 ? 0xffe2a8 : 0x2a2620); for (const l of V.sl) l.intensity = 1.5 * w * k; }
+  // 水宮:轉開水閘之後,海水灌進水道,水輪轉起來
+  { const P = ZM.pts[8], run = ZM.stage === 8 && ZM.finEnd, u = ZM.stage > 8 ? 1 : run ? clamp((t - ZM.finT0) / Math.max(1, ZM.finEnd - ZM.finT0), 0, 1) : 0; V.cw.visible = u > 0; if (u > 0) V.cw.position.y = 0.05 + 0.32 * Math.min(1, u * 3) + Math.sin(t * 2.2) * 0.02;
+    const sp = V.whs = (V.whs || 0) + ((run ? 1.5 : u ? 0.35 : 0) - (V.whs || 0)) * Math.min(1, dt); V.wheel.rotation.z -= sp * dt; if (P.hot2 && run) P.hot2.rotation.z = Math.min(9, (t - ZM.finT0) * 3); if (run && t > (V.ws || 0)) { V.ws = t + 2.1; const q = new V3(146, 2, -2); Snd.play('metroRumble', { pos: q, vol: 0.9, rate: 0.8, range: 60, curve: 0.8, rev: 0.6 }); Snd.play('zDoor', { pos: q, vol: 0.8, rate: 0.38, range: 60, curve: 0.8, rev: 0.6 }); }
+    if (run && nearCam(new V3(146, 1, -10), 45)) for (let i = 0; i < 2; i++) PS.soft.spawn(new V3(150.6 + rand(-0.4, 0.4), rand(0.2, 3.6), -12.2 + rand(-1.6, 1.6)), new V3(rand(-0.8, 0.2), -rand(1, 3), rand(-0.4, 0.4)), [0.72, 0.8, 0.8], rand(0.4, 0.8), 0.25, 0.9, 0.4, 0.3, 0.6); }
+  // 市集大道的油燈
+  { const on = ZM.stage >= 4, w = V.lo = (V.lo || 0) + ((on ? 1 : 0) - (V.lo || 0)) * Math.min(1, dt * 1.5), k = on && w < 0.95 && Math.random() < 0.3 ? 0.3 : 1; if (MATS.tcBulb) MATS.tcBulb.color.setHex(w * k > 0.4 ? 0xffb050 : 0x2a2620); for (const l of V.sl) l.intensity = 1.5 * w * k; }
   // 高處的箭頭
   { const p = player, k = Y.w && live && p && p.alive && !p.zBd && tcTau(p.pos.x) < 1 && !tcSafe(p) ? tcHigh(p.pos.x, p.pos.z) : null; V.mark.visible = !!k; if (k) V.mark.position.set(clamp(k.x, k.r[0] + 1.5, k.r[2] - 1.5), TC_TOP + 2.4 + 0.25 * Math.sin(t * 5), clamp(k.z, k.r[1] + 1.5, k.r[3] - 1.5)); V.mark.rotation.y = t * 2; tcBar(k); }
 }
@@ -289,13 +294,19 @@ function tcNetIn(a, d) { if (d.t !== 'tcu') return false; tcDo(a); return true; 
 function tcNetEv(d) { if (d.t === 'tcw') { if (ZM.tc) ZM.tc.w = d.w; return true; } if (d.t === 'tcb') { if (ZM.tc) tcPopFx(d.i); return true; } if (d.t === 'tcr') { const z = actors[d.i]; if (z && ZM.tc) tcRiseFx(z); return true; } return false; }
 function tcActProp(P) {
   const i = ZM.pts.indexOf(P), M = zmMats(), g = new THREE.Group(), y = topGround(P.ox, P.oz); g.position.set(P.ox, y, P.oz); P.prop = g; zmAddMesh(g);
-  if (i === 5 || i === 7 || i === 9) {   // 三塊祭石:神殿的石台、打撈隊的貨台、骸骨中間
+  if (i === 5 || i === 7 || i === 9) {   // 三塊祭石:神殿的石台、祭船的供桌、骸骨中間
     const k = [5, 7, 9].indexOf(i), o = tcStone(k); o.position.set(...[[0, 1.28, -0.9], [0, 1.5, -2.2], [0, 0.98, 1.5]][k]); o.rotation.set(k === 2 ? 0.22 : -0.2, k === 2 ? Math.PI : 0, [0.4, -0.5, 1.1][k]); g.add(o);
     if (k === 2) for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.16, 9, 20, Math.PI * 0.95), std({ color: 0xb4ab94, roughness: 0.9 })); b.position.set(s * 0.55, 0.1, 1.5); b.rotation.y = Math.PI / 2 + s * 0.35; b.castShadow = true; g.add(b); }
     P.hot = o; return true;
   }
   if (i === 11) { const r = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.22, 44).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x58f0d8, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide })); r.position.y = 0.05; g.add(r); P.hot = r; return true; }
-  if (P.kind !== 'truck' && P.kind !== 'alarm') return false; if (P.kind === 'truck') P.y = TC_TOP;   // 起錨機和上船的位置都在 2 公尺高的礁台上
+  if (P.kind === 'alarm') {   // 水宮的水閘:石座上的青銅輪盤,轉開之後海水灌進水道、推動水輪
+    ancMats(); gcMats(); const M2 = MATS, add = (geo, m, x, y2, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y2, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; }; g.rotation.y = -Math.PI / 2;
+    add(new THREE.BoxGeometry(1.5, 0.3, 0.9), M2.ancStone, 0, 0.15, 0); add(new THREE.BoxGeometry(1.05, 0.9, 0.55), M2.ancSand, 0, 0.72, 0); add(new THREE.BoxGeometry(1.2, 0.14, 0.7), M2.ancStone, 0, 1.2, 0);
+    const w = P.hot2 = campaignGroup(g, 0, 1.5, 0.1); { const r = add(new THREE.TorusGeometry(0.42, 0.045, 8, 30), M2.gcBrz, 0, 0, 0, w); void r; for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.028, 0.028, 0.82, 8), M2.gcBrz, 0, 0, 0, w).rotation.z = i * Math.PI / 3; const h = add(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 12), M2.gcBrz, 0, 0, -0.16, w); h.rotation.x = Math.PI / 2; }
+    P.hot = add(new THREE.TorusGeometry(0.43, 0.018, 6, 30), new THREE.MeshBasicMaterial({ color: 0xffc860 }), 0, 1.5, 0.15); return true;
+  }
+  if (P.kind !== 'truck') return false; if (P.kind === 'truck') P.y = TC_TOP;   // 起錨機和上船的位置都在 2 公尺高的礁台上
   const yel = ckPaint(0xc89a24, 0.25, 0.5, 0.7), blk = ckBlack(), st = ckSteel(), k = new THREE.Group(); g.rotation.y = Math.atan2(P.x - P.ox, P.z - P.oz);
   lb(k, 0.9, 0.95, 0.5, yel, 0, 0.48, 0); lb(k, 0.94, 0.07, 0.56, blk, 0, 1, 0.02).rotation.x = 0.3; for (const s of [-0.22, 0.22]) { ckRod(k, [s, 1.02, 0], [s, 1.3, 0.05], 0.022, st); ckCyl(k, 0.05, 0.05, 0.1, 'y', blk, s, 1.33, 0.05, 10); } g.add(ckMerge(k)); P.hot = lb(g, 0.12, 0.05, 0.12, M.sirenM, 0, 1.06, 0.12); return true;
 }

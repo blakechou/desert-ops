@@ -131,7 +131,8 @@ function coopTick(Z) {
     const busy = Z.k === 'relay' ? (i ? false : !!c.read) : !!c.read;
     c.lamp.color.setHex(busy ? 0x62ffa0 : Z.k === 'relay' && i ? COOP_COL[i] : Math.sin(t * 5) > 0 ? 0xffc04a : 0x9a6a20);
     if (c.ring) c.ring.visible = !busy;
-    if (c.wheel) c.wheel.rotation.z += ((Z.k === 'relay' ? -c.read * 1.1 : busy ? c.wheel.rotation.z - 0.5 : 0) - c.wheel.rotation.z) * 0.15;
+    if (c.wheel && c.wheel.userData.x) { if (busy) c.wheel.rotation.x -= 0.035; }
+    else if (c.wheel) c.wheel.rotation.z += ((Z.k === 'relay' ? -c.read * 1.1 : busy ? c.wheel.rotation.z - 0.5 : 0) - c.wheel.rotation.z) * 0.15;
     if (c.pips) c.pips.forEach((p, k) => { p.visible = k < c.read; });
   }
 }
@@ -145,7 +146,9 @@ function coopBuild(Z) {
     c.tag = metroLabel(g, K.tag[i], 2.75, '#ffdc92', 1.7);
     c.ring = campaignGroup(g);
     campaignRing(c.ring, 0.95, 0.03, lamp, 0, 0.05, 0).rotation.x = Math.PI / 2;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 16, 10, 1, true), new THREE.MeshBasicMaterial({ color: Z.k === 'relay' ? COOP_COL[i] : 0x7ad8ff, transparent: true, opacity: 0.17, depthWrite: false })); pole.position.y = 10; c.ring.add(pole);
+    c.ring.add(rigBeam(Z.k === 'relay' ? COOP_COL[i] : 0x7ad8ff, 8));
+    if (ancOn()) { ancPost(g, c, Z, i, K); continue; }
+    if (rigCoop(g, c, Z, i, lamp)) continue;
     lb(g, 0.95, 0.12, 0.7, dark, 0, 0.06, -0.45); lb(g, 0.7, 1.05, 0.42, steel, 0, 0.6, -0.5);
     lb(g, 0.74, 0.08, 0.46, col, 0, 1.14, -0.5); lb(g, 0.5, 0.06, 0.04, lamp, 0, 1.0, -0.27);
     if (Z.k === 'sync' || (Z.k === 'relay' && i)) {

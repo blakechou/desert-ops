@@ -579,6 +579,7 @@ function zxActProp(P) {
   if (CUR_MAP === 'shenting' && dqActProp(P)) return true;
   if (CUR_MAP === 'tuichao' && tcActProp(P)) return true;
   if (P.kind === 'truck' && zmCh().parked && CUR_MAP !== 'yunling') { P.prop = null; P.hot = null; return true; }
+  if (!ancOn() && rigActProp(P)) return true;
   if (P.kind !== 'bridge') return false;
   const M = zmMats(), y = topGround(P.ox, P.oz), g = new THREE.Group(); g.position.set(P.ox, y, P.oz); g.rotation.y = Math.PI / 2;
   if (!M.btnR) { M.btnR = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }); M.btnP = std({ color: 0x3a4044, metalness: 0.5, roughness: 0.5 }); M.btnY = std({ color: 0xe0b020, roughness: 0.5 }); }

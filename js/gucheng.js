@@ -148,12 +148,13 @@ function gcTaper(x1, z1, x2, z2, y, h, k, m = MATS.gcSand) { const w = x2 - x1, 
 //  城區本體。H:buildTuichao 借過來的工具
 // ======================================================================
 function buildGucheng(H) {
-  const { R, rr, solid, stairs, inst, lit, cyl, line, rubbleOk } = H, M = MATS; gcN = 0;
+  const { R, rr, solid, stairs, inst, lit, cyl, line, rubbleOk, relics, stub } = H, M = MATS; gcN = 0;
   const wall = (x1, z1, x2, z2, y, h, m = M.gcSand) => { solid(x1, z1, x2, z2, y, h, 'concrete'); gcBox(x1, y, z1, x2, y + h, z2, m); }, plane = (x, y, z, w, h, s, m, u, v = 1) => gcFrame(x, y, z, GC_RY[s])(gcUv(new THREE.PlaneGeometry(w, h), u, v), m);
   const jars = [], jar = (x, y, z, s = 1, lie = 0) => jars.push([x, y + (lie ? 0.2 * s : 0), z, R() * TAU, s, s, lie ? 1.45 : (R() - 0.5) * 0.12, 0]);
-  const bulb = (x, y, z) => { cyl(x, y, z, 0.1, 0.1, 0.16, M.tcBulb || (M.tcBulb = new THREE.MeshBasicMaterial({ color: 0x2a2620 })), 10); cyl(x, y + 0.14, z, 0.2, 0.1, 0.1, M.ylDark, 10); };
+  // 掛在柱子上的青銅油燈:火盆點著之後,油槽裡的火會一路燒過來
+  const bulb = (x, y, z) => { const p = gcFrame(x, y, z); p(new THREE.CylinderGeometry(0.2, 0.08, 0.14, 14), M.gcBrz, 0, 0, 0); p(new THREE.ConeGeometry(0.07, 0.24, 8), M.tcBulb || (M.tcBulb = new THREE.MeshBasicMaterial({ color: 0x2a2620 })), 0, 0.18, 0); for (let i = 0; i < 3; i++) p(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 4), M.gcBrz, Math.cos(i * 2.1) * 0.09, 0.22, Math.sin(i * 2.1) * 0.09, 0, 0, 0); };
 
-  // ===== 石板地 (打撈隊走過的路面露出來) =====
+  // ===== 石板地 (爛泥被潮水沖開的地方露出來) =====
   { const S = []; for (const r of [[-88, -76, -66, -32], [-66, -58, -62, -50], [-62, -64, 4, -44], [4, -58, 6, -50], [42, -76, 80, -32], [38, -58, 42, -50], [80, -58, 86, -48], [-48, -76, -42, -64], [-42, -76, -16, -70], [-40, -44, -34, -32], [-34, -38, -12, -32]]) for (let x = r[0] + 0.9; x < r[2] - 0.3; x += 1.85) for (let z = r[1] + 0.8; z < r[3] - 0.3; z += 1.6) if (R() < 0.66 && !TC_MUD.some(q => Math.hypot((x - q[0]) / q[2], (z - q[1]) / q[3]) < 0.95)) S.push([x + rr(-0.12, 0.12), 0.012, z + rr(-0.1, 0.1), rr(-0.05, 0.05), rr(1.5, 1.78), 1, rr(-0.012, 0.012), rr(-0.012, 0.012), rr(1.2, 1.5)]); inst(new THREE.BoxGeometry(1, 0.05, 1), M.gcPave, S, false); }
 
   // ===== 城門:兩座城樓夾一座藍釉拱門 =====
@@ -172,17 +173,17 @@ function buildGucheng(H) {
   // ===== 市集大道 =====
   gcHouse(R, -62, -76, -48, -64, 6.8, 's', { dome: 1 }); gcHouse(R, -42, -70, -22, -64, 5.8, 'sn', { wind: 1 }); gcHouse(R, -16, -76, 4, -64, 7.2, 's', { ruin: 1, dome: 1 }); gcHouse(R, -42, -81, -16, -76, 5.4, 's');
   gcHouse(R, -62, -44, -40, -34, 6.2, 'n', { ruin: 1 }); gcHouse(R, -34, -44, -18, -38, 5.6, 'n'); gcHouse(R, -12, -44, 4, -34, 6.8, 'n', { dome: 1 }); gcHouse(R, -34, -32, -12, -27, 5, 'n'); gcHouse(R, -42, -32, -34, -27, 5.2, 'n', { wind: 1 });
-  // 列柱:有的斷了;打撈隊的燈掛在柱子上
+  // 列柱:有的斷了;柱子上掛著青銅油燈
   const posts = [[-58, -62.6], [-40, -62.6], [-20, -62.6], [1, -62.6], [-56, -45.4], [-38, -45.4], [-14, -45.4], [1, -45.4], [-86, -48.6], [-86, -59.4], [-70.4, -73.6], [-70.4, -34.6], [44, -48], [78, -61], [58, -74]];
   posts.forEach(([x, z], i) => { const b = i % 5 === 3, y = b ? 3.4 : 6; gcColumn(x, z, y, 0.46, { broken: b }); const s = z < -54 ? 1 : -1; line([x, Math.min(4.6, y - 0.4), z], [x, Math.min(4.6, y - 0.4) + 0.05, z + s * 0.95], 0.03); bulb(x, Math.min(4.6, y - 0.4) - 0.26, z + s * 0.95); });
-  for (const [a, b] of [[-58, -40], [-40, -20], [-20, 1]]) { const g = []; for (let i = 0; i <= 10; i++) { const u = i / 10; g.push([ckL(a, b, u), 4.3 - Math.sin(u * Math.PI) * 0.8, -62]); } for (let i = 0; i < 10; i++) { line(g[i], g[i + 1], 0.012); if (i % 3 === 2) bulb(g[i][0], g[i][1] - 0.2, -62); } }
+  { const y = 4.1; for (const [a, b] of [[-58, -40], [-40, -20], [-20, 1]]) gcBox(a + 0.5, y, -63.1, b - 0.5, y + 0.14, -62.9, M.gcBrz); }   // 柱子之間的青銅油槽
   // 街心的凱旋拱 (塌了一角)
   { const x = -39.2; for (const z of [-59.4, -48.6]) { solid(x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0, 8, 'concrete'); } solid(x - 0.8, -60.2, x + 0.8, -47.8, 6.6, 2, 'concrete'); for (const [q, s] of [[-0.8, 'w'], [0.8, 'e']]) { const put = gcFrame(x + q, 0, -54, GC_RY[s]); gcPanel(put, 12.6, 8.6, 0.8, [[0, 0, 9, 7.2, 'r']], M.gcTrim, M.gcSand); put(gcUv(new THREE.PlaneGeometry(12, 0.7), 1.6, 1), M.gcText, 0, 8, 0.03); for (const u of [-5.4, 5.4]) put(gcUv(new THREE.PlaneGeometry(1.4, 1.4), 0.26, 0.4), M.gcRel, u, 4.6, 0.03); } gcBox(x - 1.1, 8.6, -60.6, x + 1.1, 9, -50, M.gcSand); for (let i = 0; i < 6; i++) gcBox(x - 0.8, 9, -60 + i * 1.6, x + 0.8, 9.3 + (i * 7 % 5) * 0.22, -58.8 + i * 1.6, M.gcSand); }
   // 石攤位與陶罐
   for (const [x, z] of [[-57, -55], [-8, -48], [-45.6, -48.4], [-24, -60.6]]) { gcBox(x - 1.1, 0, z - 0.45, x + 1.1, 0.82, z + 0.45, M.gcRub); gcBox(x - 1.25, 0.82, z - 0.56, x + 1.25, 0.96, z + 0.56, M.gcTrim); solid(x - 1.2, z - 0.5, x + 1.2, z + 0.5, 0, 0.96, 'concrete'); for (const q of [-0.8, -0.2, 0.6]) jar(x + q, 0.96, z + rr(-0.15, 0.15), rr(0.5, 0.75)); for (const q of [-1.6, 1.7]) jar(x + q, 0, z + 0.2, rr(0.9, 1.2), R() < 0.4); }
   for (const [x, z] of [[-46.8, -63.3], [-30, -63.2], [-27, -63.4], [-9.4, -45], [-30, -45], [-60.6, -49], [-73, -61], [-86.8, -66], [-86, -41], [45, -74.6], [78.6, -47], [79, -34], [43.4, -37], [-18.8, -73], [-36, -40]]) for (let i = 0; i < 4; i++) jar(x + rr(-0.8, 0.8), 0, z + rr(-0.4, 0.4), rr(0.7, 1.25), R() < 0.3);
   gcFallen(-31, -58.8, 0.08, 4, 0.46); gcFallen(-3, -49.8, 0.1, 3, 0.46); gcFallen(-82, -61.6, 0.05, 4, 0.5); gcFallen(-80, -47.2, 0.1, 3, 0.5); gcFallen(74, -49, Math.PI / 2, 3, 0.48); gcFallen(50, -65, 0, 3, 0.48);
-  cratesAt([[-60, -61.4, 1.2], [-44.6, -73, 1.1], [-19, -66.8, 1.1], [-37, -35, 1.1], [-15, -41, 1.1], [-84, -56.6, 1.1], [-68, -44.6, 1.2]]); addSandbags(-22, -56.6, -18.4, -55.7);
+  relics([[-60, -61.4, 1.2], [-44.6, -73, 1.1], [-19, -66.8, 1.1], [-37, -35, 1.1], [-15, -41, 1.1], [-84, -56.6, 1.1], [-68, -44.6, 1.2]]); stub(-22, -56.6, -18.4, -55.7);
 
   // ===== 海神殿 =====
   {
@@ -216,7 +217,7 @@ function buildGucheng(H) {
     // 拉鐘的繩索絞盤
     for (const [a, b, r] of [[47, -71.6, 0], [76.6, -60, Math.PI / 2], [62, -34.4, 0]]) { const p = gcFrame(a, 0, b, r); for (const s of [-0.7, 0.7]) p(gcUv(new THREE.BoxGeometry(0.3, 1.5, 0.7), 0.4), M.gcTrim, s, 0.75, 0); p(new THREE.CylinderGeometry(0.32, 0.32, 1.1, 18), M.gcWood, 0, 1.15, 0, 0, 0, Math.PI / 2); for (let i = 0; i < 5; i++) p(new THREE.TorusGeometry(0.35, 0.035, 6, 18), M.gcClay, -0.3 + i * 0.15, 1.15, 0, 0, Math.PI / 2); solid(a - 0.8, b - 0.8, a + 0.8, b + 0.8, 0, 1.5); }
     gcHouse(R, 42, -84, 64, -77, 6, 's'); gcHouse(R, 66, -84, 80, -77, 6.6, 's', { dome: 1 }); gcHouse(R, 41, -31, 58, -25, 5.6, 'n', { wind: 1 }); gcHouse(R, 64, -31, 81, -25, 6.2, 'n', { ruin: 1 }); gcHouse(R, 81, -76, 86, -58.6, 5.4, 'w'); gcHouse(R, 81, -47.4, 86, -32, 5.4, 'w', { ruin: 1 });
-    cratesAt([[74, -42, 1.2], [56, -72, 1.1], [44, -66, 1.2]]); addSandbags(68, -51, 72, -50.1); addSandbags(50, -52, 54, -51.1);
+    relics([[74, -42, 1.2], [56, -72, 1.1], [44, -66, 1.2]]); stub(68, -51, 72, -50.1); stub(50, -52, 54, -51.1);
   }
 
   // ===== 地下水宮:列柱、磚拱、中間的水道 =====
@@ -227,8 +228,9 @@ function buildGucheng(H) {
     gcFrame(cx, 0.012, cz)(gcUv(new THREE.PlaneGeometry(W, L), 4, 16), M.gcPave, 0, 0, 0, -Math.PI / 2); { const w = H.face(cx + 1.4, 0.03, cz, 2.2, L, 0, M.tcPool, 1, 6); w.rotation.set(-Math.PI / 2, 0, 0); w.renderOrder = 1; } for (const q of [0.15, 2.65]) for (let z = z1 + 1; z < z2; z += 2.1) if (R() < 0.8) gcBox(cx + q - 0.16, 0, z, cx + q + 0.16, 0.1, z + 1.9, M.gcTrim);
     for (const [z, s, o] of [[z1 - 1.3, 'n', 1], [z2 + 1.3, 's', -1]]) { const put = gcFrame(cx, 0, z, GC_RY[s]); gcPanel(put, W + 6, 10, 0.9, [[0, 0, W - 0.6, 6.4, 'v']], M.gcSand); put(gcUv(new THREE.PlaneGeometry(13, 1), 1.5, 1), M.gcText, 0, 8.4, 0.03); put(gcUv(new THREE.PlaneGeometry(19, 0.6), 4, 1), M.gcBand, 0, 9.5, 0.03); for (let u = -9; u <= 9.1; u += 1.8) gcMerlon(put, u, 10, -0.4, M.gcSand, 1.2); void o; }
     const [a, b, c, d] = TC_CAT; H.solid(a, b + 3.2, c, d - 3.2, 0, TC_TOP, 'concrete'); H.slabBox(a, b + 3.2, c, d - 3.2, TC_TOP, 'roof'); stairs([a, b + 3.2, c, d - 3.2], 'n', (a + c) / 2, 2.8, 'roof'); stairs([a, b + 3.2, c, d - 3.2], 's', (a + c) / 2, 2.8, 'roof'); for (const z of [-12, 12]) stairs([a, b, c, d], 'e', z, 4, 'roof');
-    for (const z of [-8, 8]) { gcFrame(cx, 0, z)(new THREE.BoxGeometry(2.4, 0.1, 0.2), lit, 0, 6.05, 0); pointLights([[cx, 5.2, z]], 0xffd8a0, 1.8, 21); }
-    gcFallen(148.6, 10, Math.PI / 2, 4, 0.55); gcFallen(145.2, 23.4, 0, 3, 0.55); gcFallen(149.4, -20, Math.PI / 2, 3, 0.55); cratesAt([[150.6, -4, 1.1], [150.6, 16, 1.2]]); for (const z of [-15, -1, 6, 20]) for (let i = 0; i < 3; i++) jar(151 + rr(-0.4, 0.2), 0, z + rr(-0.6, 0.6), rr(0.8, 1.2), R() < 0.3);
+    // 拱頂上的采光井:天光照下來
+    for (const z of [-20, -8, 8, 20]) { const p = gcFrame(cx, 0, z); p(new THREE.CylinderGeometry(0.95, 0.95, 0.12, 26), lit, 0, 6.06, 0); p(new THREE.TorusGeometry(1.02, 0.14, 8, 30), M.gcTrim, 0, 5.98, 0, Math.PI / 2); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.9, 6, 24, 1, true), M.gcShaft || (M.gcShaft = new THREE.MeshBasicMaterial({ color: 0xffdca8, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))); sh.position.set(cx, 3, z); scene.add(sh); if (Math.abs(z) < 10) pointLights([[cx, 5.2, z]], 0xffd8a0, 1.8, 21); }
+    gcFallen(148.6, 10, Math.PI / 2, 4, 0.55); gcFallen(145.2, 23.4, 0, 3, 0.55); gcFallen(149.4, -20, Math.PI / 2, 3, 0.55); relics([[150.6, -4, 1.1], [150.6, 16, 1.2]]); for (const z of [-15, -1, 6, 20]) for (let i = 0; i < 3; i++) jar(151 + rr(-0.4, 0.2), 0, z + rr(-0.6, 0.6), rr(0.8, 1.2), R() < 0.3);
   }
 
   // ===== 走不到的地方:階梯神塔、傾倒的巨像、遠處的屋頂 =====

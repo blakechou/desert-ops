@@ -18,7 +18,7 @@ function infectedWound() {
 const InfectedDamage = {
   fragments: [], cuts: new WeakMap(), staticMats: new WeakMap(),
   wound: infectedWound(),
-  red: std({vertexColors:true, roughness:.76}),
+  red: std({color:0x6a5a58, vertexColors:true, roughness:.5}),
   // 水平揮砍以準星高度、與瞄準線的橫向距離決定接觸點。傷害值另計。
   blade(v, origin, f, hit) {
     const dx=v.pos.x-origin.x, dz=v.pos.z-origin.z, sc=v.zScale || 1;
@@ -143,6 +143,8 @@ const InfectedDamage = {
     if(!code || a.zDamage || !a.zkind || !nearCam(a.pos,38))return;
     const u=a.model.userData;
     if(!u.body || !u.head)return;
+    if(code===a.hdMaim)code=code==='armL'?'armR':'armL';   // 已經斷掉的手不會再斷一次
+    if(code==='burst'&&a.hdMaim==='armR')code='legL';
     a.model.updateMatrixWorld(true);
     a.zDamage={original:u.body.geometry,caps:[]};
     const d=dir || new V3(Math.sin(a.yaw),0,Math.cos(a.yaw));

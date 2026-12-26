@@ -17,6 +17,10 @@ function barrelMats() {
 }
 function barrelMesh() {
   barrelMats();
+  if (ancOn()) {   // 古城:封著蠟的火油陶甕
+    ancMats(); gcMats(); const J = BARREL.jar || (BARREL.jar = new THREE.LatheGeometry([[0, 0], [0.16, 0.01], [0.2, 0.1], [0.34, 0.36], [0.37, 0.58], [0.3, 0.78], [0.17, 0.9], [0.2, 0.97], [0.17, 1]].map(q => new THREE.Vector2(...q)), 20)), C = BARREL.cap || (BARREL.cap = new THREE.CylinderGeometry(0.17, 0.17, 0.06, 16).translate(0, 0.99, 0)), S = BARREL.pitch || (BARREL.pitch = new THREE.TorusGeometry(0.365, 0.035, 6, 24).rotateX(Math.PI / 2).translate(0, 0.56, 0)), k = new THREE.Group();
+    for (const [a, m] of [[J, BARREL.clay || (BARREL.clay = std({ color: 0x9a5230, roughness: 0.85, side: THREE.DoubleSide }))], [C, BARREL.wax || (BARREL.wax = std({ color: 0x14100c, roughness: 0.35 }))], [S, BARREL.red || (BARREL.red = std({ color: 0xa8281a, roughness: 0.8 }))]]) { const o = new THREE.Mesh(a, m); o.castShadow = o.receiveShadow = true; k.add(o); } return k;
+  }
   const g = new THREE.Group(), b = new THREE.Mesh(BARREL.geo, BARREL.mat); b.castShadow = b.receiveShadow = true; g.add(b);
   g.add(new THREE.Mesh(BARREL.rings, BARREL.ringMat));
   const s = new THREE.Mesh(BARREL.ring, BARREL.stripe); s.scale.set(1.002, 3, 1.002); s.position.y = 0.5; g.add(s);

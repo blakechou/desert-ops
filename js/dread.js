@@ -13,7 +13,8 @@ const Dread = (() => {
   const dummy = new THREE.Object3D(), q0 = new THREE.Quaternion();
   const DOWN = new THREE.Vector3(0, -1, 0);
   const PLUS_Z = new THREE.Vector3(0, 0, 1);
-  const BLOOD_Z = 0.018;
+  const BLOOD_Z = 0.018, relicMats = {};
+  const NO_LEAF = new Set(['metro', 'aquarium', 'ferry', 'shenting', 'yunding']);   // 室內、海底、雪地不會有落葉
 
   function geo(g) { ownGeos.add(g); return g; }
   function mat(m) { ownMats.add(m); return m; }
@@ -302,7 +303,9 @@ const Dread = (() => {
       try { const v = window.dreadCorpse(rng); if (v && v.geo && v.mat && v.geo.attributes && v.geo.attributes.position && v.geo.attributes.normal && v.geo.attributes.uv) external = v; } catch (e) { console.warn('Dread：外部屍體模型載入失敗，改用內建模型。', e); }
     }
     for (let i = 0; i < bodyP.length; i++) { bodyP[i].sx = bodyP[i].sy = bodyP[i].sz = range(rng,.9,1.08); bodyP[i].ry = bodyP[i].yaw; }
-    const kinds = typeof CAST !== 'undefined' ? CAST.bodies() : [];
+    let kinds = typeof CAST !== 'undefined' ? CAST.bodies() : [];
+    const anc = ancOn();
+    if (anc && kinds.length > 3) kinds = [['m2', 0, 'relic'], ['f1', 1, 'relic'], ['m1', 3, 'relic2']].map(([n, i, k]) => ({ geo: kinds[i].geo, mat: relicMats[k + n] || (relicMats[k + n] = CAST.mat(n, SKINS.T[FIT.idx[k]], {})) }));   // 古城裡只有古代的死者
     if (kinds.length) {
       const n = Math.min(bodyP.length, touch ? 5 : 12);   // 寫實屍體面數較高,數量少一點
       bodyP.length = n;
@@ -330,7 +333,7 @@ const Dread = (() => {
     for (let i=0;i<remP.length;i++){remP[i].ry=remP[i].yaw;remP[i].sx=remP[i].sy=remP[i].sz=range(rng,.8,1.25);}
     const sheetM = mat(std({color:0xb9b2a4,vertexColors:true,roughness:.96,side:THREE.DoubleSide}));
     const bagM = mat(std({color:0xf0f6ee,vertexColors:true,roughness:.78}));
-    instances(sheetGeometry(),sheetM,sheetP); instances(bagGeometry(),bagM,bagP); instances(remainsGeometry(),bodyMat,remP);
+    instances(sheetGeometry(),sheetM,sheetP); if (!anc) instances(bagGeometry(),bagM,bagP); else bagP.length = 0; instances(remainsGeometry(),bodyMat,remP);
     return bodyP.concat(sheetP, bagP, remP);
   }
 
@@ -355,6 +358,10 @@ const Dread = (() => {
     const g=geo(new THREE.BufferGeometry());g.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));const m=mat(new THREE.LineBasicMaterial({color:0x100d0b,transparent:true,opacity:.9}));add(new THREE.LineSegments(g,m));
   }
   function addDebris(pool,rng,touch){
+    if (ancOn()) {   // 古城:碎石、碎陶片,沒有現代垃圾
+      instances(new THREE.DodecahedronGeometry(1,0),mat(std({color:0x8a7a5e,roughness:.98,flatShading:true})),debrisPlaces(pool,count(170,touch),rng,.13));
+      instances(glassGeometry(),mat(std({color:0x8a5a38,roughness:.9,side:THREE.DoubleSide})),debrisPlaces(pool,count(120,touch),rng,.3)); return;
+    }
     const paperM=mat(std({map:paperTexture(rng,false),color:0xc7c0ae,roughness:.96,side:THREE.DoubleSide}));
     const noticeM=mat(std({map:paperTexture(rng,true),roughness:.86,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3}));
     instances(bentPlane(),paperM,debrisPlaces(pool,count(92,touch),rng,.42).map(p=>Object.assign(p,{rx:-Math.PI/2,sy:range(rng,.65,1.4)})));
@@ -368,7 +375,7 @@ const Dread = (() => {
     const bagM=mat(std({color:0x1c1f1e,roughness:.34,envMapIntensity:1.1}));const bags=debrisPlaces(pool,count(30,touch),rng,1);for(let i=0;i<bags.length;i++){bags[i].sx=range(rng,.45,.7);bags[i].sy=range(rng,.55,.9);bags[i].sz=range(rng,.45,.7);}instances(trashBag(),bagM,bags);
     const tapeC=makeCanvas(256,32),tg=tapeC.getContext('2d');tg.fillStyle='#d1a72c';tg.fillRect(0,0,256,32);tg.fillStyle='#1c1811';for(let x=-30;x<270;x+=38){tg.beginPath();tg.moveTo(x,32);tg.lineTo(x+18,0);tg.lineTo(x+34,0);tg.lineTo(x+16,32);tg.fill();}const tapeM=mat(std({map:srgbTexture(tapeC),side:THREE.DoubleSide,roughness:.8}));
     const tapes=wallPlacements(pool,count(15,touch),rng,.6,1.5);for(let i=0;i<tapes.length;i++){tapes[i].sx=range(rng,1.8,4);tapes[i].sy=.14;}instances(new THREE.PlaneGeometry(1,1),tapeM,tapes);
-    const leafM=mat(std({color:0x49351e,roughness:1,side:THREE.DoubleSide}));const leaves=debrisPlaces(pool,count(110,touch),rng,.17);for(let i=0;i<leaves.length;i++){leaves[i].rx=-Math.PI/2;leaves[i].sx*=2.1;leaves[i].sy*=.65;}instances(bentPlane(),leafM,leaves);
+    if(!NO_LEAF.has(CUR_MAP)){const leafM=mat(std({color:0x49351e,roughness:1,side:THREE.DoubleSide}));const leaves=debrisPlaces(pool,count(110,touch),rng,.17);for(let i=0;i<leaves.length;i++){leaves[i].rx=-Math.PI/2;leaves[i].sx*=2.1;leaves[i].sy*=.65;}instances(bentPlane(),leafM,leaves);}
     addCables(pool,rng,touch);
   }
 
@@ -403,6 +410,10 @@ const Dread = (() => {
     const pts=[[.0,-.42],[.285,-.42],[.297,-.43],[.297,-.40],[.285,-.39],[.285,-.17],[.298,-.155],[.298,-.135],[.285,-.12],[.285,.12],[.298,.135],[.298,.155],[.285,.17],[.285,.41],[.300,.42],[.300,.44],[.276,.44],[.272,.40],[.265,.05],[.0,.05]].map(p=>new THREE.Vector2(p[0],p[1]));
     return new THREE.LatheGeometry(pts,26);
   }
+  function bowlGeometry(){   // 石座火盆
+    const pts=[[.0,-.45],[.24,-.45],[.24,-.38],[.12,-.32],[.09,-.05],[.13,.04],[.3,.12],[.38,.28],[.36,.3],[.27,.17],[.0,.14]].map(p=>new THREE.Vector2(p[0],p[1]));
+    return new THREE.LatheGeometry(pts,18);
+  }
   function flameGeometry(){
     const a=[];for(let i=0;i<3;i++){const g=new THREE.PlaneGeometry(.78,1.35);g.translate(0,.44,0);g.rotateY(i*Math.PI/3);a.push(g);}return merge(a);
   }
@@ -417,10 +428,10 @@ const Dread = (() => {
   }
   function addLights(pool,rng,touch){
     const src=takeSpaced(pool,count(10,touch),rng,9,[]);lightSources=[];
-    const tubes=[],barrels=[],flames=[];
-    for(let i=0;i<src.length;i++){const p=src[i],fire=i%3===0,phase=rng()*Math.PI*2,s={x:p.x,y:p.y+(fire?.9:2.55),z:p.z,fire,phase};lightSources.push(s);if(fire){barrels.push({x:p.x,y:p.y+.45,z:p.z,ry:p.yaw,sx:1,sy:1,sz:1});flames.push({x:p.x,y:p.y+.72,z:p.z,ry:p.yaw,sx:.72,sy:.95,sz:.72});}else tubes.push({x:p.x,y:p.y+2.52,z:p.z,ry:p.yaw,sx:range(rng,.7,1.35),sy:1,sz:1});}
+    const tubes=[],barrels=[],flames=[],anc=ancOn();
+    for(let i=0;i<src.length;i++){const p=src[i],fire=anc||i%3===0,phase=rng()*Math.PI*2,s={x:p.x,y:p.y+(fire?.9:2.55),z:p.z,fire,phase};lightSources.push(s);if(fire){barrels.push({x:p.x,y:p.y+.45,z:p.z,ry:p.yaw,sx:1,sy:1,sz:1});flames.push({x:p.x,y:p.y+.72,z:p.z,ry:p.yaw,sx:.72,sy:.95,sz:.72});}else tubes.push({x:p.x,y:p.y+2.52,z:p.z,ry:p.yaw,sx:range(rng,.7,1.35),sy:1,sz:1});}
     const dark=mat(std({color:0x252321,metalness:.62,roughness:.62}));tubeMat=mat(std({color:0xffd7a0,emissive:0xffb04a,emissiveIntensity:2.2,roughness:.3}));flameMat=mat(flameShader());
-    instances(new THREE.BoxGeometry(1.25,.09,.09),tubeMat,tubes);instances(drumGeometry(),mat(std({color:0x4a2e22,metalness:.55,roughness:.72,side:THREE.DoubleSide})),barrels);instances(flameGeometry(),flameMat,flames);
+    instances(new THREE.BoxGeometry(1.25,.09,.09),tubeMat,tubes);instances(anc?bowlGeometry():drumGeometry(),mat(std({color:anc?0x7a6a50:0x4a2e22,metalness:anc?0:.55,roughness:anc?.95:.72,side:THREE.DoubleSide})),barrels);instances(flameGeometry(),flameMat,flames);
     const poles=tubes.map(p=>({x:p.x,y:p.y-1.27,z:p.z,ry:p.ry,sx:1,sy:1,sz:1}));instances(poleGeometry(),dark,poles);
     lights=[];for(let i=0;i<3;i++){const l=new THREE.PointLight(i===2?0xff5528:0xff9a52,0,16,2);l.position.set(0,-100,0);add(l);lights.push(l);}
     firePoints(rng,touch);

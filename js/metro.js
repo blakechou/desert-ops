@@ -201,9 +201,8 @@ function metroItems(kind) {
 }
 function metroLabel(g, text, y, color='#a6e8ed', width=2.3) {
   const c=makeCanvas(512,112), ink=c.getContext('2d');
-  ink.fillStyle='#101b20'; ink.fillRect(0,0,512,112);
-  ink.fillStyle=color; ink.font='bold 65px sans-serif'; ink.textAlign='center';
-  ink.fillText(text,256,79,476); ink.fillRect(0,104,512,8);
+  ink.fillStyle=color; ink.font='600 56px sans-serif'; ink.textAlign='center'; ink.shadowColor='#000'; ink.shadowBlur=14;
+  for(let i=0;i<2;i++)ink.fillText(text,256,76,476);   // 只有字和陰影,不要黑底看板
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(c,{srgb:true,repeat:false})}));
   s.scale.set(width,width*112/512,1); s.position.y=y; g.add(s);
   return s;

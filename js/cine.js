@@ -18,7 +18,7 @@ const GORETEX = {
   },
   mats: {},
   mat(i, rough = i === 1 ? .9 : i === 0 ? .16 : .34) {
-    return this.mats[i] || (this.mats[i] = std({ map: this.list[i], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: rough, envMapIntensity: .9 }));
+    return this.mats[i] || (this.mats[i] = std({ map: this.list[i], color: i === 1 ? 0xffffff : 0xa89490, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: rough, envMapIntensity: .9 }));
   }
 };
 GORETEX.load();

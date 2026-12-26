@@ -542,8 +542,8 @@ function animateModel(a, dt) {
     if (a.zkind === 'bloater') u.head.scale.set(.81,1,.8);
     else u.head.scale.setScalar(1);
   }
-  const low = (a.downed || a.zCrawl) && a.alive;
-  m.position.set(a.pos.x, a.pos.y + (low ? (a.zCrawl ? 0.14 : 0.2) : 0), a.pos.z);
+  const low = (a.downed || a.zCrawl || a.zFake === 1) && a.alive;
+  m.position.set(a.pos.x, a.pos.y + (low ? (a.downed ? 0.2 : 0.14) : 0), a.pos.z);
   if (u.gold) { animateGold(a, dt); return; }
   if (!a.alive) { animDeath(a, u, m, dt); return; }
   m.rotation.order = 'YXZ'; m.rotation.set(a.drop === 'fall' ? -1.25 : low ? -1.38 : 0, a.veh && a.seat === 0 ? a.veh.yaw : a.yaw, 0);
@@ -613,9 +613,10 @@ function animateModel(a, dt) {
 
 // 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
 function animDeath(a, u, m, dt) {
+  if (!a.deathT || a.zKnees == null) a.zKnees = a.zkind && !a.zCrawl && !a.deathHS && !a.deathBlast && Math.random() < 0.38 ? 1 : 0;   // 有些會先跪下,停一拍再往前倒
   a.deathT += dt; if (u.sface) actFace(a, u, dt); if (u.bandG) u.bandG.visible = false;
-  const T = a.deathT, dd = a.deathDir || 1, hs = a.deathHS, bl = a.deathBlast, rr = a.deathRoll || 0;
-  const buck = sst(0, hs ? 0.12 : 0.3, T), t0 = hs ? 0.06 : bl ? 0.02 : 0.2, dur = bl ? 0.85 : 0.55;
+  const T = a.deathT, kn = a.zKnees, dd = kn ? -1 : a.deathDir || 1, hs = a.deathHS, bl = a.deathBlast, rr = a.deathRoll || 0;
+  const buck = sst(0, hs ? 0.12 : 0.3, T), t0 = hs ? 0.06 : bl ? 0.02 : kn ? 0.85 : 0.2, dur = bl ? 0.85 : 0.55;
   let f = clamp((T - t0) / dur, 0, 1); f *= f;
   const tb = T - t0 - dur, bounce = tb > 0 ? Math.exp(-tb * 8) * Math.abs(Math.sin(tb * 20)) * 0.08 : 0, fall = f - bounce;
   m.rotation.order = 'YXZ';
@@ -635,12 +636,14 @@ function animDeath(a, u, m, dt) {
     if (u.face) u.face.morphTargetInfluences.forEach((v,i,m) => { m[i] = v * relax; });
   }
   const up = 1 - fall, lim = 1 - Math.min(1, T / 1.2);
-  u.hips.position.y = u.spine.position.y = 0.92 - 0.4 * buck * up * (hs ? 1.2 : 0.85);
+  u.hips.position.y = u.spine.position.y = 0.92 - 0.4 * buck * up * (kn ? 1.12 : hs ? 1.2 : 0.85);
   u.hips.rotation.set(0, 0, 0);
   u.legs.L.thigh.rotation.set(0.8 * buck * up + (0.15 + rr * 0.3) * fall * dd, 0, -0.08 - 0.1 * fall);
   u.legs.R.thigh.rotation.set(0.6 * buck * up + (0.05 - rr * 0.3) * fall * dd, 0, 0.08 + 0.12 * fall);
   u.legs.L.knee.rotation.x = -1.5 * buck * up - (0.35 + rr * 0.3) * fall;
   u.legs.R.knee.rotation.x = -1.2 * buck * up - (0.15 - rr * 0.2) * fall;
+  if (kn && up > 0) { u.legs.L.thigh.rotation.x = 0.06 * buck * up + 0.1 * fall * dd; u.legs.R.thigh.rotation.x = -0.04 * buck * up; u.legs.L.knee.rotation.x = -1.75 * buck * up - 0.3 * fall; u.legs.R.knee.rotation.x = -1.62 * buck * up - 0.12 * fall; }
+  if (a.zkind && T < 3.4 && fall > 0.9) { const j = Math.max(0, Math.sin(T * 7.3 + rr * 9)) ** 8 * (1 - T / 3.4); u.legs.L.knee.rotation.x -= 0.55 * j; u.legs.R.thigh.rotation.x += 0.2 * j; }   // 倒地後的神經抽動
   u.spine.rotation.set(-0.4 * buck * up + 0.08 * fall * dd, rr * 0.5 * fall, rr * 0.25 * fall);
   const flail = bl ? Math.sin(T * 14) * 0.5 * lim : 0;
   u.arms.rotation.x += ((dd > 0 ? -1.5 : 1.25) + flail - u.arms.rotation.x) * Math.min(1, dt * (hs ? 10 : 6));

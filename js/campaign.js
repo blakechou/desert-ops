@@ -197,11 +197,38 @@ function campaignBuildTrial(Z,preview=false){
     const note=Z.k==='guest'&&i<2;
     c.tag=metroLabel(g,campaignLabel(Z,c),Z.k==='lights'?4:note?1.82:2.15,'#ffdc92',1.85);
     c.ring=campaignRing(g,.72,.026,lamp,0,.05,0);c.ring.rotation.x=Math.PI/2;
+    const rig=(n,o)=>{const k=new THREE.Group(),h=RIG[n](k,o);g.add(ckMerge(k));return h;};
+    if(Z.k==='voice'){
+      if(zmCh().voice.crate)voMesh(g,lamp,{steel,edge,dark});
+      else{const h=rig('phone');lb(g,.09,.05,.04,lamp,h[0],h[1],h[2]);}
+      continue;
+    }
+    if(Z.k==='valve'){
+      rig('valve',RIG.m().red);const w=c.wheel=campaignGroup(g,0,1.24,-.23);w.add(RIG.wheel(.34,RIG.m().red,3));
+      lb(g,.14,.06,.03,lamp,0,.8,-.34);continue;
+    }
+    if(note){
+      const y=rig('stand');const paper=lb(g,.34,.01,.42,std({color:0xffebb9,roughness:.9}),-.1,y+.01,.02);paper.rotation.y=.2;
+      for(let j=0;j<6;j++)lb(paper,.24,.004,.012,dark,0,.007,j*.05-.13);
+      lb(g,.06,.04,.04,lamp,.3,1.14,-.14);continue;
+    }
+    if(Z.k==='tune'){
+      rig('desk',{pc:0});const q=campaignGroup(g,.05,-.3,0);
+      lb(q,1.38,.53,.5,dark,0,1.35,-.05);lb(q,1.28,.18,.52,lamp,0,1.42,-.05);
+      c.needle=lb(q,.03,.21,.55,edge,0,1.42,-.05);
+      for(let j=-4;j<=4;j++)lb(q,.03,.05,.54,steel,j*.125,1.21,-.05);
+      for(const s of [-1,1])rod(q,new V3(.2*s,1.5,-.2),new V3(.7*s,2.8,-.3),.01,steel);
+      continue;
+    }
+    if(Z.k==='guest'){
+      const M=RIG.m();lb(g,.84,1.75,.5,M.wood,0,.88,-.05);
+      for(let j=0;j<3;j++){lb(g,.74,.5,.04,M.wood,0,.36+j*.54,.21);lb(g,.16,.09,.02,j===2?lamp:M.br,0,.46+j*.54,.235);lb(g,.04,.04,.05,M.br,.28,.34+j*.54,.24);}
+      continue;
+    }
     lb(g,.8,.12,.66,dark,0,.06,0);
     lb(g,.55,1,.44,steel,0,.6,0);
     lb(g,.58,.07,.48,lamp,0,1.08,0);
-    if(Z.k==='voice')voMesh(g,lamp,{steel,edge,dark});
-    else if(Z.k==='lights'){
+    if(Z.k==='lights'){
       lb(g,.14,2.2,.14,steel,0,2,0);
       lb(g,.48,.48,.22,edge,0,1,.23);
       lb(g,.19,.27,.09,dark,0,1,.38).rotation.x=.35;
@@ -217,34 +244,6 @@ function campaignBuildTrial(Z,preview=false){
       cone.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
       c.beam=new THREE.Mesh(cone,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.21,blending:THREE.AdditiveBlending,depthWrite:false}));
       c.beam.position.set(0,1.6,2.5);c.beam.rotation.x=-1.05;g.add(c.beam);
-    }else if(Z.k==='valve'){
-      const red=std({color:0xba3821});
-      for(const s of [-1,1]){
-        rod(g,new V3(s*.47,0,0),new V3(s*.47,1.45,0),.13,steel);
-        for(const h of [.28,1.16])campaignRing(g,.145,.035,edge,s*.47,h,0).rotation.x=Math.PI/2;
-      }
-      rod(g,new V3(-.47,1.39,0),new V3(.47,1.39,0),.13,steel);
-      const w=c.wheel=campaignGroup(g,0,1.18,.39);
-      campaignRing(w,.36,.045,red,0,0,0);
-      for(let j=0;j<3;j++)lb(w,.7,.044,.05,red,0,0,0).rotation.z=j*Math.PI/3;
-      lb(w,.09,.09,.18,edge,0,.35,.08);
-    }else if(Z.k==='tune'){
-      for(const s of [-1,1])rod(g,new V3(.2*s,1,0),new V3(.82*s,2.7,0),.015,steel);
-      lb(g,1.38,.53,.68,dark,0,1.35,0);
-      lb(g,1.28,.18,.7,lamp,0,1.42,0);
-      c.needle=lb(g,.03,.21,.73,dark,0,1.42,0);
-      for(let j=-4;j<=4;j++)lb(g,.055,.09,.75,steel,j*.125,1.21,0);
-    }else if(note){
-      lb(g,1.23,.08,.8,edge,0,1.15,0);
-      const paper=campaignGroup(g,0,1.37,.1);paper.rotation.x=-.7;
-      lb(paper,.55,.43,.02,std({color:0xffebb9}),0,0,0);
-      for(let j=0;j<5;j++)lb(paper,.36,.013,.01,dark,0,j*.05-.11,.015);
-    }else{
-      lb(g,.8,1.7,.56,dark,0,.9,0);
-      for(let j=0;j<3;j++){
-        lb(g,.73,.49,.59,steel,0,.37+j*.54,0);
-        lb(g,.28,.08,.62,j===2?lamp:edge,0,.41+j*.54,0);
-      }
     }
   }
   if(preview){

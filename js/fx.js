@@ -79,8 +79,8 @@ function fxImpact(p, n, mat) {
 }
 function fxBlood(p, d, k = 1) {
   // 血霧 (往子彈方向噴開) + 噴濺的血滴 (出口方向一道、入口反彈一些)
-  for (let i = 0; i < 5 * k; i++) { const v = rv3(0.5).addScaledVector(d, rand(0.6, 2.2)); v.y += rand(0, 0.4); PS.soft.spawn(p, v, [rand(0.36, 0.48), 0.01, 0.01], rand(0.35, 0.7), 0.1, rand(0.45, 0.8), 0.85, 0.08, 3); }
-  for (let i = 0; i < 16 * k; i++) { const v = rv3(0.9).addScaledVector(d, rand(1.5, 5.5)); v.y += rand(0.2, 1.6); PS.chunk.spawn(p, v, [rand(0.3, 0.45), 0.005, 0.005], rand(0.5, 0.9), rand(0.02, 0.035), 0.015, 1, 1, 0.25); }
+  for (let i = 0; i < 5 * k; i++) { const v = rv3(0.5).addScaledVector(d, rand(0.6, 2.2)); v.y += rand(0, 0.4); PS.soft.spawn(p, v, [rand(0.24, 0.36), 0.008, 0.008], rand(0.4, 0.85), 0.1, rand(0.5, 0.95), 0.85, 0.08, 3); }
+  for (let i = 0; i < 20 * k; i++) { const v = rv3(0.9).addScaledVector(d, rand(1.5, 5.5)); v.y += rand(0.2, 1.6); PS.chunk.spawn(p, v, [rand(0.3, 0.45), 0.005, 0.005], rand(0.5, 0.9), rand(0.02, 0.035), 0.015, 1, 1, 0.25); }
   for (let i = 0; i < 5 * k; i++) { const v = rv3(1.2).addScaledVector(d, -rand(0.5, 2)); v.y += rand(0.3, 1.4); PS.chunk.spawn(p, v, [0.38, 0.01, 0.01], rand(0.4, 0.7), 0.025, 0.015, 1, 1, 0.3); }
 }
 // 刀斧砍中:血沿著刀口的方向成扇形噴出 (動脈噴血),地上、牆上留下大片血跡,很近時濺到畫面上
@@ -103,6 +103,15 @@ function fxScreenBlood(a) {
     el = document.createElement('div'); el.id = 'scrBlood';
     el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity 1.4s ease-out';
     document.body.appendChild(el);
+  }
+  // 真的血漬照片剪出來的噴濺,隨機轉向、貼在畫面邊緣,慢慢往下流掉
+  if (typeof GORETEX !== 'undefined' && GORETEX.ready) {
+    if (!el._u) el._u = [4, 7, 3].map(i => GORETEX.list[i].image.toDataURL('image/webp', 0.7));
+    el.innerHTML = ''; el.style.background = 'none'; const n = 2 + (Math.random() * 3 | 0);
+    for (let i = 0; i < n; i++) { const d = document.createElement('div'), q = rand(22, 46), side = Math.random() < 0.5 ? rand(-14, 18) : rand(60, 92); d.style.cssText = `position:absolute;left:${side}%;top:${rand(-12, 66)}%;width:${q}vmax;height:${q}vmax;background:url(${el._u[Math.random() * 3 | 0]}) center/contain no-repeat;transform:rotate(${rand(-60, 60) | 0}deg);filter:brightness(.62) blur(1.6px)`; el.appendChild(d); }
+    el.style.transition = 'none'; el.style.opacity = Math.min(0.9, a); el.style.transform = 'none';
+    requestAnimationFrame(() => { el.style.transition = 'opacity 2.6s ease-in, transform 2.6s ease-in'; el.style.opacity = 0; el.style.transform = 'translateY(3vh)'; });
+    return;
   }
   const blobs = []; const n = 4 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { const x = rand(5, 95), y = rand(10, 95), r = rand(3, 9); blobs.push(`radial-gradient(circle at ${x}% ${y}%, rgba(150,8,6,.92) 0, rgba(125,4,4,.78) ${r * 0.55}%, rgba(110,0,0,.35) ${r * 0.8}%, rgba(110,0,0,0) ${r}%)`); }
   el.style.background = blobs.join(','); el.style.transition = 'none'; el.style.opacity = a;

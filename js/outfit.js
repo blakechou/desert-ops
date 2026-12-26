@@ -26,15 +26,16 @@ const FIT_LIST = {
   parka: { n: '高山人員', m: 'm1', shirt: [0.62, 0.16, 0.12], pants: [0.14, 0.15, 0.18], head: 'beanie', hat: [0.2, 0.22, 0.26], gear: '' }, parkaF: { n: '高山人員', m: 'f1', shirt: [0.18, 0.34, 0.5], pants: [0.14, 0.15, 0.18], head: 'beanie', hat: [0.7, 0.68, 0.62], gear: '' },
   fisher: { n: '漁民', m: 'm1', shirt: [0.8, 0.62, 0.12], pants: [0.78, 0.6, 0.12], head: 'sou', hat: [0.8, 0.62, 0.12], gear: '' }, fisher2: { n: '漁民', m: 'm2', shirt: [0.2, 0.3, 0.3], pants: [0.16, 0.24, 0.2], head: 'beanie', hat: [0.42, 0.14, 0.1], gear: '' },
   drown: { n: '溺者', m: 'm2', shirt: [0.2, 0.28, 0.22], pants: [0.16, 0.22, 0.18], skin: 1, head: '', gear: 'life' },
+  relic: { n: '古城的死者', m: 'm2', shirt: [0.42, 0.36, 0.25], pants: [0.36, 0.3, 0.2], skin: 2, head: 'circlet', hat: [0.42, 0.36, 0.2], gear: 'wrap' }, relic2: { n: '古城的守衛', m: 'm1', shirt: [0.33, 0.27, 0.19], pants: [0.3, 0.25, 0.17], skin: 2, head: 'bronze', hat: [0.3, 0.36, 0.25], gear: 'scale' },
   black: { n: '黑衣市民', m: 'f1', shirt: [0.1, 0.1, 0.11], pants: [0.09, 0.09, 0.1], head: '', gear: '' },
   police: { base: 6 }, worker: { base: 1 }, walker: { base: 2 }, office: { base: 0 }, suit: { base: 7 }, nurse: { base: 3 },
 };
 {
-  const pl = c => ({ color: c, plain: true }), PALE = [0.5, 0.5, 0.46], BLUE = [0.42, 0.47, 0.5];
+  const pl = c => ({ color: c, plain: true }), PALE = [0.5, 0.5, 0.46], BLUE = [0.42, 0.47, 0.5], HIDE = [0.3, 0.23, 0.16];
   let n = 0;
   for (const k in FIT_LIST) {
     const F = FIT_LIST[k]; if (F.base != null) { FIT.idx[k] = ZK.common.skins[F.base]; continue; }
-    const c = F.camo && FIT_CAMO[F.camo], sk = F.skin ? BLUE : PALE, s = F.shirt || c[0], p = F.pants || c[0];
+    const c = F.camo && FIT_CAMO[F.camo], sk = F.skin === 2 ? HIDE : F.skin ? BLUE : PALE, s = F.shirt || c[0], p = F.pants || c[0];
     FIT.idx[k] = SKINS.T.length;
     SKINS.T.push({ zkind: 'common', face: 'zombie', head: 'none', noVest: true, gore: true, vest: [0.3, 0.3, 0.3], gear: [0.2, 0.18, 0.15], hair: [0.1, 0.09, 0.08], boots: [0.05, 0.05, 0.045], skin: sk, glove: sk, hat: sk,
       name: '殭屍 (' + F.n + ')', shirt: pl(s), pants: pl(p), portrait: n % 2 ? 'face_b' : 'face_a', stainSeed: 17 * n + 5, lip: n % 2 ? 30.5 / 42 : 27.5 / 42, cast: F.m, wear: F, wearK: k });
@@ -74,6 +75,8 @@ function fitHead(F) {
   else if (F.head === 'beanie') { dome(0.121, 0.135, 0.153, 0.16, 1.75); ring(0.122, 0.153, 0.15, 0.016, dk); }
   else if (F.head === 'hood') { dome(0.119, 0.15, 0.15, 0.14, 1.95); }
   else if (F.head === 'sailor') { dome(0.118, 0.075, 0.148, 0.2, 1.57); ring(0.121, 0.151, 0.205, 0.022, h); ring(0.123, 0.153, 0.18, 0.005, [0.1, 0.13, 0.24]); }
+  else if (F.head === 'circlet') { ring(0.12, 0.152, 0.16, 0.009, h); dome(0.119, 0.12, 0.151, 0.165, 1.5, [0.3, 0.25, 0.17]); for (const s of [-1, 1]) box(0.05, 0.24, 0.012, s * 0.1, 0.06, 0.08, [0.36, 0.3, 0.2], 0.1); }
+  else if (F.head === 'bronze') { dome(0.134, 0.21, 0.163, 0.135, 1.6); ring(0.136, 0.166, 0.135, 0.008, dk); box(0.022, 0.12, 0.014, 0, 0.09, -0.152, h); for (const s of [-1, 1]) box(0.012, 0.15, 0.09, s * 0.125, 0.06, -0.03, h); }
   else if (F.head === 'fire' || F.head === 'sou') { dome(0.133, 0.16, 0.165, 0.15, 1.57); const g = new THREE.CylinderGeometry(0.135, 0.185, 0.03, 26, 1, true); g.scale(1, 1, 1.25); g.translate(0, 0.145, 0.03); L.push([g, h]); if (F.head === 'fire') { box(0.02, 0.03, 0.29, 0, 0.305, 0.012, h); box(0.07, 0.08, 0.012, 0, 0.225, -0.155, [0.75, 0.6, 0.2], -0.35); } }
   return L.length ? fitMerge(L) : null;
 }
@@ -82,7 +85,11 @@ function fitGear(F) {
   const L = [], g0 = [0.2, 0.22, 0.14], w = [0.27, 0.27, 0.18], blk = [0.07, 0.07, 0.07], cam = F.camo ? FIT_CAMO[F.camo] : null;
   const box = (a, b, d, x, y, z, m, rx = 0, rz = 0, no = null) => { const g = new THREE.BoxGeometry(a, b, d, no ? 5 : 1, no ? 5 : 1, 1); g.rotateX(rx); g.rotateZ(rz); g.translate(x, y - 0.92, z); L.push([g, m, no]); };
   const shell = (rx, rz, y0, y1, a0, a1, m, no = null, z0 = -0.012, t = 1) => { const g = new THREE.CylinderGeometry(t, 1, y1 - y0, 20, 4, true, a0, a1 - a0); g.scale(rx, 1, rz); g.translate(0, (y0 + y1) / 2 - 0.92, z0); L.push([g, m, no]); };
-  if (F.gear === 'plate') {
+  if (F.gear === 'wrap') {   // 裹屍布:斜纏在身上的布條、垂下來的布頭
+    const c = [0.5, 0.44, 0.31], d = [0.36, 0.3, 0.2]; for (let i = 0; i < 6; i++) { const g = new THREE.TorusGeometry(1, 0.13, 4, 24); g.rotateX(Math.PI / 2); g.scale(0.192, 0.17, 0.172); g.rotateZ((i % 2 ? 1 : -1) * (0.24 + i * 0.03)); g.translate(0, 0.12 + i * 0.075, -0.012); L.push([g, i % 2 ? c : d]); } box(0.09, 0.52, 0.012, -0.1, 0.82, -0.15, c, 0.06, 0.1); box(0.07, 0.4, 0.012, 0.12, 0.86, 0.13, d, -0.08, -0.1); box(0.3, 0.05, 0.3, 0, 1.0, -0.01, [0.4, 0.33, 0.16]);
+  } else if (F.gear === 'scale') {   // 青銅鱗甲
+    const c = [0.3, 0.36, 0.25], d = [0.4, 0.33, 0.18]; for (let r = 0; r < 6; r++) for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const a = (i - 4 + (r % 2) * 0.5) * 0.3, x = Math.sin(a) * 0.194, z = -Math.cos(a) * 0.178 * s; if ((r * 5 + i * 3 + s) % 7 === 0) continue; const g = new THREE.BoxGeometry(0.052, 0.075, 0.01); g.rotateX(0.14 * s); g.rotateY(-a * s); g.translate(x, 0.12 + r * 0.056, z - 0.01); L.push([g, (r + i) % 3 ? c : d]); } for (const s of [-1, 1]) box(0.1, 0.03, 0.29, s * 0.12, 1.43, 0, d); shell(0.198, 0.18, 0.99, 1.05, 0, TAU, [0.28, 0.2, 0.12]);
+  } else if (F.gear === 'plate') {
     shell(0.192, 0.172, 1.06, 1.3, 0, TAU, g0, cam); box(0.27, 0.3, 0.05, 0, 1.24, -0.168, g0, 0.06, 0, cam); box(0.28, 0.32, 0.055, 0, 1.25, 0.145, g0, 0, 0, cam);
     for (const x of [-0.1, 0, 0.1]) box(0.075, 0.12, 0.045, x, 1.12, -0.212, w); box(0.1, 0.07, 0.03, 0.07, 1.31, -0.2, blk); box(0.05, 0.13, 0.04, -0.16, 1.3, -0.16, blk); for (const s of [-1, 1]) box(0.055, 0.03, 0.27, s * 0.095, 1.425, 0, g0); box(0.24, 0.26, 0.1, 0, 1.24, 0.215, g0, 0, 0, cam);
   } else if (F.gear === 'web') {
