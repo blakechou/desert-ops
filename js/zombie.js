@@ -2385,14 +2385,14 @@ function zmTick(dt) {
   }
   Score.tick();
   if (game.state !== 'live') { InfectedAudio.clear(); HordeMusic.set(false); return; }
-  if (NET.client) { InfectedAudio.tick(); HordeMusic.set(ZM.hordeOn); return; }
+  if (NET.client) { InfectedAudio.tick(); HordeMusic.set(ZM.hordeOn && Score.now !== 'finale'); return; }
   if (!zmCine()) { zmDirector(dt); jyHost(); }
   zmSurvivors(dt); zxHost(dt); zmCageTick();
   brReviveTick();
   zmCheckEnd();
   InfectedAudio.tick();
   ZM.hordeOn=game.state==='live' && zmHordeActive();
-  HordeMusic.set(ZM.hordeOn);
+  HordeMusic.set(ZM.hordeOn && Score.now !== 'finale');
 }
 
 // 地上的裝備:表面隔一陣子閃一下白光 (天黑也看得到);材質複製一份,不影響手上的槍
