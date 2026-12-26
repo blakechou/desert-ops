@@ -756,7 +756,8 @@ function updateItems(dt) {
       it.pos.y += it.vel.y * dt;
       if (it.pos.y <= gy + 0.03) { it.pos.y = gy + 0.03; it.rest = true; if (nearCam(it.pos, 25)) Snd.play('grenBounce', { pos: it.pos.clone(), vol: 0.5, rate: 0.6, range: 5, curve: 2 }); }
       it.mesh.rotation.y += it.spin * dt;
-    } else if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
+    } else if (jyHang(it)) { /* 第一章:掛在軍械室牆上的槍 */ }
+    else if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
     else if (it.kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
     else if (it.kind === 'nade') { it.mesh.rotation.x = Math.PI / 2; }
     it.mesh.position.copy(it.pos); if (it.kind === 'nade' && it.rest) it.mesh.position.y += NADE_LIFT;

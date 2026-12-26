@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 39, PREFIX: 'dust15-mp-',
+  VER: 40, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -711,7 +711,8 @@ const NET = {
       if (!it) {
         const w = kind === 'weapon' && WEAPONS[id] ? { def: WEAPONS[id], clip, res, sil: !!sil, burst: false } : undefined;
         it = spawnItem(kind, id, new V3(x, y, z), new V3(), null, w); it.nid = nid; it.rest = true;
-        if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
+        if (jyHang(it)) { /* 掛在牆上 */ }
+        else if (it.mesh.userData.gold) { it.mesh.rotation.x = 0; it.mesh.rotation.z = 0; }
         else if (kind === 'weapon') { it.mesh.rotation.x = 0; it.mesh.rotation.z = Math.PI / 2; }
         else if (kind === 'nade') it.mesh.rotation.x = Math.PI / 2;
       }

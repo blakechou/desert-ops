@@ -2,7 +2,7 @@
 // ======================================================================
 //  霧港渡輪 (屍潮求生第七章專用)
 //  救生艙浮出海面,停在一艘漂流的渡輪船尾旁。船尾甲板 → 車輛甲板 → 壓艙泵室 → 事務長大廳
-//  → 客艙走廊 → 艦橋 → (防水門) → 船艏直升機甲板。兩舷有開放式散步甲板可以繞路。
+//  → 客艙走廊 → 艦橋 → (防水門) → 船艏甲板。兩舷有開放式散步甲板可以繞路。
 //  甲板高度 0,海床 -6,海面 -2.8;船殼外牆高出甲板 1.3 m 當作舷牆。
 // ======================================================================
 const FERRY_SEA = -2.8;
@@ -32,8 +32,9 @@ MAPDEFS.ferry = {
   spawn: { T: { x: -68, z: 0 }, CT: { x: 70, z: 0 } },
   hostages: [[-40, -6], [-38, -6], [-40, -4], [-38, -4]], hostageRoom: [-40, -6], rescue: { x: 70, z: 0, r: 8 },
   pts: { tsp: [-68, 0], ctsp: [70, 0], A: [-34, 0], B: [24, 0] },
-  zmRoute: [[-68, 0], [-34, 0], [-1, 0], [24, 4], [56, 0], [68, -9]],
+  zmRoute: [[-68, 0], [-34, 0], [-1, 0], [24, 4], [32.6, -8.4], [56, 0], [68, -9]],
   zmHeli: [70, 5],
+  zmCode: { at: [[15, 8], [47, -1.6], [28, -8.4]], name: ['行李託運單', '客艙門卡', '早餐名單'], what: '退房號碼', pad: '事務長櫃台', open: '退房單印出來了', title: '辦理退房需要三個號碼', hint: '行李託運單、客艙門卡、早餐名單上各有一個號碼 (黃色光柱)。看完回櫃台輸入。' },
   zmGate: [62.4, -2, 63.6, 2, 4.2], navStep: 1,
   zmLocked: x => x > 62,
   zmCinePan: [[-90, -2.1, 14], [-70, 3.2, 7], [-40, 3.5, 0], [-86, -2.2, 6]],
@@ -189,6 +190,11 @@ function buildFerry() {
   { const g = new THREE.Group(); g.position.set(24, 4.2, 0); DECOR.add(g); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; lb(g, 0.12, 0.25, 0.12, warm, Math.cos(a) * 1.3, 0, Math.sin(a) * 1.3); } lb(g, 0.05, 0.8, 0.05, MATS.brassF, 0, 0.5, 0); }
   pointLights([[24, 4, 0]], 0xffc98a, 1.5, 20);
 
+  // 船醫冷藏櫃 (託運的疫苗)
+  addBlock(34, -9.9, 35.9, -7, 2.1, 'shipW', 0); for (const y of [0.55, 1.15, 1.75]) { box(33.97, y, -8.45, 0.05, 0.5, 2.5, glassD); box(33.93, y - 0.22, -8.45, 0.05, 0.05, 2.6, emerg); }
+  { const c = std({ color: 0xb8c4c6, metalness: 0.4, roughness: 0.4 }); for (const [x, z] of [[33, -9.4], [32.2, -9.5]]) { box(x, 0.25, z, 0.7, 0.5, 0.6, c); box(x, 0.52, z, 0.72, 0.06, 0.62, red); } }
+  label(35.9, 3.1, -7.6, -Math.PI / 2, '船醫室　冷藏託運', 'MEDICAL COLD STORAGE', 3.6);
+
   // ===== 客艙走廊:兩側艙門 (門牌號碼) =====
   for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
     const x = 37.5 + i * 2.2, z = s * 2.98, n = 200 + i * 2 + (s > 0 ? 1 : 2);
@@ -207,11 +213,11 @@ function buildFerry() {
   label(50.02, 2.6, -6, Math.PI / 2, '艦橋', 'NAVIGATION BRIDGE', 3.6);
   pointLights([[56, 3.2, 0]], 0x9fd8ff, 1.0, 14);
 
-  // ===== 防水門與船艏 (直升機甲板、錨機) =====
+  // ===== 防水門與船艏 (甲板、錨機) =====
   label(63.98, 3.6, -5, Math.PI / 2, '防水門', 'WATERTIGHT DOOR', 3.4);
-  { const H = new THREE.Mesh(new THREE.CircleGeometry(6.2, 40), MATS.helipad); H.rotation.x = -Math.PI / 2; H.position.set(70, 0.015, 5); DECOR.add(H);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), white); ring.rotation.x = -Math.PI / 2; ring.position.set(70, 0.02, 5); DECOR.add(ring);
-    for (const [w, d, x, z] of [[0.6, 4, -1.3, 0], [0.6, 4, 1.3, 0], [2, 0.6, 0, 0]]) box(70 + x, 0.025, 5 + z, w, 0.01, d, white); }
+  { const c = new THREE.Mesh(new THREE.RingGeometry(5.3, 5.5, 48), MATS.pipeY); c.rotation.x = -Math.PI / 2; c.position.set(70, 0.02, 5); DECOR.add(c);   // 船艏抓緊的範圍
+    addBlock(72.2, 4.2, 73.8, 5.8, 1.0, 'hullN', 0); const d = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.5, 16), MATS.hullR); d.rotation.x = Math.PI / 2; d.position.set(73, 1.35, 5); DECOR.add(d); for (const z of [4.2, 5.8]) box(73, 1.3, z, 0.9, 0.9, 0.12, steel); box(72.1, 1.35, 5, 0.1, 0.5, 0.3, red);
+    line([73.5, 1.0, 5], [76, 0.6, 5], 0.1, steel); for (const z of [-3, 0, 9, 12]) box(74.7, 1.0, z, 0.08, 2, 0.08, white); }
   for (const s of [-1, 1]) { addBlock(65, s * 11.5 - 1.2, 67.4, s * 11.5 + 1.2, 1.1, 'hullN', 0); const d = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 2, 14), MATS.hullR); d.rotation.x = Math.PI / 2; d.position.set(66.2, 1.6, s * 11.5); DECOR.add(d); line([67.4, 0.4, s * 11.5], [75.8, 0.3, s * 6], 0.09, steel); }
   for (const [x, z] of [[73, -12], [73, 12]]) bollard(x, z);
   cratesAt([[65.5, -4.5, 1.0], [66.6, -4.5, 1.2]]);

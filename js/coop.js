@@ -309,14 +309,14 @@ function zmBlastTick() {
 // ---------------------------------------------------------------------
 //  劇情對白:無線電、廣播、錄音 (每台電腦依關卡進度各自播放)
 // ---------------------------------------------------------------------
-const TALK_COL = { 岑: '#ffc8a0', 老站長: '#e8c89a', 海燕號: '#a6f0b0', 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a', 觀測員: '#ffd9a0' };
+const TALK_COL = { 你: '#ffffff', 軍醫: '#9fe0c8', 站長: '#e8c89a', 駕駛: '#a6d8ff', 碼頭工人: '#e0b48a', 無線電: '#ff8a7a', 外國電台: '#a6f0b0', 岑: '#ffc8a0', 老站長: '#e8c89a', 海燕號: '#a6f0b0', 江予: '#8fd8ff', 長汐艦: '#a6f0b0', 林澈: '#ffd27a', 廣播: '#ff8a7a', 守壩人: '#d8c08a', 觀測員: '#ffd9a0' };
 function zmTalk(lines, clear) { if (!lines) return; if (clear || !ZM.talk) ZM.talk = []; ZM.talk.push(...lines); }
 function zmTalkTick() {
   const el = zmEl('zmTalk', 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:6;pointer-events:none;max-width:min(680px,86vw);padding:8px 16px;border-radius:6px;background:rgba(8,12,15,.72);font:500 16px/1.5 "Microsoft JhengHei",system-ui,sans-serif;color:#fff;text-align:center;opacity:0;transition:opacity .25s'), t = game.time;
   el.style.bottom = innerHeight < 500 ? '44px' : '150px';   // 避開下方的提示字
   const live = isZm() && inGame() && !zmCine() && !ZM.outro;
   if (live) {
-    for (const [i, L] of ((MAPDEFS[CUR_MAP] || {}).zmLore || []).entries()) {
+    for (const [i, L] of (zmCh().lore || (MAPDEFS[CUR_MAP] || {}).zmLore || []).entries()) {
       const S = ZM.lore || (ZM.lore = {}); if (S[i] || !player || !player.alive || Math.hypot(player.pos.x - L.p[0], player.pos.z - L.p[1]) > (L.r || 5)) continue;
       S[i] = 1; zmTalk(L.t);
     }

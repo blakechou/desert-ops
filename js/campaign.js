@@ -1,16 +1,15 @@
 'use strict';
 // 以實際的街道、橋面和室內入口定線，保留每局的撤離落點。
 const CAMPAIGN_PATH = {
-  1:[[38,60],[54,31],[55,0],[49,-47],[0,-62],[-36,-48]],
-  2:[[-41,9],[-43,45]],
-  '2b':[[-31,-22],[5,-5],[46,46],[54,2],[59,-30]],
-  3:[[-61,38],[-13,53],[0,0],[16,-50],[-50,-42],[-48,-61]],
+  2:[[-31,-22],[5,-5],[46,46],[54,2],[59,-30]],   // 第 4 點是修道院花園的三台話機
+  3:[[-61,38],[-13,53],[-10,28],[0,0],[16,-50],[-50,-42],[-48,-61]],
   4:[[-16,-64],[36,-33],[-18,-35],[-26,-4],[54,17],[26,68]]
 };
 const CAMPAIGN_TRIALS={...AQUA_TRIALS,...COOP_TRIALS,
   lights:{n:3,title:'熄燈令',hint:'靠近燈柱按 E。每個開關會同時切換自己和左右相鄰的燈。熄滅全部三盞。'},
   tune:{n:1,title:'救援頻道',hint:'站在接收器旁，指針進入綠色區域時按 E。分三次鎖定訊號，失誤會保留已鎖定的段落。'},
   valve:{n:4,title:'泵站過載',hint:'按 E 開關閥門，讓開啟的流量總和等於目標。超壓會鳴笛，關小流量就能繼續。'},
+  voice:{n:3},   // 題目在章節設定裡 (part1.js)
   guest:{n:6,title:'最後一名住客',hint:'先讀櫃檯的登記簿與酒吧的留言，再從四個寄物箱中選出站長的房號。'}
 };
 function campaignSpot(x,z,comp,used=[],r=0.92){
@@ -30,16 +29,16 @@ function campaignRoute(start,end,comp){
     const n=campaignSpot(x,z,comp);
     return n?[n.x,n.z]:[x,z];
   });
-  if(ZM.ch==='2')end=((MAPDEFS[CUR_MAP]||{}).zmExit||[-12,68]).slice();
   return [start,...path,end];
 }
 // 只在主機抽題。d 存題面、read 存操作結果、on 存目標值或調頻冷卻時間。
 function campaignItems(P){
   if(COOP_TRIALS[P.kind])return coopItems(P);
   if(AQUA_TRIALS[P.kind])return aquaItems(P);
+  if(P.kind==='voice')return voItems(P);
   const {x,z,kind}=P;
   const layout={
-    lights:[[x,z+7],[x,z],[x,z-7]],
+    lights:(MAPDEFS[CUR_MAP]||{}).zmLights||[[x,z+7],[x,z],[x,z-7]],
     tune:[[x,z]],
     valve:[[x-8,z-3],[x-2,z+6],[x+6,z+4],[x+4,z-7]],
     guest:[[-18,-37],[-30,-41],[-25,-27],[-17,-25],[-5,-29],[-6,-37]]
@@ -67,6 +66,7 @@ function campaignDial(c,t){
 function campaignTop(Z){
   if(COOP_TRIALS[Z.k])return coopTop(Z);
   if(AQUA_TRIALS[Z.k])return aquaTop(Z);
+  if(Z.k==='voice')return voTop(Z);
   const [a,b]=Z.items;
   if(Z.k==='lights')return '熄滅探照燈　'+Z.items.map((c,i)=>'ABC'[i]+(c.read?' ☀ 亮':' ○ 暗')).join('　')+'　·　開關會連動鄰燈';
   if(Z.k==='valve')return '泵壓 '+pumpSum(Z)+' / '+a.on+'　·　'+Z.items.map(c=>(c.read?'●':'○')+c.d).join('　')+'　·　按 E 開關閥門';
@@ -78,6 +78,7 @@ function campaignTop(Z){
 function campaignLabel(Z,c){
   if(COOP_TRIALS[Z.k])return coopLabel(Z,c);
   if(AQUA_TRIALS[Z.k])return aquaLabel(Z,c);
+  if(Z.k==='voice')return voName(Z,c);
   if(Z.k==='lights')return '燈柱 '+'ABC'[c.d];
   if(Z.k==='valve')return '流量 +'+c.d;
   if(Z.k==='tune')return '救援接收器';
@@ -91,6 +92,7 @@ function campaignNear(Z,a){
 function campaignUse(Z,c,a){
   if(COOP_TRIALS[Z.k])return coopUse(Z,c,a);
   if(AQUA_TRIALS[Z.k])return aquaUse(Z,c,a);
+  if(Z.k==='voice')return voUse(Z,c,a);
   const i=Z.items.indexOf(c),t=game.time;
   if(t<(Z.nextUse||0))return false;
   Z.nextUse=t+0.18;
@@ -131,6 +133,7 @@ function campaignNext(Z){
   if(COOP_TRIALS[Z.k])return coopNext(Z);
   if(AQUA_TRIALS[Z.k])return aquaNext(Z);
   const items=Z.items;
+  if(Z.k==='voice')return items.find(q=>!q.read)||items.find(q=>q.on);
   if(Z.k==='tune')return items[0];
   if(Z.k==='guest')return items.slice(0,2).find(q=>!q.read)||items.find(q=>q.d===guestRoom(Z));
   let best=Infinity,first;
@@ -190,7 +193,8 @@ function campaignBuildTrial(Z,preview=false){
     lb(g,.8,.12,.66,dark,0,.06,0);
     lb(g,.55,1,.44,steel,0,.6,0);
     lb(g,.58,.07,.48,lamp,0,1.08,0);
-    if(Z.k==='lights'){
+    if(Z.k==='voice')voMesh(g,lamp,{steel,edge,dark});
+    else if(Z.k==='lights'){
       lb(g,.14,2.2,.14,steel,0,2,0);
       lb(g,.48,.48,.22,edge,0,1,.23);
       lb(g,.19,.27,.09,dark,0,1,.38).rotation.x=.35;
@@ -259,6 +263,7 @@ function campaignFinish(Z){
 function campaignTrialTick(Z){
   if(COOP_TRIALS[Z.k])return coopTick(Z);
   if(AQUA_TRIALS[Z.k])return aquaTrialTick(Z);
+  if(Z.k==='voice')return voTick(Z);
   for(const [i,c] of Z.items.entries()){
     let color=c.read?0x72fbb2:0xffbd50;
     if(c.beam){c.beam.visible=!!c.read;color=c.read?0xffedbb:0x607280;}
@@ -292,7 +297,7 @@ function campaignTick(C){
   C.stage=ZM.stage;
   const kind=ZM.pts[ZM.stage]?.kind;
   if(kind==='valve')C.drain=game.time;
-  if(kind==='lights'||kind==='valve'||kind==='radio'&&ZM.ch==='1'){
+  if(kind==='lights'||kind==='valve'){
     for(let i=0;i<3;i++)Snd.play('impMetal',{vol:.54,rate:.44+i*.04,delay:.5+i*.61,rev:.65});
     Snd.play('zFar',{delay:2.6,vol:.6,rev:.6});
   }
@@ -317,29 +322,8 @@ function campaignDecor(C){
   };
   const alarm=ZM.pts.find(p=>p.kind==='alarm');
   const lift=()=>ZM.stage<alarm.i?0:ZM.stage>alarm.i||!ZM.finEnd?1:clamp(1-(ZM.finEnd-game.time)/zmD().fin,0,1);
-  if(ch==='1'){
-    for(const [x,z] of [[54,30],[-36,-48]]){
-      for(const s of [-1,1]){
-        for(const end of [-1,1])box(.09,3.1,.09,metal,x+s*3,1.55,z+end*2.9);
-        box(3.35,.09,6.3,cloth,x+s*1.55,3.54,z).rotation.z=-s*.29;
-        box(6.2,.55,.1,rust,x,2.98,z+s*3);
-        box(1,.06,1.9,metal,x+s*2,.51,z);
-        box(.87,.23,1.84,cloth,x+s*2,.66,z);
-        for(const end of [-1,1])box(.82,.5,.07,metal,x+s*2,.25,z+end*.8);
-        box(.85,.03,.15,rust,x+s*2,.79,z);
-      }
-      sign(x,3,z+3.06,0,x>0?'隔離區  /  04':'野戰醫護站',3.4);
-      box(1.8,.05,.18,warm,x,3.23,z);
-    }
-    const mast=campaignGroup(C.root,alarm.x+3,alarm.y,alarm.z);
-    for(const s of [-1,1]){
-      lb(mast,.09,6,.09,metal,s*.4,3,0);
-      for(let i=0;i<6;i++)rod(mast,new V3(s*.4,i,0),new V3(-s*.4,i+1,0),.03,metal);
-    }
-    lb(mast,3,.08,.1,metal,0,5.6,0);lb(mast,.18,.22,.18,red,0,6.1,0);
-    C.animate=t=>{mast.scale.y=.42+lift();C.shade=ZM.stage>=3?.73:.92;};
-  }else if(ch==='2'||ch==='2b'){
-    const town=ch==='2b',x=town?46:-42,z=town?46:8,h=town?6:2.9,r=town?6:3.5;
+  if(ch==='2'){
+    const x=46,z=46,h=6,r=6;
     for(const s of [-1,1]){
       const px=x+r*s;
       box(.16,h,.16,metal,px,h/2,z);
@@ -355,10 +339,8 @@ function campaignDecor(C){
       wire([x+i*r/8,y(i),z],[x+(i+1)*r/8,y(i+1),z]);
       if(i%3!==1)box(.31,.53,.025,i%2?rust:cloth,x+i*r/8,y(i)-.27,z).rotation.z=i*.034;
     }
-    if(town){
-      // 教堂正面由 europe.js 建立,這裡只掛臨時廣播站的牌子
-      sign(51.9,6.05,73.3,Math.PI,'緊急廣播  FM 102.1',4.6);
-    }else sign(-42,2.5,4.2,Math.PI,'南向車道  ↑',3.5);
+    // 教堂正面由 europe.js 建立,這裡只掛臨時廣播站的牌子
+    sign(51.9,6.05,73.3,Math.PI,'緊急廣播  FM 102.1',4.6);
     C.animate=t=>{C.shade=ZM.puz?.k==='tune' ? .78+.045*Math.sin(t*5):.88;};
   }else if(ch==='3'){
     const water=std({color:0x233d49,metalness:.38,roughness:.19,transparent:true,opacity:.67,depthWrite:false});

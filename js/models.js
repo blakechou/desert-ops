@@ -192,8 +192,17 @@ function buildGunTemplates() {
   });
 }
 // 第三人稱 / 掉落物:把模板烘焙成單一網格 (頂點顏色),一把槍只需一次繪製
+// 有貼圖的零件 (木紋護木等) 取貼圖的平均色,不然烘焙後會變成純白
+const MAP_AVG = new Map();
+function mapAvg(m) {
+  const im = m.map.image; if (MAP_AVG.has(im)) return MAP_AVG.get(im);
+  try {
+    const c = makeCanvas(8, 8), g = c.getContext('2d'); g.drawImage(im, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < 256; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    const v = new THREE.Color(r / 16320, gg / 16320, b / 16320); if (m.map.encoding === THREE.sRGBEncoding) v.convertSRGBToLinear(); MAP_AVG.set(im, v); return v;
+  } catch (e) { return new THREE.Color(0x555555); }
+}
 function avgColor(m) {
-  const c = m.color.clone(); if (m.emissive && m.emissiveIntensity) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity * 0.5)); return c;
+  const c = m.color.clone(); if (m.map) c.multiply(mapAvg(m)); else if (m === GM.wood) c.setRGB(0.17, 0.075, 0.03); if (m.emissive && m.emissiveIntensity) c.add(m.emissive.clone().multiplyScalar(m.emissiveIntensity * 0.5)); return c;
 }
 function bakeGun(id, sil) {
   const key = id + (sil ? '_s' : ''); if (WGUN[key]) return WGUN[key];
