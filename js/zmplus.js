@@ -313,7 +313,7 @@ function zxTruckTick(dt) {
   if (run && Math.random() < (ZM.outro ? 0.7 : 0.35)) PS.soft.spawn(new V3(x - 3.6, P.y + 0.4, P.z + (ZM.truckOff || 0) - 1), new V3(rand(-1, 0), rand(0.3, 0.9), rand(-0.3, 0.3)), [0.35, 0.34, 0.32], rand(0.5, 1.0), 0.45, 2.2, 0.5, 0, 0.6);
   if (run && t > (ZM.truckSnd || 0) && nearCam(g.position, 90)) { ZM.truckSnd = t + 0.9; Snd.play('zRotor', { pos: g.position.clone(), vol: 1, rate: ZM.outro ? 0.5 : 0.33, range: 45, curve: 1 }); }
 }
-const zmTruckTxt = () => Object.assign({ on: null, hold: '軍方車隊還有 {s} 秒抵達 — 守住檢查站!', ready: ['軍方卡車來了!', '等卡車停好,所有活著的隊友跑到卡車旁邊 (黃圈) — 30 秒後就出發'], outro: '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' }, zmCh().truckTxt);
+const zmTruckTxt = () => Object.assign({ on: null, hold: '軍方車隊還有 {s} 秒抵達 — 守住檢查站!', ready: ['軍方卡車來了!', '等卡車停好,所有活著的隊友跑到卡車旁邊 (黃圈) — 所有活著的人到齊才會出發'], outro: '卡車載著倖存者衝出檢查站,往安全區開去…這一夜,終於結束了。' }, zmCh().truckTxt);
 
 // ---------------------------------------------------------------------
 //  變種巨屍:比巨屍大一圈,會舉起石塊往人丟

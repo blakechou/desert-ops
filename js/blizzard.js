@@ -9,7 +9,7 @@ const YD_GUST = 17, YD_BURN = 110, YD_CHG = 3.8, YD_CD = 9, YD_R = 9, YD_FR = 4.
 const ydOn = () => CUR_MAP === 'yunding' && !!ZM.yd;
 const ydRun = () => ydOn() && !!ZM.yd.ds && !ZM.yd.full && !ZM.outro;      // 自毀倒數中
 const ydLeft = () => Math.max(0, ZM.yd.ds + zmCh().destruct.sec - game.time);
-const ydIn = (x, z) => YD_INDOOR.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+const ydIn = (x, z) => ydInLab(x, z) || YD_INDOOR.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 const ydLit = i => ZM.yd.fire[i] > game.time;
 function ydGustK(t) { const Y = ZM.yd; if (!Y || !Y.g0) return 0; const k = t - Y.g0; return k < 0 || k > YD_GUST ? 0 : clamp(k / 3.5, 0, 1) * clamp((YD_GUST - k) / 3.5, 0, 1); }
 const ydWarm = a => ydIn(a.pos.x, a.pos.z) || YD_FIRES.some((f, i) => ydLit(i) && Math.hypot(a.pos.x - f[0], a.pos.z - f[1]) < YD_FR);
@@ -89,8 +89,9 @@ function yundingScene() {
     ckCyl(T, 0.95, 0.95, 7.4, 'y', wh, 0, 2.6, 0, 26); ckCyl(T, 1.08, 1.08, 0.5, 'y', dk, 0, 6.2, 0, 26); ckCyl(T, 1.05, 1.05, 0.4, 'y', dk, 0, 1.2, 0, 26); ckCyl(T, 0.24, 0.24, 6, 'y', dk, 1.1, 2.4, 0.4, 12);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.9, 26), new THREE.MeshBasicMaterial({ color: 0x2a5a7a })); lens.rotation.x = -Math.PI / 2; lens.position.y = 6.46; T.add(lens); T.rotation.z = 0.86; g.add(T);
   }
+  ydLabDome(root, V);
   // 自毀程式的紅色警示燈
-  V.beac = [[82.2, 3.9, -19.8], [97.8, 3.9, -19.8], [103.2, 5.2, 8], [148.2, 5.6, -6], [148.2, 5.6, 8.6], [80, 1.6, -7], [118, 3.2, 21]].map(([x, y, z]) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xff2414, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); o.position.set(x, YD_UP + y, z); o.scale.setScalar(3.2); root.add(o); return o; });
+  V.beac = [[98, 4.6, -37.2], [110, 4.6, -37.2], [94, 3.4, -77], [92, 3.4, -57], [104, 3.4, -53], [124, 3.4, -59.4], [112, 6, -61], [103.2, 5.2, 8], [148.2, 5.6, -6], [148.2, 5.6, 8.6], [80, 1.6, -7], [118, 3.2, 21]].map(([x, y, z]) => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xff2414, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); o.position.set(x, YD_UP + y, z); o.scale.setScalar(3.2); root.add(o); return o; });
   // 遠處打雷的時候,雲裡面有東西
   {
     const g = V.ufo = campaignGroup(root, -30, 175, -330), m = new THREE.Mesh(new THREE.CircleGeometry(92, 3, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x05070c, transparent: true, opacity: 0, fog: false, depthWrite: false })); g.add(m); g.rotation.x = 0.5; V.ufoM = m; g.visible = false;
@@ -185,7 +186,7 @@ function ydVis(dt) {
   V.climb.visible = !Y.full; V.climb.geometry.setDrawRange(0, Math.floor(V.climbN * clamp(0.3 + ZM.stage * 0.1, 0, 1))); V.climb.material.opacity = (two(0) ? 1 : 0.16) * (1 - kf);
   let n = 0; for (const a of actors) { if (n >= V.lamps.length) break; if (a.zkind !== 'common' || !a.alive || a.nid % 4 || !a.model || !a.model.visible || a.zCrawl || ZM.stage < 3 || Y.full) continue; const L = V.lamps[n++], f = two(a.nid * 0.01); L.visible = true; L.position.set(a.pos.x - Math.sin(a.yaw) * 0.38 + Math.cos(a.yaw) * 0.32, a.pos.y + 0.92 + Math.sin(t * 5 + a.nid) * 0.04, a.pos.z - Math.cos(a.yaw) * 0.38 - Math.sin(a.yaw) * 0.32); L.userData.b.visible = f; L.userData.s.material.opacity = f ? 0.95 : 0.12; }
   for (; n < V.lamps.length; n++) V.lamps[n].visible = false;
-  const sg = ZM.stage === 3 ? [41.6, 2, 27.4] : ZM.stage === 4 || ZM.stage === 5 ? [81.6, YD_UP + 1.9, -27] : null; V.sig.visible = !!sg && three(); if (sg) V.sig.position.set(...sg);
+  const sg = ZM.stage === 3 ? [41.6, 2, 27.4] : ZM.stage === 4 || ZM.stage === 5 ? [95.4, YD_UP + 2.1, -37.7] : null; V.sig.visible = !!sg && three(); if (sg) V.sig.position.set(...sg);
   ydBoltVis(dt, t, V, Y);
   // 結霜的畫面
   const p = player, el = zmEl('ydFrost', 'position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at center,rgba(200,225,245,0) 42%,rgba(205,228,246,.55) 82%,rgba(232,243,252,.9) 100%)');
@@ -205,7 +206,7 @@ function ydBoltVis(dt, t, V, Y) {
   if (t > V.far && !Y.full) { V.far = t + rand(11, 24); if (!ydRun()) { V.flA = 0.35; V.fl = t; V.ufT = t; Snd.play('yThunder', { vol: 0.32, rate: rand(0.5, 0.7), delay: rand(0.8, 2), rev: 0.6 }); } }
   const q = t - V.fl, f = q >= 0 && q < 0.7 ? Math.exp(-q * 6) * V.flA : 0; hemi.intensity = V.hemi * (1 + 1.5 * f); V.boltL.intensity = V.flA > 0.6 ? 5 * f : 0;
   { const u = t - (V.ufT || -9), o = u < 1.1 ? Math.sin(clamp(u / 1.1, 0, 1) * Math.PI) : 0; V.ufo.visible = o > 0.01 && ZM.stage >= 2; if (V.ufo.visible) { V.ufoM.material.opacity = 0.5 * o; V.ufoL.forEach(l => { l.material.opacity = 0.55 * o; }); } }
-  V.dome.rotation.y = 0.35 + 0.4 * Math.sin(t * 0.03); ydDsVis(t, V, Y, f);
+  V.dome.rotation.y = 0.35 + 0.4 * Math.sin(t * 0.03); V.dome2.rotation.y = -1.9 + 0.35 * Math.sin(t * 0.025); ydDsVis(t, V, Y, f);
   if (V.bolt) { V.bolt.material.opacity = clamp(1 - (t - V.bt) / 0.38, 0, 1); if (t > V.bt + 0.38) ydDrop(V); }
   // 發射塔:紅燈 → 起火、傾斜 → 結尾倒下
   const A = V.ant, w = Y.full ? t - Y.full : 0; V.antL.visible = !Y.full && Math.sin(t * 2.4) > 0;
@@ -225,7 +226,7 @@ function ydDsVis(t, V, Y, f) {
   } else if (V.dsOn && V.flA <= 0.6) V.boltL.color.setHex(0xffa050);
   if (ZM.outro && Y.ds && !Y.full && t > ZM.outro.t0 + 1.7) Y.full = t;
   if (!Y.full || t > Y.full + 7) return;
-  if (!V.bm) { V.bm = [[90, 2, -26, 0, 2.2], [109, 8, 3, 0.45, 2.6], [96, 1, 12, 0.8, 1.6], [121, 6, -8, 1.1, 2], [84, 2, 24, 1.5, 1.6], [126, 2, 18, 1.8, 1.8], [100, 3, -8, 2.3, 2.4], [134, 1, -22, 2.7, 1.7]]; Snd.play('explosion', { vol: 1, rate: 0.55, rev: 0.7 }); Snd.play('yThunder', { vol: 1, rate: 0.6, rev: 0.6 }); }
+  if (!V.bm) { V.bm = [[104, 3, -46, 0, 2.6], [124, 10, -76, 0.25, 3.2], [92, 4, -66, 0.6, 2.8], [130, 4, -46, 1.3, 2.6], [109, 8, 3, 0.45, 2.6], [96, 1, 12, 0.8, 1.6], [121, 6, -8, 1.1, 2], [84, 2, 24, 1.5, 1.6], [126, 2, 18, 1.8, 1.8], [100, 3, -8, 2.3, 2.4], [134, 1, -22, 2.7, 1.7]]; Snd.play('explosion', { vol: 1, rate: 0.55, rev: 0.7 }); Snd.play('yThunder', { vol: 1, rate: 0.6, rev: 0.6 }); }
   while (V.bm.length && t >= Y.full + V.bm[0][3]) { const [x, y, z, , k] = V.bm.shift(), P = new V3(x, YD_UP + y, z); fxExplosion(P, k); V.fl = t; V.flA = 0.55; V.boltL.color.setHex(0xffa050); V.boltL.position.copy(P); Snd.play('explosion', { pos: P, vol: 1, range: 150, curve: 0.5, rate: rand(0.6, 0.85), rev: 0.6 }); shake = Math.max(shake, 0.7); for (let i = 0; i < 26; i++) PS.fire.spawn(P.clone().add(rv3(2.5 * k)), new V3(rand(-3, 3), rand(2, 9), rand(-3, 3)), [1, 0.55, 0.2], rand(0.6, 1.4), rand(1.6, 3) * k, 0.4, 0.9, -0.05, 0.6); if (x === 109) V.dome.visible = false; }
   V.boltL.intensity = 5 * Math.max(0.25, 1 - (t - V.fl) * 1.4);
   for (let i = 0; i < 3; i++) { const P = new V3(rand(82, 136), YD_UP + rand(0, 4), rand(-30, 30)); PS.fire.spawn(P, new V3(rand(-0.4, 0.4), rand(2, 5), rand(-0.4, 0.4)), [1, 0.5, 0.2], rand(0.6, 1.2), rand(1.6, 3), 0.4, 0.85, -0.05, 0.4); if (i === 0) PS.soft.spawn(P, new V3(2, 4, 0), [0.09, 0.08, 0.09], 3, 1.6, 7, 0.55, -0.04, 0.4); }
@@ -263,7 +264,7 @@ function ydHost(dt) {
     if (b >= 0) ydArm(b, null); else Y.as = t - 14;
   }
   // 時間到:已經在車上的人先走,其他人來不及了
-  if (ydRun() && ydLeft() <= 0) { if (ZM.heli && zmHeliLanded() && zmSv().some(s => s.alive && s.zBd)) { bdLast(); ZM.heli.gone = true; } else { Y.full = t; Y.dead = t + 1.8; } }
+  if (ydRun() && ydLeft() <= 0) { if (ZM.heli && zmHeliLanded() && zmSv().some(s => s.alive && s.zBd)) { if (!Y.go) { Y.go = 1; bdLast(); const lost = zmEvWait(); for (const s of lost) killActor(s, null, '自毀爆炸'); if (lost.length) { const m = lost.map(s => s.name).join('、') + ' 沒來得及離開爆炸範圍'; HUD.hint(m, 4); NET.ev({ t: 'hi', s: m, d: 4 }); } } } else { Y.full = t; Y.dead = t + 1.8; } }
   if (Y.dead && t > Y.dead && game.state === 'live') { Y.dead = 0; zmFinish(false, '自毀程式倒數結束,沒有人來得及離開雪山'); }
 }
 // 充電的電弧聲會把附近的一般殭屍引過去 (已經貼到人身邊的不理它)
@@ -289,7 +290,7 @@ function ydAdvance(N, t) {
   if (!ydOn()) return;
   const k = Math.ceil(zmN() / 4), R = (n, x) => Array.from({ length: n }, () => x);
   if (N.kind === 'code') zmLoot(N, [...R(2 * k, ['med']), ...R(2 * k, ['ammo'])], 1.5, 4);
-  if (N.kind === 'key' && N.i === 6) { ZM.yd.ds = ZM.yd.as = t; ZM.hordeT = Math.min(ZM.hordeT, t + 5); ZM.hordeLeft += Math.round(zmD().horde * 0.6); ZM.hordeSpot = null; }   // 讀了紀錄:自毀程式啟動
+  if (N.kind === 'key' && N.i === 8) { ZM.yd.ds = ZM.yd.as = t; ZM.hordeT = Math.min(ZM.hordeT, t + 5); ZM.hordeLeft += Math.round(zmD().horde * 0.6); ZM.hordeSpot = null; }   // 讀了紀錄:自毀程式啟動
   if (N.kind === 'sync') zmLoot(ZM.pts[ZM.pts.length - 1], [...R(2 * k, ['med']), ...R(3 * k, ['ammo']), ['nade', 'he'], ['nade', 'he']], 2, 5);
 }
 

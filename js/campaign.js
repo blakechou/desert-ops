@@ -1,7 +1,6 @@
 'use strict';
 // 以實際的街道、橋面和室內入口定線，保留每局的撤離落點。
 const CAMPAIGN_PATH = {
-  2:[[-31,-22],[5,-5],[46,46],[54,2],[59,-30]],   // 第 4 點是修道院花園的三台話機
   3:[[-61,38],[-13,53],[-10,28],[0,0],[16,-50],[-50,-42],[-48,-61]],
   4:[[-16,-64],[36,-33],[-18,-35],[-26,-4],[54,17],[26,68]]
 };
@@ -194,6 +193,7 @@ function campaignBuildTrial(Z,preview=false){
   const steel=std({color:0x404b4b,metalness:.5}),edge=std({color:0xd49135}),dark=std({color:0x171c21});
   for(const [i,c] of Z.items.entries()){
     const g=campaignGroup(root,c.x,c.y,c.z),lamp=c.lamp=new THREE.MeshBasicMaterial();
+    if(Z.k==='voice')g.rotation.y=zmCh().voice.ry||0;
     const note=Z.k==='guest'&&i<2;
     c.tag=metroLabel(g,campaignLabel(Z,c),Z.k==='lights'?4:note?1.82:2.15,'#ffdc92',1.85);
     c.ring=campaignRing(g,.72,.026,lamp,0,.05,0);c.ring.rotation.x=Math.PI/2;
@@ -258,6 +258,7 @@ function campaignBuildTrial(Z,preview=false){
 // 解開後保留實體設備，撤下互動提示，交給本章統一清理。
 function campaignFinish(Z){
   if(!Z?.root||!ZM.campaign)return;
+  if(Z.k==='voice')ZM.voOk=Z.items.findIndex(c=>c.on);
   for(const c of Z.items){
     c.tag.visible=c.ring.visible=false;
     if(c.beam)c.beam.visible=false;

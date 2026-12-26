@@ -635,7 +635,7 @@ function groundAt(x, z, y) {
 }
 function surfaceUnder(a) {
   if (BSPW) return bspSurface(a);
-  const ground = ['town', 'harbor', 'portcity', 'tunnel'].includes(game.map) ? 'concrete' : 'sand';
+  const ground = ['town', 'canal', 'harbor', 'portcity', 'tunnel'].includes(game.map) ? 'concrete' : 'sand';
   if (a.pos.y < 0.05) return ground;
   for (const b of queryBoxes(a.pos.x - PR, a.pos.z - PR, a.pos.x + PR, a.pos.z + PR)) {
     if (Math.abs(b.max.y - a.pos.y) > 0.06) continue;

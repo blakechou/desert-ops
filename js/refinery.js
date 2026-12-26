@@ -75,7 +75,7 @@ function rfZone(x, z) {
 
 // 第八章:感染者之外的另一條線 — 有人把會模仿聲音的東西接上了廣播
 const ZM_CHAPTER_8 = {
-  map: 'refinery', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, next: '9',
+  map: 'refinery', wear: [['oil', 6], ['oil2', 5], ['fire', 3], ['docker', 1]], atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, next: '9',
   prev: '疫情爆發的前一天，一箱冷藏貨送到了營區，收件人是你們的手環編號。有人早就知道會發生什麼事。你們替站長辦完退房，把渡輪開向岸邊唯一的火光，撞進煉油廠的碼頭。',
   tag: '第八章', name: '最後一次廣播', start: '撞毀的碼頭', end: ['heli', '北側起降坪'], win: '海的另一邊有人回答了',
   route: [['cp', '門衛哨站'], ['duo', '一號大門'], ['radio', '槽區調度台'], ['blast', '坍塌管架'], ['cp', '控制大樓'], ['relay', '配壓控制室'], ['sync', '航空燃油泵送場'], ['key', '工程師值班室'], ['alarm', '火炬控制台'], ['cp', '廣播塔基座'], ['sever', '饋線機櫃區']],

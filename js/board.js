@@ -66,7 +66,7 @@ function bdHost() {
     if (!a.bdIn) a.bdIn = t; else if (t - a.bdIn > lim && !bdUse(a, 'in')) bdSeat(a);   // 黃圈比按 E 的距離大一點:圈裡的一樣上得去
   }
 }
-// 出發的那一刻:還在車邊、黃圈裡的全部帶上
+// 立刻要走的時候 (第十二章倒數歸零):還在車邊、黃圈裡的全部帶上
 function bdLast() { if (!bdOn()) return; const P = ZM.pts[ZM.pts.length - 1], on = bdList().length; for (const a of zmSv()) if (zmUp(a) && !a.zBd && (zmStanding(a) || on) && (bdDist(a) < BD_R || Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 5.5)) { if (a.zmPin) continue; bdSeat(a); } }
 
 function bdBot(b) {
@@ -74,7 +74,7 @@ function bdBot(b) {
   const go = (x, z) => { if (!b.curGoal || !b.curGoal.bd || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1; b.curGoal = { p: [x, z], bd: 1, zxRun: 1 }; setBotGoal(b, x, z); } return true; };
   if (!bdReady()) { if (H || (ZM.finEnd && ZM.finEnd - t < 9 && !(b.curGoal && b.curGoal.revive) && Math.hypot(b.pos.x - P.x, b.pos.z - P.z) > 9)) return go(P.x + (b.nid % 3 - 1) * 1.6, P.z + (b.nid % 2 ? 1 : -1)); return false; }
   // 有人倒在外面:還沒上車的電腦先去救;全都上車了就派最近的下去
-  if (t < H.leave - 13) {
+  {
     const v = zmSv().find(o => o !== b && zmUp(o) && o.downed && bdDist(o) >= BD_PULL && !(o.revivedBy && o.revivedBy !== b));
     if (v) { if (!b.zBd) return false; const st = zmSv().filter(s => s.isBot && zmStanding(s)); if (!st.some(s => !s.zBd) && st.sort((p, q) => Math.hypot(p.pos.x - v.pos.x, p.pos.z - v.pos.z) - Math.hypot(q.pos.x - v.pos.x, q.pos.z - v.pos.z))[0] === b) { bdUse(b, 'out'); return false; } }
   }

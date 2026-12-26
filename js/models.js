@@ -539,6 +539,7 @@ function buildActorModel(team, si, name) {
       e.scale.set(size, size * .59, .34); sk.head.add(e);
     }
   }
+  if (cast && zsk && zsk.wear) fitAttach(root, zsk);   // 帽子、背心 (outfit.js)
   if (zsk && zsk.scale) { if (cast && zsk.zkind === 'bloater') root.scale.set(1.1, 1.02, 1.1); else if (Array.isArray(zsk.scale)) root.scale.set(zsk.scale[0], zsk.scale[1], zsk.scale[2]); else root.scale.setScalar(zsk.scale); }
   scene.add(root);
   return root;

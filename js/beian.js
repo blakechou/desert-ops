@@ -209,6 +209,8 @@ function buildBeian() {
   ckFishing(-84, BK_SEA, 16.4, Math.PI + 0.05, 12, 0); ckFishing(-52, BK_SEA, 16, 0.06, 11, 3); ckFishing(8, BK_SEA, 16.6, Math.PI, 13, 1, { roll: 0.16 }); ckFishing(48, BK_SEA, 16, 0, 11, 2); ckFishing(73.6, BK_SEA, -30, Math.PI / 2, 12, 0, { roll: -0.1 });
   ckCargo(10, BK_SEA - 1.4, 78, 0.12, 96, 1); ckCargo(-110, BK_SEA, 120, -0.3, 80, 0);
   for (let i = 0; i < 22; i++) euFar(-134 + i * 9.4, -74 - srand() * 8, srange(8, 12), srange(8, 11), srange(8, 14), srand() < 0.4); for (let i = 0; i < 9; i++) euFar(-152 - srand() * 6, -50 + i * 8, 10, 9, srange(8, 12), i % 2); euFarSpire(-70, -92); euFarSpire(26, -96);
+  // 旅客大廳與冷凍魚市的室內 (ydlab.js 的共用零件)
+  labDress(0, BK_HALL, ['shelf', 'locker', 'desk', 'cart'], ['seats'], { gx: 6.5, gz: 4, scr: ['ydScrM'] }); labDress(0, BK_FISH, ['freezer', 'freezer', 'shelf', 'cart', 'freezer'], [], {}); roomCeil(BK_HALL, 0, MATS.ydCeil, 5); roomCeil(BK_FISH, 0, MATS.ydCeil, 5);
 }
 
 // 歐式立面:旅客大廳與魚市的門面

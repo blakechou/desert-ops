@@ -266,10 +266,11 @@ function cvHost(dt) {
     if (C.drv && (!C.drv.alive || !C.drv.zTk)) C.drv = null;
     for (const s of zmSv()) if (s.zTk && s.downed && s === C.drv) { s.zTk = 1; C.drv = null; }
     const al = zmSv().filter(zmUp), on = al.filter(s => s.zTk);
-    if (!on.length) { if (t > C.t0 + CV_WAIT) C.t0 = t - CV_WAIT + 12; return; }
+    if (!on.length) { return; }
     const late = t > C.t0 + CV_WAIT;
     if (!C.drv && (late || (on.length === al.length && t > C.t0 + 5))) { const b = on.filter(zmStanding).sort((p, q) => (q.isBot ? 1 : 0) - (p.isBot ? 1 : 0))[0]; if (b) { cvSeat(b, 2); C.drv = b; } }
-    if (C.drv && (late || on.length === al.length)) { cvDepart(); }
+    if (late) for (const b of al) if (b.isBot && !b.zTk && !b.downed && !b.zmPin && !b.reviving && !al.some(s => !s.isBot && s.downed)) cvSeat(b, 1);   // 電腦卡在路上:直接上車
+    if (C.drv && on.length === al.length) cvDepart();   // 所有活著的人都上車才開
   } else if (C.ph === 2) cvDrive(dt);
 }
 // 回傳 true:一般的導演 (零星殭屍、屍潮、特殊殭屍) 先不要動
@@ -291,7 +292,7 @@ function cvBot(b) {
   if (!cvOn()) return false; const C = ZM.cv, t = game.time; if (!C) return false;
   if (b.zTk) { if (b.curGoal || b.path) { b.curGoal = null; b.path = null; } b.holdUntil = t + 0.6; b.holdYaw = -Math.PI / 2 + (C.ph === 2 ? Math.sin(t * 0.5 + b.nid) * 0.7 : b.nid * 1.5); return true; }
   if (C.ph === 1 && !b.downed) {
-    const hurt = zmSv().some(o => o !== b && o.alive && !o.zCaged && o.downed && !o.zTk) && t < C.t0 + CV_WAIT - 14; if (hurt) return false;
+    const hurt = zmSv().some(o => o !== b && o.alive && !o.zCaged && o.downed && !o.zTk); if (hurt) return false;
     const dx = b.pos.x - C.x, dz = Math.abs(b.pos.z - C.z), hum = zmSv().some(s => !s.isBot && zmStanding(s) && !s.zTk);
     if (dx > -6 && dx < 5 && dz < 3.4) { cvUse(b, !C.drv && !(hum && t < C.t0 + 16) ? 'd' : 'b'); return true; }
     if (!b.curGoal || !b.curGoal.cvT || (!b.path && t > (b.zxRe || 0))) { b.zxRe = t + 1.2; b.curGoal = { p: [C.x - 1.5 + rand(-1.5, 1.5), C.z - 2.6], cvT: 1, zxRun: 1 }; setBotGoal(b, ...b.curGoal.p); }
@@ -305,7 +306,7 @@ function cvHudTop() {
   if (cvSiege()) return ZM.finEnd ? `<b style="color:#ff8a5a">守住橋頭廣場!橋控室還有 ${s} 秒通電</b> · 用格林機槍掃四個方向` : '<b style="color:#ffd27a">派人往北衝到橋控室按升橋鈕</b> · 機槍手掩護!' + (player && player.alive ? ` ${Math.round(Math.hypot(ZM.pts[ZM.stage + 1].ox - player.pos.x, ZM.pts[ZM.stage + 1].oz - player.pos.z))} m` : '');
   if (ZM.finEnd && ZM.stage === ZM.pts.length - 2) return `<b style="color:#ff8a5a">後門還要 ${s} 秒才會打開 — 守住!</b>`;
   if (!C || !C.ph) return '';
-  if (C.ph === 1) { const al = zmSv().filter(zmUp), d = cvDriver(); return `<b style="color:#9fe86a">上車!(${al.filter(a => a.zTk).length}/${al.length})</b> · 駕駛:${d ? esc(d.name) : '<span style="color:#ff9a7a">缺人</span>'} · 最晚 ${Math.max(0, Math.ceil(C.t0 + CV_WAIT - t))} 秒後出發`; }
+  if (C.ph === 1) { const al = zmSv().filter(zmUp), d = cvDriver(); return `<b style="color:#9fe86a">上車!(${al.filter(a => a.zTk).length}/${al.length})</b> · 駕駛:${d ? esc(d.name) : '<span style="color:#ff9a7a">缺人</span>'} · 所有活著的人都上車才會出發`; }
   if (C.ph === 2) return `<b style="color:#9fe86a">衝出澄灣 ${Math.round(clamp((C.x - C.x0) / (CV_END - C.x0), 0, 1) * 100)}%</b> · 時速 ${Math.round(Math.abs(C.v) * 5)} km/h · 駕駛:${cvDriver() ? esc(cvDriver().name) : ''}`;
   return '';
 }

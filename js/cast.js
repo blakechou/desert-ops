@@ -104,7 +104,7 @@ const CAST = {
     const sk = SKINS[team] && SKINS[team][si]; if (!sk) return null;
     if (sk.zkind) {
       if (sk.zmut) return 'mutant'; if (sk.zvar === 'riot') return 'riot';
-      if (sk.zkind !== 'common') return sk.zkind;
+      if (sk.zkind !== 'common') return sk.zkind; if (sk.cast) return sk.cast;
       return this.common[ZK.common.skins.indexOf(si) & 7];
     }
     if (team === 'H') return 'h0';
@@ -118,10 +118,14 @@ const CAST = {
     const z = !!(sk && sk.zkind), sh = z ? tint(sk.shirt.color) : new THREE.Color(1, 1, 1), pa = z ? tint(sk.pants.color) : new THREE.Color(1, 1, 1);
     const eye = z ? new THREE.Color(sk.eye || 0x8a8a78).convertSRGBToLinear().multiplyScalar(sk.eye ? 1.5 : .35) : new THREE.Color(0, 0, 0);
     const U = { uMask: { value: D.mask }, uShirt: { value: sh }, uPants: { value: pa }, uEye: { value: eye }, uDet: { value: this.detail() }, uSss: { value: z ? .5 : 1 }, uSpan: { value: D.span[o && o.morphTargets ? 1 : 0] } };
+    { const F = sk && sk.wear, c = F && (F.camo || F.camoPants) && FIT_CAMO[F.camo || F.camoPants]; U.uCamA = { value: c ? tint(c[1]) : new THREE.Color() }; U.uCamB = { value: c ? tint(c[2]) : new THREE.Color() }; U.uCamK = { value: new THREE.Vector3(F && F.camo ? 1 : 0, c ? 1 : 0, F && F.band || 0) }; }   // 迷彩 (上衣、褲子)、反光條
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 castP;').replace('#include <begin_vertex>', '#include <begin_vertex>\ncastP = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye; uniform sampler2D uDet; uniform float uSpan, uSss; float castSkin = 0.0;`)
+        uniform sampler2D uMask; uniform vec3 uShirt, uPants, uEye; uniform sampler2D uDet; uniform float uSpan, uSss; float castSkin = 0.0; varying vec3 castP; uniform vec3 uCamA, uCamB, uCamK;
+        float castH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float castV(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(castH(i), castH(i + vec3(1,0,0)), f.x), mix(castH(i + vec3(0,1,0)), castH(i + vec3(1,1,0)), f.x), f.y), mix(mix(castH(i + vec3(0,0,1)), castH(i + vec3(1,0,1)), f.x), mix(castH(i + vec3(0,1,1)), castH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
         // 皮下散射:明暗交界往暗面延伸,並透出血色
         .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometry.normal, directLight.direction ) );', `float castNL = dot( geometry.normal, directLight.direction ); float dotNL = saturate( castNL );
           { vec3 sss = max(vec3(0.0), saturate((castNL + vec3(.26, .10, .06)) / vec3(1.26, 1.10, 1.06)) - dotNL);
@@ -135,7 +139,11 @@ const CAST = {
           normal = perturbNormal2Arb(-vViewPosition, normal, mapN, faceDirection);`)
         .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 castM = texture2D(uMask, vUv).rgb; float castE = smoothstep(.45, .8, min(castM.r, castM.g)); castM.rg = smoothstep(0.0, .45, castM.rg);
-        diffuseColor.rgb *= mix(mix(mix(vec3(1.0), uShirt, castM.r), uPants, castM.g), vec3(1.0), castE);`)
+        vec3 castS = uShirt, castT = uPants;
+        if (uCamK.y > 0.5) { float n1 = castV(castP * vec3(17.0, 12.0, 17.0)) + .35 * castV(castP * 41.0), n2 = castV(castP * vec3(15.0, 11.0, 15.0) + 9.3) + .35 * castV(castP * 37.0 + 4.1);
+          vec3 cm = mix(uPants, uCamA, smoothstep(.72, .76, n1)); cm = mix(cm, uCamB, smoothstep(.86, .9, n2)); castT = cm; if (uCamK.x > 0.5) castS = cm; }
+        if (uCamK.z > 0.5) { float y = castP.y, bd = step(abs(y - 1.13), .024) + step(abs(y - 1.27), .024) * step(1.5, uCamK.z) + step(abs(y - .3), .024) + step(abs(abs(castP.x) - .345), .02) * step(1.1, y); bd = min(1.0, bd); vec3 rf = uCamK.z > 1.5 ? vec3(.62, .66, .12) : vec3(.6, .62, .6); castS = mix(castS, rf, bd); castT = mix(castT, rf, bd); }
+        diffuseColor.rgb *= mix(mix(mix(vec3(1.0), castS, castM.r), castT, castM.g), vec3(1.0), castE);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.92, .26, castM.b);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uEye * castE * dot(diffuseColor.rgb, vec3(1.2));')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -144,7 +152,7 @@ const CAST = {
           float glint = pow(saturate(dot(reflect(-normalize(vViewPosition), normal), normalize(vec3(-.28, .55, .78)))), 260.0);   // 眼球上的高光點
           reflectedLight.directSpecular += castE * glint * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.03)) * 1.6 + .05); reflectedLight.indirectDiffuse += diffuseColor.rgb * pow(1.0 - nv, 2.8) * vec3(.22, .24, .28); }`);
     };
-    m.customProgramCacheKey = () => 'cast2' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
+    m.customProgramCacheKey = () => 'cast3' + (m.skinning ? 's' : '') + (m.morphTargets ? 'm' : '');
     m.clone = () => this.mat(n, sk, Object.assign({}, o, { skinning: false }));   // three 的 clone 不會帶走著色器修改
     return m;
   },

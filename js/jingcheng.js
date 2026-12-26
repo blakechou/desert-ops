@@ -184,6 +184,7 @@ function buildJingcheng() {
   }
   // 遠處的屋頂、尖塔
   for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, x = -88 + (i >> 1) * 15 + srange(-3, 3); euFar(x, s * srange(80, 94), srange(10, 15), srange(9, 14), srange(9, 14), srand() < 0.3); } for (let i = 0; i < 9; i++) euFar(srange(172, 190), -70 + i * 17, 12, 12, srange(9, 13), i % 3 === 0); euFarSpire(40, 96); euFarSpire(-60, -98); euFarSpire(182, -30);
+  ydLabMats(); roomCeil(JC_MARKET, 0, MATS.jcMktC || (MATS.jcMktC = std({ color: 0x8d8371, roughness: 0.95 })), 5); labDress(0, JC_MARKET, ['shelf', 'cart', 'shelf'], [], { every: 2 });
 }
 
 // 用歐式立面 (europe.js) 裝飾特別的建築:教堂、鐘樓、歌劇院、市場
