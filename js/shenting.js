@@ -101,7 +101,7 @@ MAPDEFS.shenting = {
 
 // 第十五章:歌是從這裡開始的。水會進來,空氣會用完
 const ZM_CHAPTER_15 = {
-  map: 'shenting', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 7, ease: 0.84, next: null, tbc: true,
+  map: 'shenting', atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 7, ease: 0.84, next: null,
   tag: '第十五章', name: '下潛', start: '潛水鐘艙', end: ['truck', '深潛艇'], win: '海安靜了',
   route: [['cp', '生活艙'], ['cp', '水耕溫室'], ['switch', '動力艙'], ['key', '觀測廳'], ['duo', '外氣閘'], ['sync', '海床'], ['cp', '監聽室'], ['relay', '水聽器陣列'], ['key', '標本庫'], ['fuse', '海溝沉艦'], ['sever', '擴音機房'], ['phase', '反相']],
   open: [['海燕號', '纜繩放完了，四百一十公尺。上面聽得到你們，請說話。'], ['江予', '裡面有空氣，燈也還亮著。可是沒有人來接我們。'], ['岑', '他們唱了十九天。先去生活艙看看。']],

@@ -12,6 +12,7 @@ const BD_DEF = {
   jingcheng: { hx: 6.1, hz: 1.3, in: [-4.4, 4.4, -0.75, 0.75], y: 0.7, off: [0, -3], name: '電車' },
   shenting: { hx: 6.8, hz: 2.55, hb: 6.1, in: [-2.2, 0.6, -0.5, 0.5], y: 1.42, off: [-0.6, -4.6], name: '深潛艇' },
   beian: { hx: 5.6, hz: 4, in: [-5.2, 5, -2.4, 3.1], y: 0.8, off: [0, 6.6], name: '船' },
+  tuichao: { hx: 5.6, hz: 5.6, in: [-5.2, 5, -2.4, 3.1], y: 0.8, off: [0, 9], name: '船' },
 };
 const BD_R = 3.6, BD_PULL = 7.5;
 const bdDef = () => game.mode === 'zm' ? BD_DEF[CUR_MAP] : null;
@@ -43,7 +44,7 @@ function bdSeat(a) {                                       // 主機
 }
 function bdUse(a, k) {                                     // 主機
   const q = bdNear(a); if (!q || (k && k !== q)) return false;
-  if (q === 'in') { bdSeat(a); hintA(a, `上${CUR_MAP === 'beian' ? '船' : CUR_MAP === 'shenting' ? '艇' : '車'}了 — 等大家到齊就出發,在上面可以掩護隊友`, 2.4); return true; }
+  if (q === 'in') { bdSeat(a); hintA(a, `上${CUR_MAP === 'beian' || CUR_MAP === 'tuichao' ? '船' : CUR_MAP === 'shenting' ? '艇' : '車'}了 — 等大家到齊就出發,在上面可以掩護隊友`, 2.4); return true; }
   const D = bdDef(), g = ZM.truck.position; a.zBd = 0; a.zBl = null; a.bdOff = game.time + 4; a.bdIn = 0;
   a.pos.set(g.x + D.off[0], ZM.pts[ZM.pts.length - 1].y + 0.02, g.z + D.off[1]); a.vel.set(0, 0, 0); a.tp = (a.tp | 0) + 1; return true;
 }

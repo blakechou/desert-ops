@@ -406,7 +406,7 @@ function updatePlayer(dt) {
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.8 && d > 0.001 && Math.abs(p.pos.y - o.pos.y) < 1.5) { p.vel.x += dx / d * (0.8 - d) * 60 * dt; p.vel.z += dz / d * (0.8 - d) * 60 * dt; }
   }
-  if (!inVeh) { if (bkOn()) bkMove(p, dt); else moveActor(p, dt); }
+  if (!inVeh) { if (bkOn()) bkMove(p, dt); else if (tcOn()) tcMove(p, dt); else moveActor(p, dt); }
   // 武器操作
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !cine && (!down || game.mode === 'zm')) {
@@ -477,6 +477,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && qtNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; qtUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && bkNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; bkUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && dqNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; dqUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && tcNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; tcUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }

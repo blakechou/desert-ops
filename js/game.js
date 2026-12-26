@@ -101,6 +101,7 @@ function moveActor(a, dt) {
   if (CUR_MAP === 'normandy') ww2Wade(a);
   else if (CUR_MAP === 'somme') smMoveMod(a);
   else if (CUR_MAP === 'shenting') dqMoveMod(a, dt);
+  else if (CUR_MAP === 'tuichao') tcMoveMod(a, dt);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
   const nxT = a.pos.x + a.vel.x * dt, nzT = a.pos.z + a.vel.z * dt;
   const near = queryBoxes(Math.min(a.pos.x, nxT) - r - 0.2, Math.min(a.pos.z, nzT) - r - 0.2, Math.max(a.pos.x, nxT) + r + 0.2, Math.max(a.pos.z, nzT) + r + 0.2).slice();
@@ -430,7 +431,7 @@ function applyDamage(v, att, dmg, part, wid, pen, dir, noSnd, sever) {
   if (att && att !== v && !isEnemy(att, v)) { ffHit(v, att, dmg, wid); return; }   // 打到隊友:少量扣血 + 喊話 (acting.js)
   if (v.spawnProt > game.time && game.mode === 'war') return;
   dmg *= { head: 4, chest: 1, stomach: 1.25, legs: 0.75 }[part] || 1;
-  if (v.zkind) dmg *= bkHurt(v) * dqHurt(v, att, part, dir, wid);                                // 第十四章:被燈照到的比較脆弱
+  if (v.zkind) dmg *= bkHurt(v) * dqHurt(v, att, part, dir, wid) * tcHurt(v);                                // 第十四章:被燈照到的比較脆弱
   if (v.isLeader) dmg *= 0.4;                                   // 指揮官比較耐打
   const armored = v.armor > 0 && part !== 'legs' && (part !== 'head' || v.helmet) && wid !== 'fall' && wid !== 'gas' && wid !== 'bleed' && wid !== 'car' && wid !== 'veh';
   if (armored) {
