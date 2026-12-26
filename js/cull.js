@@ -46,6 +46,14 @@ for (const [P, S] of [[THREE.BufferGeometry.prototype, GPUMEM.g], [THREE.Texture
   P.addEventListener = function (e, f) { if (e === 'dispose') S.add(this); return a.call(this, e, f); };
   P.removeEventListener = function (e, f) { if (e === 'dispose') S.delete(this); return r.call(this, e, f); };
 }
+// 手機:離開那一章後,用不到的畫布貼圖縮成一半 (只縮一次;共用的底圖與會重畫的看板不動)
+function liteShrink(t, live) {
+  const c = t.image; if (!c || c.tagName !== 'CANVAS' || c._lite || t.version > 1 || c.width < 128 || c.width * c.height < 40000) return;
+  for (const k in PHOTO.img) if (PHOTO.img[k] === c) return; for (const k in PH.img) if (PH.img[k] === c) return; for (const k in TEX) if (TEX[k] && Object.values(TEX[k]).includes(t)) return;
+  for (const q of live) if (q.image === c) return;
+  const s = document.createElement('canvas'), w = c.width >> 1, h = Math.max(1, c.height >> 1); s.width = w; s.height = h; s.getContext('2d').drawImage(c, 0, 0, w, h); s._lite = 1;
+  t.image = s;   // 原本的畫布沒人用就會被回收
+}
 function gpuSweep() {
   const at = new Set(), tx = new Set(), mats = new Set();
   const uni = v => { if (!v) return; if (v.isTexture) tx.add(v); else if (Array.isArray(v)) v.forEach(uni); };
@@ -57,7 +65,7 @@ function gpuSweep() {
   let ng = 0, nt = 0;
   // 頂點資料可能被好幾個模型共用:只要有一份還在畫面上就不能釋放
   for (const g of [...GPUMEM.g]) if (!at.has(g) && !at.has(g.index) && !Object.values(g.attributes).some(q => at.has(q))) { g.dispose(); ng++; }
-  if (GPUMEM.map !== CUR_MAP || GPUMEM.t.size > 450) { for (const t of [...GPUMEM.t]) if (!tx.has(t)) { t.dispose(); nt++; } GPUMEM.map = CUR_MAP; }
+  if (GPUMEM.map !== CUR_MAP || GPUMEM.t.size > 450) { for (const t of [...GPUMEM.t]) if (!tx.has(t)) { t.dispose(); nt++; if (LITE) liteShrink(t, tx); } GPUMEM.map = CUR_MAP; }
   return [ng, nt];
 }
 // 同樣的事分成小段做 (朋友進場時用):每段最多約 50 毫秒就讓出來,畫面和連線不會停住。go() 回傳 false 就中止

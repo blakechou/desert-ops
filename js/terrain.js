@@ -201,7 +201,7 @@ PH.img1 = key => new Promise(resolve => {
   if (PH.img[key]) return resolve(PH.img[key]);
   const load = retry => {
     const im = new Image();
-    im.onload = () => { PH.img[key] = im; resolve(im); };
+    im.onload = () => { PH.img[key] = liteImg(im, 512); resolve(PH.img[key]); };
     im.onerror = () => retry ? setTimeout(() => load(false), 180) : resolve(null);
     im.src = 'assets/ph/' + key + '.jpg';
   };

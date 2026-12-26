@@ -127,7 +127,7 @@ const InfectedAudio = {
     try {
       const res = await fetch('assets/undead-v1.mp3');
       if (!res.ok) throw Error(res.status);
-      const bank = await Snd.ctx.decodeAudioData(await res.arrayBuffer()), sr = bank.sampleRate, src = bank.getChannelData(0);
+      const bank = await sndDecode(await res.arrayBuffer()), sr = bank.sampleRate, src = bank.getChannelData(0);
       for (const k in VOX) Snd.buf[k] = VOX[k].map(([at, len]) => {
         const i = Math.round(at * sr), n = Math.round((len + 0.03) * sr), c = Snd.ctx.createBuffer(1, n, sr);
         c.getChannelData(0).set(src.subarray(i, i + n)); return c;
@@ -231,7 +231,7 @@ function zmSetupActors() {
     else { const cn = ZMC.carry && ZMC.carry[i] && ZMC.carry[i].name; a = makeActor(cn || names.pop() || 'Bot' + i, 'CT', true, i % 4); if (h) a.reservedFor = h.m; }
     a.squad = 0; actors.push(a);
   }
-  const e = zmScale(clamp(hum.length, 4, ZM_MAXP)), nC = typeof TOUCH !== 'undefined' && TOUCH.on ? 26 + 3 * e : 36 + 5 * e + (zmChOf(game.zmCh).siege ? 18 : 0);   // 人多,同時在場的殭屍也多
+  const e = zmScale(clamp(hum.length, 4, ZM_MAXP)), nC = typeof TOUCH !== 'undefined' && TOUCH.on ? (SAFE ? 16 : 22) + 2 * e : 36 + 5 * e + (zmChOf(game.zmCh).siege ? 18 : 0);   // 人多,同時在場的殭屍也多
   const mix = zmChOf(game.zmCh).mix || HD_MIX[game.zmCh] || '..F.R..C.';   // 屍群組成:每九隻的種類 (章節可以自己決定)
   for (let i = 0; i < nC; i++) zmMake('common', { R: 'riot', C: 'crawler', F: 'runner', B: 'burnt' }[mix[i % 9]] || '', i);
   for (const k of ZM_SPECIALS.concat('brute')) ZM.spec[k] = zmMake(k);
@@ -1313,6 +1313,7 @@ function zmGroundItems(P, list) {
 //  開局
 // ---------------------------------------------------------------------
 function zmStart() {
+  if (LITE) { GUARD.mark('第 ' + game.zmCh + ' 章 載入'); clearTimeout(ZM.gT); ZM.gT = setTimeout(() => GUARD.mark('第 ' + game.zmCh + ' 章 遊戲中'), 15000); }
   game.round = 1;
   clearRoundObjects(); if (decals.length > 140) clearDecals();
   zmClear(); ZM.ch = ZM_CH[game.zmCh] ? String(game.zmCh) : '1'; zmAtmos(); if (!jyOn() || ZMC.carry) ZMC.arm = 0;
@@ -1369,7 +1370,7 @@ function zmStart() {
 // 章節片頭字卡
 function zmTitleCard(tag, name, intro) {
   const el = zmEl('zmTitle', ''); clearTimeout(el._t);
-  const keys = [['按住 H', '急救包'], ['按住 E', '拿東西'], ['右鍵', '推開'], ['F', '手電筒'], ['按住 E', '救人'], ['T', '腎上腺素']];
+  const keys = TOUCH.on ? [['按住 使用', '拿東西・救人・急救包'], ['推開', '推開喪屍'], ['手電筒', '開關']] : [['按住 H', '急救包'], ['按住 E', '拿東西'], ['右鍵', '推開'], ['F', '手電筒'], ['按住 E', '救人'], ['T', '腎上腺素']];
   el.innerHTML = `<div class="t">${tag}</div><div class="n">${name}</div><div class="l"></div><div class="i">${intro}</div><div class="k">${keys.map(k => `<kbd>${k[0]}</kbd>${k[1]}`).join('')}</div>`;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
   el._t = setTimeout(() => el.classList.remove('on'), 7500);
@@ -2470,7 +2471,7 @@ function zmCineUI(on) {
   el.innerHTML = '<div style="position:absolute;left:0;right:0;top:0;height:11vh;background:#000"></div><div style="position:absolute;left:0;right:0;bottom:0;height:11vh;background:#000"></div>' +
     `<div id="zmCineT" style="position:absolute;left:0;right:0;top:30vh;opacity:0;transition:opacity .6s"><div style="font-size:14px;letter-spacing:10px;color:#e4584a">${zmCh().tag}</div><div class="n" style="font-size:clamp(36px,8vh,76px);font-weight:900;letter-spacing:.22em;text-indent:.22em;text-shadow:0 4px 34px #000">${zmCh().name}</div></div>` +
     '<div id="zmCineS" style="position:absolute;left:0;right:0;bottom:13vh;font-size:17px;text-shadow:0 1px 4px #000;opacity:0;transition:opacity .4s"></div>' +
-    '<div style="position:absolute;right:16px;bottom:3vh;font-size:12px;color:#aaa">按 空白鍵 跳過</div>' +
+    '<div style="position:absolute;right:16px;bottom:3vh;font-size:12px;color:#aaa">' + (TOUCH.on ? '點一下畫面跳過' : '按 空白鍵 跳過') + '</div>' +
     '<div id="zmCineF" style="position:absolute;inset:0;background:#000;opacity:1;transition:opacity .5s"></div>';
   if (ZM.cine && ZM.cine.wake) el.insertAdjacentHTML('afterbegin', jyLids());
   if (ZM.cine && ZM.cine.pre) el.insertAdjacentHTML('beforeend', zmPrevHtml());

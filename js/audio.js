@@ -211,7 +211,7 @@ const Snd = {
     // 優先生成每種聲音的第一個樣本。額外變化分散到空閒時間。
     const extra=[];
     const register=(name,n,make)=>{
-      const list=this.buf[name]=[make()];
+      const list=this.buf[name]=[make()]; if(LITE)n=Math.min(n,2);   // 手機:每種聲音少存幾個變化
       for(let i=1;i<n;i++)extra.push(()=>list.push(make()));
     };
     let mark=performance.now();
@@ -430,6 +430,11 @@ function radio(text) {
   }, 120);
 }
 
+// 解碼音效檔。手機改用一半的取樣率解碼,佔的記憶體也少一半 (播放時瀏覽器會自動換算)
+function sndDecode(ab){
+  if(LITE)try{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;return new C(1,1,24000).decodeAudioData(ab);}catch(e){/* 舊版不支援就用一般方式 */}
+  return Snd.ctx.decodeAudioData(ab);
+}
 // 屍潮配樂的兩個聲道分別存放戰鼓與管弦樂，同步循環。
 const HordeMusic={
   buffer:null, playing:null, loading:false, retryAt:0,
@@ -439,7 +444,7 @@ const HordeMusic={
     try{
       const res=await fetch('assets/horde-v7.mp3');
       if(!res.ok)throw Error(res.status);
-      this.buffer=await Snd.ctx.decodeAudioData(await res.arrayBuffer());
+      this.buffer=await sndDecode(await res.arrayBuffer());
     }catch(err){
       this.retryAt=Date.now()+15000;
       console.warn('屍潮配樂載入失敗',err);

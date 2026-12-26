@@ -1084,7 +1084,7 @@ async function boot(){
     HUD15.init();HUD15.style(optVal('hud'));
     game.state='menu';
     $('startBtn').disabled=false;
-    $('loadMsg').textContent='準備完成';
+    $('loadMsg').textContent=SAFE?'準備完成 — 上次在「'+(GUARD.last||'遊戲中')+'」時網頁當掉,已改用省記憶體模式':'準備完成';if(LITE)GUARD.mark('主選單');
     $('menu').style.setProperty('--loaded','100%');
     GOLD.init().then(()=>{goldStatus();mapStatus();HSPR.load();});
     requestAnimationFrame(frame);

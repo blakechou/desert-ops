@@ -26,6 +26,9 @@ const TOUCH = {
       <div class="tb" id="tUse">使用<br><small>E</small></div>
       <div class="tb hide" id="tCar">上車<br><small>F</small></div>
       <div class="tb hide" id="tAir">空襲</div>
+      <div class="tb hide" id="tShove">推開</div>
+      <div class="tb hide" id="tLight">手電筒</div>
+      <div class="tb hide" id="tAdr">腎上<br>腺素</div>
       <div class="tb hide" id="tMed">補包<br><small>H</small></div>
       <div id="tTop"><div class="tb s" id="tBuy">購買</div><div class="tb s" id="tDrop">丟棄</div><div class="tb s" id="tRadio">無線電</div><div class="tb s" id="tChat">聊天</div><div class="tb s" id="tScore">計分</div><div class="tb s" id="tPause">Ⅱ</div></div>
       <div id="tSlots"></div>`;
@@ -58,6 +61,9 @@ const TOUCH = {
     btn('tCar', () => vehRequest());
     btn('tAir', () => warAirReq());
     btn('tMed', () => { if (P() && player.alive) warMedThrow(player); });
+    btn('tShove', () => { if (P() && player.alive) zmShoveKey(); });
+    btn('tLight', () => { if (P() && player.alive && isZm()) CINE.toggle(); });
+    btn('tAdr', () => { if (P() && player.alive) zxAdrKey(); });
     btn('tBuy', () => { if (!P()) return; if (islandMode()) { brShowMap(!BR.mapOpen); return; } RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); });
     btn('tDrop', () => { if (!P() || !player.alive) return; const w = curW(player); if (w && w.def.type !== 'knife') { if (NET.client) NET.send({ t: 'd', s: player.slot }); else dropWeapon(player, player.slot); } });
     btn('tRadio', () => { if (!P()) return; const n = RadioUI.open ? (RadioUI.open % 3) + 1 : 1; if (RadioUI.open === 3) RadioUI.close(); else RadioUI.show(n); });
@@ -166,7 +172,12 @@ const TOUCH = {
     if (show !== !this.el.classList.contains('hide')) { this.el.classList.toggle('hide', !show); if (!show) this.release(); }
     if (!show || !player) return;
     this.assistTick();
-    const alive = player.alive;
+    const alive = player.alive, zm = isZm(), w = curW(player), d = w && w.def;
+    // 屍潮求生:多出推開 / 手電筒 / 腎上腺素;「瞄準」只在真的有作用時出現 (狙擊槍開鏡、近戰直劈)
+    if (zm !== this.zm) { this.zm = zm; document.documentElement.classList.toggle('zmtouch', zm); for (const k of ['tShove', 'tLight']) $(k).classList.toggle('hide', !zm); }
+    const adr = zm && player.zAdr > 0, alt = !zm || (d && d.zoom === 'scope') ? '瞄準' : d && d.melee ? '重劈' : '';
+    if (adr !== this.adr) { this.adr = adr; $('tAdr').classList.toggle('hide', !adr); }
+    if (alt !== this.alt) { this.alt = alt; $('tAlt').style.visibility = alt ? '' : 'hidden'; if (alt) $('tAlt').textContent = alt; }
     this.el.classList.toggle('dead', !alive);
     if ((this.slotT -= 1) > 0) return; this.slotT = 10;
     const names = { 0: '主武器', 1: '手槍', 2: '刀', 3: '投擲', 4: player.weapons[4] && player.weapons[4].def.type === 'rpg' ? '火箭筒' : 'C4' };

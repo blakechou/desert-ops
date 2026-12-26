@@ -16,11 +16,11 @@ const CAST = {
         try { await this.one(n); break; } catch (e) { if (k === 3) console.warn('角色載入失敗', n, e); else await new Promise(r => setTimeout(r, 300 << k)); }
       }
     };
-    return this.job = Promise.all([work(), work(), work(), work()]);
+    return this.job = Promise.all(LITE ? [work(), work()] : [work(), work(), work(), work()]);
   },
   // 第一人稱的裸手與袖子 (手與袖子共用一張貼圖)
   async loadHand() {
-    const base = 'assets/cast/hand', q = '?v=' + this.V, img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + '_' + k + '.webp' + q; });
+    const base = 'assets/cast/hand', q = '?v=' + this.V, img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = (LITE ? base.replace('cast/', 'cast/sm/') : base) + '_' + k + '.webp' + q; });
     const [buf, color, normal, mask] = await Promise.all([fetch(base + '.bin' + q).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), img('c'), img('n'), img('m')]);
     const L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), at = 4 + L;
     const geo = d => {
@@ -34,8 +34,7 @@ const CAST = {
     // 手腕以上收進袖子裡,轉手腕時才不會穿出來
     { const P = hand.attributes.position; for (let i = 0; i < n; i++) { const z = P.getZ(i); if (z > .056) { const k = 1 - .5 * sst(.056, .080, z); P.setXYZ(i, P.getX(i) * k, -.012 + (P.getY(i) + .012) * k, Math.min(z, .084)); } } }
     const span = [this.span(hand), this.span(arm)]; arm.scale(1, 1, 1 / h.al);
-    const fit = im => { if (im.width <= 1024 || !matchMedia('(pointer: coarse)').matches) return im; const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 1024, 1024); return c; };
-    const tex = (im, srgb) => { const t = new THREE.Texture(fit(im)); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; t.needsUpdate = true; return t; }, T = { map: tex(color, 1), normal: tex(normal), mask: tex(mask) };
+    const tex = (im, srgb) => { const t = new THREE.Texture(im); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; t.needsUpdate = true; return t; }, T = { map: tex(color, 1), normal: tex(normal), mask: tex(mask) };
     this.data.hand = Object.assign({ span }, T); this.data.arm = Object.assign({ span: [span[1], span[1]] }, T);
     this.hand = { hand, arm, joints: h.joints, th: h.th };
   },
@@ -44,7 +43,7 @@ const CAST = {
   async one(n) {
     if (n === 'hand') return this.loadHand();
     const base = 'assets/cast/' + n, q = '?v=' + this.V;
-    const img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = base + '_' + k + '.webp' + q; });
+    const img = k => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = (LITE ? base.replace('cast/', 'cast/sm/') : base) + '_' + k + '.webp' + q; });
     const [buf, color, normal, mask] = await Promise.all([fetch(base + '.bin' + q).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), img('c'), img('n'), img('m')]);
     const L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), at = 4 + L;
     const T = { i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array }, g = r => new T[r[2]](buf, at + r[0], r[1]);
@@ -62,9 +61,7 @@ const CAST = {
     for (let i = 0; i < h.body.n; i++) { si[i * 4] = b[i * 2]; si[i * 4 + 1] = b[i * 2 + 1]; const s = w[i * 2] + w[i * 2 + 1] || 1; sw[i * 4] = w[i * 2] / s; sw[i * 4 + 1] = w[i * 2 + 1] / s; }
     body.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); body.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
     body.setAttribute('color', new THREE.BufferAttribute(new Float32Array(h.body.n * 3).fill(1), 3));   // 斷肢碎塊沿用同一組欄位
-    // 手機把 2048 的貼圖縮成一半,省記憶體
-    const fit = im => { if (im.width <= 1024 || !matchMedia('(pointer: coarse)').matches) return im; const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 1024, 1024); return c; };
-    const tex = (im, srgb) => { const t = new THREE.Texture(fit(im)); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
+    const tex = (im, srgb) => { const t = new THREE.Texture(im); if (srgb) t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true; return t; };
     this.data[n] = { head, body, map: tex(color, 1), normal: tex(normal), mask: tex(mask), span: [this.span(body), this.span(head)] };
   },
   // 近看才看得到的細節:RG 是皮膚毛孔與細紋、BA 是布料斜紋織法的法線 (可無縫拼貼)

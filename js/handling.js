@@ -11,7 +11,7 @@ const FOLEY = {
     this.loading = true;
     try {
       const res = await fetch('assets/handling-v1.mp3'); if (!res.ok) throw Error(res.status);
-      const all = await Snd.ctx.decodeAudioData(await res.arrayBuffer()), sr = all.sampleRate, src = all.getChannelData(0);
+      const all = await sndDecode(await res.arrayBuffer()), sr = all.sampleRate, src = all.getChannelData(0);
       for (const k in this.bank) Snd.buf[k] = this.bank[k].map(([at, len]) => {
         const i = Math.round(at * sr), n = Math.round((len + 0.02) * sr), b = Snd.ctx.createBuffer(1, n, sr); b.getChannelData(0).set(src.subarray(i, i + n)); return b;
       });

@@ -12,8 +12,8 @@ const Score = {
   // 先把檔案抓下來放著 (壓縮檔,很小);要播之前才解碼
   warm(k) { if (!this.raw[k]) { this.raw[k] = fetch('assets/music/' + SCORE_FILES[k]).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }); this.raw[k].catch(() => { this.raw[k] = null; }); } return this.raw[k]; },
   async load(k) {
-    if (this.buf[k] || this.busy[k] || !SCORE_FILES[k] || !Snd.ready || Date.now() < (this.retry[k] || 0)) return; this.busy[k] = 1;
-    try { this.buf[k] = await Snd.ctx.decodeAudioData((await this.warm(k)).slice(0)); } catch (e) { this.retry[k] = Date.now() + 15000; console.warn('配樂載入失敗', k, e); }
+    if (SAFE || this.buf[k] || this.busy[k] || !SCORE_FILES[k] || !Snd.ready || Date.now() < (this.retry[k] || 0)) return; this.busy[k] = 1;
+    try { this.buf[k] = await sndDecode((await this.warm(k)).slice(0)); } catch (e) { this.retry[k] = Date.now() + 15000; console.warn('配樂載入失敗', k, e); }
     this.busy[k] = 0;
   },
   // 解碼後每段佔 15~35 MB:只留正在播的和接下來要用的
@@ -30,9 +30,9 @@ const Score = {
     // 片頭只有幾秒,主題曲延續到開場後約 40 秒;屍潮來了或已經推進到第二個檢查點就讓給探索音樂
     if (ZM.cine) this.t0 = game.time;
     const intro = live && !ZM.cine && this.now === 'theme' && ZM.stage < 2 && !ZM.hordeOn && game.time - this.t0 < 38;
-    if (ZM.outro || !live) this.keep('ending'); else if (ZM.cine || intro) this.keep('theme', 'tense'); else if (last) this.keep('finale', 'ending'); else if (ZM.stage >= ZM.pts.length - 2) this.keep('tense', 'finale'); else this.keep('tense');
+    if (ZM.outro || !live) this.keep('ending'); else if (ZM.cine || intro) LITE ? this.keep('theme') : this.keep('theme', 'tense'); else if (last) LITE ? this.keep('finale') : this.keep('finale', 'ending'); else if (ZM.stage >= ZM.pts.length - 2) LITE ? this.keep('tense') : this.keep('tense', 'finale'); else this.keep('tense');
     this.set(ZM.outro ? 'ending' : ZM.cine || intro ? 'theme' : !live ? (this.now === 'ending' && ZM.win ? 'ending' : null) : last ? 'finale' : 'tense', live && ZM.hordeOn && !last ? 0.25 : intro ? 0.5 : 1);
   },
 };
 // 選單選到屍潮求生就先抓片頭和探索的音樂,開場才來得及
-setInterval(() => { if (Snd.ready && (isZm() || optVal('mode') === 'zm')) { Score.warm('theme'); Score.warm('tense'); if (isZm() && inGame()) { Score.warm('finale'); Score.warm('ending'); } } }, 1500);
+setInterval(() => { if (Snd.ready && (isZm() || optVal('mode') === 'zm')) { if (SAFE) return; Score.warm('theme'); Score.warm('tense'); if (isZm() && inGame()) { Score.warm('finale'); Score.warm('ending'); } } }, 1500);

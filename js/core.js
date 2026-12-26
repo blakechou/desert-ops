@@ -26,6 +26,23 @@ const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 function fwd(yaw, pitch, out = new V3()) { const cp = Math.cos(pitch); return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// 手機 / 平板:Safari 的網頁記憶體上限很低,圖片、音效都改用小一號的 (判斷方式與 touch.js 相同)
+const LITE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && !matchMedia('(pointer: fine)').matches) || /[?&]touch=1/.test(location.search);
+// 當機紀錄:每到一個階段就記下來,正常離開會清掉;下次開啟時還在 = 上次當掉 → 改用最省的設定
+const GUARD = {
+  bad: 0, last: '',
+  read() { try { const o = JSON.parse(localStorage.getItem('doRun') || 'null'); this.bad = +(localStorage.getItem('doBad') || 0); if (o && Date.now() - o.t < 6e5) { this.last = o.s; this.bad = Math.min(3, this.bad + 1); localStorage.setItem('doBad', this.bad); } localStorage.removeItem('doRun'); } catch (e) { /* 忽略 */ } },
+  mark(s) { this.cur = s; try { localStorage.setItem('doRun', JSON.stringify({ s, t: Date.now() })); } catch (e) { /* 忽略 */ } },
+  end() { try { localStorage.removeItem('doRun'); } catch (e) { /* 忽略 */ } },
+  ok() { this.bad = 0; try { localStorage.removeItem('doBad'); } catch (e) { /* 忽略 */ } }
+};
+if (LITE) { GUARD.read(); addEventListener('pagehide', () => GUARD.end()); document.addEventListener('visibilitychange', () => { if (document.hidden) GUARD.end(); else if (GUARD.cur) GUARD.mark(GUARD.cur); }); GUARD.mark('載入'); }
+const SAFE = LITE && GUARD.bad > 0;
+function liteImg(im, max) {   // 手機:大圖縮小後放掉原圖
+  if (!LITE || !im.width || im.width <= max) return im;
+  const c = document.createElement('canvas'); c.width = max; c.height = Math.max(1, Math.round(im.height * max / im.width)); const g = c.getContext('2d'); if (!g) return im;
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); im.onload = im.onerror = null; im.src = ''; return c;
+}
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // 可重現的亂數 (地圖裝飾每次載入都一樣)
 let _seed = 1337;
@@ -168,7 +185,7 @@ const hemi = new THREE.HemisphereLight(0xbcd2ec, 0xb08f62, 0.55);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffeeda, 2.7);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(LITE ? 1024 : 4096, LITE ? 1024 : 4096);
 Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 280 });
 sun.shadow.bias = -0.00025;
 sun.shadow.normalBias = 0.03;
@@ -182,9 +199,9 @@ function updateSun(c) {
 // 電腦版:跑不順時自動稍微降低 3D 畫面的解析度 (文字與介面不受影響),順了再升回來 (見 ui.js autoRes)
 const AUTORES = { q: '', lv: 0, steps: [1, 0.86, 0.74, 0.64], sum: 0, n: 0, bad: 0, good: 0, hold: 0, before: 0, upAt: -99 };
 function setQuality(q) {
-  const size = q === 'high' ? 4096 : q === 'low' ? 1024 : 2048;
+  const size = LITE ? 1024 : q === 'high' ? 4096 : q === 'low' ? 1024 : 2048;
   if (AUTORES.q !== q) { AUTORES.q = q; if (AUTORES.lv > 2 && typeof POST !== 'undefined') POST.aoOn = true; AUTORES.lv = 0; }
-  renderer.setPixelRatio(AUTORES.steps[AUTORES.lv] * (q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : q === 'low' ? Math.min(window.devicePixelRatio || 1, 2) * 0.5 : 1));
+  renderer.setPixelRatio(AUTORES.steps[AUTORES.lv] * (q === 'high' ? Math.min(window.devicePixelRatio || 1, 1.5) : q === 'low' ? Math.min(window.devicePixelRatio || 1, 2) * 0.5 : 1) * (SAFE ? 0.75 : 1));
   const cv = renderer.domElement; renderer.setSize(cv.clientWidth || innerWidth, cv.clientHeight || innerHeight, false);
   if (typeof POST !== 'undefined') { POST.hi = q === 'high'; POST.resize(); }
   if (sun.shadow.mapSize.x !== size) {

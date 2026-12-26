@@ -11,7 +11,7 @@ PHOTO.load = () => {
   const keys=Object.keys(src).length?Object.keys(src):['face_a','face_b','fabric_ct','fabric_t','fabric_vest','fabric_vest_tan',...Object.keys(PHOTO_SURF)];
   return Promise.all(keys.map(k => new Promise(res => {
     const im = new Image();
-    im.onload = () => { PHOTO.img[k] = im; res(); };
+    im.onload = () => { PHOTO.img[k] = liteImg(im, 512); res(); };
     im.onerror = () => res();
     im.src = src[k] || 'assets/jpg/'+k+'.jpg';
   })));
@@ -23,7 +23,8 @@ function photoPixels(k, w, h = w) {
   const im = PHOTO.img[k]; if (!im) return null;
   const c = makeCanvas(w, h), g = c.getContext('2d');
   g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
-  return (PHOTO.px[key] = g.getImageData(0, 0, w, h).data);
+  const d = g.getImageData(0, 0, w, h).data; if (LITE && w > 256) return d;   // 手機不留大張的像素
+  return (PHOTO.px[key] = d);
 }
 // 各材質的凹凸強度 / 粗糙度 / 金屬度
 const PHOTO_SURF = {

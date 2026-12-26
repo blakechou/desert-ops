@@ -516,7 +516,7 @@ function buildFar(def = {}) {
 }
 // 地面:接觸陰影 + 髒污 + 踩踏路徑
 function buildGroundOverlay() {
-  const big = MAP.maxX - MAP.minX > 200, W = big ? 2048 : 1024, H = W, X0 = MAP.minX - 3, Z0 = MAP.minZ - 3, SX = MAP.maxX - MAP.minX + 6, SZ = MAP.maxZ - MAP.minZ + 6, c = makeCanvas(W, H), g = c.getContext('2d');
+  const big = MAP.maxX - MAP.minX > 200, W = big && !LITE ? 2048 : 1024, H = W, X0 = MAP.minX - 3, Z0 = MAP.minZ - 3, SX = MAP.maxX - MAP.minX + 6, SZ = MAP.maxZ - MAP.minZ + 6, c = makeCanvas(W, H), g = c.getContext('2d');
   const tx = x => (x - X0) / SX * W, tz = z => (z - Z0) / SZ * H;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < (big ? 700 : 220); i++) {
