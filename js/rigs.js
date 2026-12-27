@@ -169,6 +169,9 @@ const RIG = {
   lens(k, m) {   // 燈塔稜鏡:黃銅架上的菲涅耳透鏡
     const M = RIG.m(), gl = ckFlat(0xc8e4e4, 0.1, 0.05, { key: 'fres', transparent: true, opacity: 0.5, side: THREE.DoubleSide }); ckCyl(k, 0.3, 0.34, 0.1, 'y', M.br, 0, 0.05, -0.6, 26); ckCyl(k, 0.09, 0.12, 0.86, 'y', M.br, 0, 0.5, -0.6, 20); ckCyl(k, 0.17, 0.17, 0.06, 'y', m, 0, 0.9, -0.6, 22); for (const s of [-1, 1]) ckMesh(k, new THREE.TorusGeometry(0.52, 0.03, 8, 40), M.br, 0, 1.62, -0.6 + s * 0.09); for (let i = 1; i < 6; i++) { const r = i * 0.09; ckMesh(k, new THREE.TorusGeometry(r, 0.03, 4, 34), gl, 0, 1.62, -0.6 + 0.03 * (5 - i) * 0.5); } ckMesh(k, new THREE.SphereGeometry(0.09, 16, 12), gl, 0, 1.62, -0.54); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; lb(k, 0.03, 0.03, 0.2, M.br, Math.cos(a) * 0.52, 1.62 + Math.sin(a) * 0.52, -0.6); } lb(k, 0.56, 0.12, 0.03, M.blk, 0, 0.8, -0.42); ckCyl(k, 0.035, 0.035, 0.24, 'z', M.br, 0, 1.08, -0.42, 12); return 0;
   },
+  mirror(k, m) {   // 定日鏡:立柱、方位齒盤、四片鏡面
+    const M = RIG.m(), gl = MATS.lsMirror || ckFlat(0xcfe0ea, 1, 0.05); ckCyl(k, 0.3, 0.36, 0.1, 'y', M.blk, 0, 0.05, -0.6, 24); ckCyl(k, 0.1, 0.13, 2.3, 'y', M.gray, 0, 1.2, -0.6, 18); ckCyl(k, 0.24, 0.24, 0.07, 'y', m, 0, 0.98, -0.6, 26); const h = new THREE.Group(); h.position.set(0, 2.7, -0.62); h.rotation.x = -0.6; k.add(h); for (const x of [-0.66, 0.66]) for (const y of [-0.5, 0.5]) { lb(h, 1.26, 0.94, 0.03, gl, x, y, 0.03); lb(h, 1.3, 0.98, 0.03, m, x, y, 0); } lb(h, 2.6, 0.08, 0.08, M.blk, 0, 0, -0.05); lb(h, 0.08, 2, 0.08, M.blk, 0, 0, -0.05); lb(k, 0.56, 0.12, 0.03, M.blk, 0, 0.8, -0.46); ckCyl(k, 0.035, 0.035, 0.3, 'z', M.st, 0, 1.25, -0.42, 12); return 0;
+  },
   hydro(k, m) {   // 水聽器:銅網話筒頭、方位盤
     const M = RIG.m(); ckCyl(k, 0.3, 0.32, 0.08, 'y', M.blk, 0, 0.04, -0.6, 26); ckCyl(k, 0.06, 0.08, 1.5, 'y', M.gray, 0, 0.8, -0.6, 18); ckCyl(k, 0.24, 0.24, 0.05, 'y', M.st, 0, 0.95, -0.6, 28); ckCyl(k, 0.09, 0.09, 0.1, 'y', m, 0, 1.03, -0.6, 20); ckCyl(k, 0.14, 0.14, 0.56, 'y', m, 0, 1.84, -0.6, 22); for (let i = 0; i < 7; i++) ckMesh(k, new THREE.TorusGeometry(0.145, 0.012, 6, 24), M.br, 0, 1.62 + i * 0.075, -0.6).rotation.x = Math.PI / 2; ckMesh(k, new THREE.SphereGeometry(0.14, 20, 10, 0, TAU, 0, Math.PI / 2), M.br, 0, 2.12, -0.6); RIG.pipe(k, [[0, 1.5, -0.7], [0.12, 1.0, -0.86], [0.1, 0.3, -0.86], [0.5, 0.04, -1.3]], 0.03, M.rub); lb(k, 0.56, 0.12, 0.03, M.blk, 0, 0.8, -0.5); ckCyl(k, 0.035, 0.035, 0.3, 'z', M.st, 0, 1.25, -0.42, 12); return 0;
   },
@@ -180,7 +183,7 @@ const RIG = {
 const RIG_AT = {
   camp: { 2: 'med', 5: 'gate', 11: 'rack' }, canal: { 10: 'gate', 12: 'flare' }, harbor: { 5: 'console', 6: 'freezer', 8: 'console' }, portcity: { 1: 'radio', 4: 'locker', 5: 'trafo', 7: 'phone' }, tunnel: { 3: 'gate', 8: 'phone' },
   aquarium: { 1: 'phone', 4: 'specimen', 7: 'console', 8: 'phone' }, ferry: { 4: 'freezer', 5: 'helm', 7: 'windlass' }, refinery: { 3: 'phone', 8: 'desk', 9: 'console', 12: 'flare' }, islet: { 1: 'bench', 2: 'radio', 9: 'siren' },
-  strait: { 2: 'desk', 3: 'gen', 4: 'console', 6: 'trafo', 7: 'field', 9: 'gate' }, yunling: { 2: 'bench', 4: 'console', 6: 'desk', 8: 'console', 9: 'gate' }, yunding: { 2: 'flight' }, jingcheng: { 2: 'bench' }, beian: { 2: 'desk' }, shenting: { 4: 'console', 9: 'specimen' },
+  strait: { 2: 'desk', 3: 'gen', 4: 'console', 6: 'trafo', 7: 'field', 9: 'gate' }, yunling: { 2: 'bench', 4: 'console', 6: 'desk', 8: 'console', 9: 'gate' }, yunding: { 2: 'flight' }, jingcheng: { 2: 'bench' }, beian: { 2: 'desk' }, shenting: { 4: 'console', 9: 'specimen' }, liusha: { 2: 'desk', 6: 'med', 8: 'desk', 10: 'console', 12: 'phone' },
 };
 const RIG_KIND = { key: 'desk', radio: 'radio', alarm: 'gate', bridge: 'console', cable: 'console', flood: 'console', truck: 'gate', boat: 'gate', train: 'phone', heli: 'flare' };
 function rigGroup(P, name, o) {
@@ -195,14 +198,14 @@ function rigActProp(P) {
 }
 // 需要同時操作的機關:崗位的樣子
 const RIG_CO = {
-  duo: { camp: 'key', canal: 'key', refinery: 'key', yunding: 'key', islet: 'scan', jingcheng: 'winch', beian: 'winch', shenting: 'winch' }, sync: { refinery: 'pump', yunling: 'turbine', yunding: 'lockbox', shenting: 'splice' },
-  relay: { refinery: ['gauges', 'valve'], jingcheng: ['book', 'fly'], beian: ['book', 'lens'], shenting: ['book', 'hydro'] }, sever: { refinery: 'feeder', shenting: 'feeder' },
+  duo: { camp: 'key', canal: 'key', refinery: 'key', yunding: 'key', islet: 'scan', jingcheng: 'winch', beian: 'winch', shenting: 'winch', liusha: 'winch' }, sync: { refinery: 'pump', liusha: 'pump', yunling: 'turbine', yunding: 'lockbox', shenting: 'splice' },
+  relay: { refinery: ['gauges', 'valve'], jingcheng: ['book', 'fly'], beian: ['book', 'lens'], shenting: ['book', 'hydro'], liusha: ['book', 'mirror'] }, sever: { refinery: 'feeder', shenting: 'feeder' },
 };
 function rigCoop(g, c, Z, i, lamp) {
   const M = RIG.m(), k = new THREE.Group(), T = (RIG_CO[Z.k] || {})[CUR_MAP], col = [null, M.red, M.yel, M.blu]; if (!T) return false; const n = Z.k === 'relay' ? T[i ? 1 : 0] : T;
   const h = RIG[n](k, n === 'gauges' || n === 'book' ? col.slice(1) : i && Z.k === 'relay' ? col[i] : n === 'winch' && CUR_MAP === 'jingcheng' ? { m: M.org, rope: 1 } : n === 'winch' && CUR_MAP === 'shenting' ? { m: M.yel } : {}); g.add(ckMerge(k));
   if (h) lb(g, 0.09, 0.05, 0.04, lamp, h[0], h[1], h[2]);
-  const at = { winch: [0, 0.92, -0.16, 0.42], pump: [0.24, 1.15, -0.38, 0.24], turbine: [0, 1.14, -0.32, 0.3], lockbox: [0.1, 1.12, -0.29, 0.17], splice: [0, 0.9, -0.26, 0.24], valve: [0, 1.24, -0.23, 0.34], fly: [0, 1.22, -0.44, 0.17], lens: [0, 1.08, -0.29, 0.2], hydro: [0, 1.25, -0.26, 0.24] }[n];
+  const at = { winch: [0, 0.92, -0.16, 0.42], pump: [0.24, 1.15, -0.38, 0.24], turbine: [0, 1.14, -0.32, 0.3], lockbox: [0.1, 1.12, -0.29, 0.17], splice: [0, 0.9, -0.26, 0.24], valve: [0, 1.24, -0.23, 0.34], fly: [0, 1.22, -0.44, 0.17], lens: [0, 1.08, -0.29, 0.2], hydro: [0, 1.25, -0.26, 0.24], mirror: [0, 1.25, -0.26, 0.24] }[n];
   if (at) { const w = c.wheel = campaignGroup(g, at[0], at[1], at[2]); w.add(RIG.wheel(at[3], Z.k === 'relay' && i ? col[i] : n === 'lens' ? M.br : M.red, n === 'lockbox' ? 2 : 3)); }
   if (Z.k === 'relay' && i) c.pips = [0, 1, 2, 3].map(j => lb(g, 0.09, 0.07, 0.02, lamp, -0.2 + j * 0.134, 0.8, n === 'valve' ? -0.34 : n === 'fly' ? -0.42 : n === 'lens' ? -0.4 : -0.48));
   return true;

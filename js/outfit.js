@@ -27,15 +27,18 @@ const FIT_LIST = {
   fisher: { n: '漁民', m: 'm1', shirt: [0.8, 0.62, 0.12], pants: [0.78, 0.6, 0.12], head: 'sou', hat: [0.8, 0.62, 0.12], gear: '' }, fisher2: { n: '漁民', m: 'm2', shirt: [0.2, 0.3, 0.3], pants: [0.16, 0.24, 0.2], head: 'beanie', hat: [0.42, 0.14, 0.1], gear: '' },
   drown: { n: '溺者', m: 'm2', shirt: [0.2, 0.28, 0.22], pants: [0.16, 0.22, 0.18], skin: 1, head: '', gear: 'life' },
   relic: { n: '古城的死者', m: 'm2', shirt: [0.42, 0.36, 0.25], pants: [0.36, 0.3, 0.2], skin: 2, head: 'circlet', hat: [0.42, 0.36, 0.2], gear: 'wrap' }, relic2: { n: '古城的守衛', m: 'm1', shirt: [0.33, 0.27, 0.19], pants: [0.3, 0.25, 0.17], skin: 2, head: 'bronze', hat: [0.3, 0.36, 0.25], gear: 'scale' },
+  dune: { n: '沙蘭居民', m: 'm1', shirt: [0.6, 0.53, 0.4], pants: [0.46, 0.4, 0.3], skin: 3, head: 'scarf', hat: [0.7, 0.62, 0.48], gear: '' }, dune2: { n: '沙蘭居民', m: 'm2', shirt: [0.3, 0.36, 0.4], pants: [0.42, 0.37, 0.28], skin: 3, head: 'scarf', hat: [0.34, 0.2, 0.16], gear: '' },
+  duneF: { n: '沙蘭居民', m: 'f1', shirt: [0.42, 0.22, 0.18], pants: [0.34, 0.27, 0.2], skin: 3, head: 'scarf', hat: [0.24, 0.36, 0.4], gear: '' },
+  waterman: { n: '送水員', m: 'm2', shirt: [0.2, 0.36, 0.48], pants: [0.4, 0.36, 0.28], skin: 3, head: 'cap', hat: [0.16, 0.3, 0.42], gear: 'vis', vis: [0.3, 0.62, 0.8] }, railman: { n: '鐵路工', m: 'm1', shirt: [0.42, 0.34, 0.22], pants: [0.3, 0.26, 0.2], skin: 3, head: 'hard', hat: [0.84, 0.6, 0.14], gear: 'vis', vis: [0.92, 0.44, 0.08] },
   black: { n: '黑衣市民', m: 'f1', shirt: [0.1, 0.1, 0.11], pants: [0.09, 0.09, 0.1], head: '', gear: '' },
   police: { base: 6 }, worker: { base: 1 }, walker: { base: 2 }, office: { base: 0 }, suit: { base: 7 }, nurse: { base: 3 },
 };
 {
-  const pl = c => ({ color: c, plain: true }), PALE = [0.5, 0.5, 0.46], BLUE = [0.42, 0.47, 0.5], HIDE = [0.3, 0.23, 0.16];
+  const pl = c => ({ color: c, plain: true }), PALE = [0.5, 0.5, 0.46], BLUE = [0.42, 0.47, 0.5], HIDE = [0.3, 0.23, 0.16], DRY = [0.44, 0.36, 0.26];
   let n = 0;
   for (const k in FIT_LIST) {
     const F = FIT_LIST[k]; if (F.base != null) { FIT.idx[k] = ZK.common.skins[F.base]; continue; }
-    const c = F.camo && FIT_CAMO[F.camo], sk = F.skin === 2 ? HIDE : F.skin ? BLUE : PALE, s = F.shirt || c[0], p = F.pants || c[0];
+    const c = F.camo && FIT_CAMO[F.camo], sk = F.skin === 3 ? DRY : F.skin === 2 ? HIDE : F.skin ? BLUE : PALE, s = F.shirt || c[0], p = F.pants || c[0];
     FIT.idx[k] = SKINS.T.length;
     SKINS.T.push({ zkind: 'common', face: 'zombie', head: 'none', noVest: true, gore: true, vest: [0.3, 0.3, 0.3], gear: [0.2, 0.18, 0.15], hair: [0.1, 0.09, 0.08], boots: [0.05, 0.05, 0.045], skin: sk, glove: sk, hat: sk,
       name: '殭屍 (' + F.n + ')', shirt: pl(s), pants: pl(p), portrait: n % 2 ? 'face_b' : 'face_a', stainSeed: 17 * n + 5, lip: n % 2 ? 30.5 / 42 : 27.5 / 42, cast: F.m, wear: F, wearK: k });
@@ -73,6 +76,7 @@ function fitHead(F) {
   } else if (F.head === 'hard') { dome(0.13, 0.15, 0.16, 0.15, 1.57); ring(0.137, 0.168, 0.148, 0.008, h); box(0.2, 0.012, 0.07, 0, 0.148, -0.18, h, 0.12); box(0.03, 0.02, 0.27, 0, 0.296, 0.012, h); }
   else if (F.head === 'cap') { dome(0.119, 0.115, 0.151, 0.175, 1.6); ring(0.12, 0.152, 0.172, 0.006, dk); box(0.16, 0.01, 0.095, 0, 0.17, -0.18, dk, 0.16); }
   else if (F.head === 'beanie') { dome(0.121, 0.135, 0.153, 0.16, 1.75); ring(0.122, 0.153, 0.15, 0.016, dk); }
+  else if (F.head === 'scarf') { dome(0.126, 0.145, 0.16, 0.15, 1.72); for (let i = 0; i < 3; i++) ring(0.126 - i * 0.006, 0.158 - i * 0.008, 0.155 + i * 0.026, 0.015, i % 2 ? dk : h); box(0.21, 0.24, 0.02, 0, 0.03, 0.135, h, -0.12); box(0.06, 0.3, 0.016, 0.1, -0.06, 0.1, dk, 0.1); }
   else if (F.head === 'hood') { dome(0.119, 0.15, 0.15, 0.14, 1.95); }
   else if (F.head === 'sailor') { dome(0.118, 0.075, 0.148, 0.2, 1.57); ring(0.121, 0.151, 0.205, 0.022, h); ring(0.123, 0.153, 0.18, 0.005, [0.1, 0.13, 0.24]); }
   else if (F.head === 'circlet') { ring(0.12, 0.152, 0.16, 0.009, h); dome(0.119, 0.12, 0.151, 0.165, 1.5, [0.3, 0.25, 0.17]); for (const s of [-1, 1]) box(0.05, 0.24, 0.012, s * 0.1, 0.06, 0.08, [0.36, 0.3, 0.2], 0.1); }

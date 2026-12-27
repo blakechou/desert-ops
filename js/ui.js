@@ -400,13 +400,13 @@ function updatePlayer(dt) {
     if (spd > 0) { const drop = Math.max(spd, 2.54) * 4 * dt, ns = Math.max(0, spd - drop) / spd; p.vel.x *= ns; p.vel.z *= ns; }
     accelerate(p, wx, wz, wl > 0 ? maxSpd : 0, 10, dt);
   } else accelerate(p, wx, wz, wl > 0 ? Math.min(maxSpd, 0.76) : 0, 10, dt);
-  if (keys.Space && p.onGround && !frozen && !busy && !down && !inVeh) { p.vel.y = JUMP_V; p.onGround = false; }
+  if (keys.Space && p.onGround && !lsStuck(p) && !frozen && !busy && !down && !inVeh) { p.vel.y = JUMP_V; p.onGround = false; }
   for (const o of actors) {
     if (o === p || !o.alive) continue;
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.8 && d > 0.001 && Math.abs(p.pos.y - o.pos.y) < 1.5) { p.vel.x += dx / d * (0.8 - d) * 60 * dt; p.vel.z += dz / d * (0.8 - d) * 60 * dt; }
   }
-  if (!inVeh) { if (bkOn()) bkMove(p, dt); else if (tcOn()) tcMove(p, dt); else moveActor(p, dt); }
+  if (!inVeh) { if (bkOn()) bkMove(p, dt); else if (tcOn()) tcMove(p, dt); else if (lsOn()) lsMove(p, dt); else moveActor(p, dt); }
   // 武器操作
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !cine && (!down || game.mode === 'zm')) {
@@ -478,6 +478,7 @@ function updatePlayer(dt) {
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && bkNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; bkUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && dqNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; dqUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && !p.zCan && tcNear(p) && !(zmActNear(p) || zmPuzNear(p))) { eEdge = false; tcUse(p); }
+  if (eEdge && game.mode === 'zm' && !useItem && !p.downed && lsNear(p)) { eEdge = false; lsUse(p); }
   if (eEdge && game.mode === 'zm' && !useItem && !p.downed && zmActNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zo' }); else zmActStart(p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCageNear(p)) { eEdge = false; if (NET.client) NET.send({ t: 'zcgo' }); else zmCageOpen(zmCageNear(p), p); }
   if (eEdge && game.mode === 'zm' && !useItem && zmCrateNear(p)) { eEdge = false; zmGrabStart(p, 'crate', zmCrateNear(p)); }
@@ -515,7 +516,7 @@ function updateWeaponState(a, dt) {
   if (w && w.def.rate && t - a.lastShot > w.def.rate + 0.06) a.accum = Math.max(0, a.accum - dt * (w.def.recover || 7));
   const rec = t - a.lastShot > 0.12 ? 7 : 2.2;
   a.punchP -= a.punchP * Math.min(1, dt * rec); a.punchY -= a.punchY * Math.min(1, dt * rec);
-  a.eyeH += ((a.crouch ? CROUCH_EYE : STAND_EYE) - a.eyeH) * Math.min(1, dt * 12);
+  a.eyeH += ((a.crouch ? CROUCH_EYE : STAND_EYE) - lsDip(a) - a.eyeH) * Math.min(1, dt * 12);
   if (a.flashT > 0) a.flashT -= dt;
   if (a !== player && !a.isHostage && !a.zkind && a.alive && a.onGround && !a.crouch && Math.hypot(a.vel.x, a.vel.z) > 4.2) {
     a.stepT -= dt;

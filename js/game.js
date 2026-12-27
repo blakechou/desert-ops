@@ -102,6 +102,7 @@ function moveActor(a, dt) {
   else if (CUR_MAP === 'somme') smMoveMod(a);
   else if (CUR_MAP === 'shenting') dqMoveMod(a, dt);
   else if (CUR_MAP === 'tuichao') tcMoveMod(a, dt);
+  else if (CUR_MAP === 'liusha') lsMoveMod(a, dt);
   const r = PR, h = a.height, step = a.onGround ? STEP : 0.02, vyBefore = a.vel.y, wasG = a.onGround;
   const nxT = a.pos.x + a.vel.x * dt, nzT = a.pos.z + a.vel.z * dt;
   const near = queryBoxes(Math.min(a.pos.x, nxT) - r - 0.2, Math.min(a.pos.z, nzT) - r - 0.2, Math.max(a.pos.x, nxT) + r + 0.2, Math.max(a.pos.z, nzT) + r + 0.2).slice();

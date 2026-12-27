@@ -274,6 +274,7 @@ const ZM_CH = {
 };
 ZM_CH[8] = ZM_CHAPTER_8;   // 設定在 refinery.js
 Object.assign(ZM_CH, ZM_PART2);   // 第九～十六章:設定在 part2.js;地圖與機制在各章自己的檔案
+Object.assign(ZM_CH, ZM_PART3);   // 第十七章起:設定在 part3.js
 ZM_CHAPTER_8.next = '9';
 const zmChOf = k => ZM_CH[k] || ZM_CH[1];
 const ZMC = { carry: null, room: null, arm: 0 };   // 跨章節延續:倖存者的裝備、第一章的地下掩體位置
@@ -628,6 +629,7 @@ function zmPuzBuild() {
       const k = new THREE.Group(); RIG.console(k); g.add(ckMerge(k));
       c.label=metroLabel(g,'02:'+c.d,2.1);
     } else if (Z.k === 'switch' && ancOn()) c.flame = ancBrazier(g);
+    else if (Z.k === 'switch' && lsOn()) lsThrow(g, c);
     else if (Z.k === 'switch') {
       const bk = new THREE.Group(); RIG.breaker(bk); g.add(ckMerge(bk));
       const pv = new THREE.Group(); pv.position.set(-0.08, 1.12, 0.13); g.add(pv); c.lever = pv;
@@ -897,6 +899,7 @@ function zmBuildProps() {
   else if(CUR_MAP==='beian')ZM.campaign=beianScene();
   else if(CUR_MAP==='shenting')ZM.campaign=shentingScene();
   else if(CUR_MAP==='tuichao')ZM.campaign=tuichaoScene();
+  else if(CUR_MAP==='liusha')ZM.campaign=liushaScene();
   else if(CUR_MAP==='canal')canalScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
@@ -1416,7 +1419,7 @@ function zmSpawnAt(z, P, rush) {
   z.deathT = 0; z.sched = []; z.target = null; z.targetVis = false; z.path = null; z.zst = rush ? 'chase' : 'idle'; z.zRush = !!rush; z.lp = 0; z.zPin = null;
   z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
-  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z); z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else dqRise(z); }
+  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z); z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else if (lsOn()) lsRise(z); else dqRise(z); }
   hdSpawn(z, rush || P.mud || P.sea != null);
   return true;
 }
@@ -1477,7 +1480,7 @@ function zmPickTarget(z) {
 function zmSees(z, s) { return los(z.pos.x, z.pos.y + 1.6 * (z.zScale || 1), z.pos.z, s.pos.x, s.pos.y + (s.crouch || s.downed ? 0.7 : 1.4), s.pos.z); }
 function zmThink(z) {
   if (zmCine()) return;
-  const t = game.time, tg = ydLure(z) || qtLure(z) || tcLure(z) || zmPickTarget(z);
+  const t = game.time, tg = ydLure(z) || qtLure(z) || tcLure(z) || lsLure(z) || zmPickTarget(z);
   if (!tg) { z.zst = 'idle'; z.target = null; return; }
   const d = Math.hypot(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z);
   if (z.zst !== 'chase') {
@@ -1546,7 +1549,7 @@ function zmZombie(z, dt) {
     } else if (keep < 0) { wx = -dx / d; wz = -dz / d; spd = K.run * 0.7; face = yawTo(dx, dz); }
     else if (keep > 0) { face = yawTo(dx, dz); wx = Math.cos(face) * Math.sin(t * 0.7 + z.zSeed); wz = -Math.sin(face) * Math.sin(t * 0.7 + z.zSeed); spd = 1.4; }
     else {
-      spd = zmRun(z) * (z.zMut ? 0.72 : 1) * bkSlow(z) * dqSlow(z) * tcSlow(z);
+      spd = zmRun(z) * (z.zMut ? 0.72 : 1) * bkSlow(z) * dqSlow(z) * tcSlow(z) * lsSlow(z);
       const wp = !z.direct && z.path && z.path[z.pathIdx];
       if (wp) {
         const ex = wp.x - z.pos.x, ez = wp.z - z.pos.z, ed = Math.hypot(ex, ez);
@@ -1907,7 +1910,7 @@ function zmAdvance(N, by) {
     if (zmEvac(N.kind) && N.kind === 'truck' && cvOn()) cvBoardStart();
     else if (zmEvac(N.kind)) { ZM.finT0 = t; ZM.finEnd = t + (N.kind === 'truck' && zmCh().parked ? (zmCh().bruteAt ? 32 : 42) + 4 * zmScale(zmN()) : zmD().fin + (N.kind === 'heli' || N.kind === 'truck' ? 30 : N.kind === 'train' ? 20 : 15)); ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'bridge') { ZM.finT0 = t; ZM.finEnd = t + zxBridgeSec(); ZM.hordeT = t + 3; ZM.hordeLeft += Math.round(zmD().horde * 1.6); ZM.hordeSpot = null; if (cvOn()) cvBridgeStart(); }
-    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t); dqAdvance(N, t); tcAdvance(N, t, by);
+    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t); dqAdvance(N, t); tcAdvance(N, t, by); lsAdvance(N, t);
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
     if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
@@ -2576,6 +2579,7 @@ function zmOutroStart() {
 function zmOutroCam(dt) {
   const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
   if (dqOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return dqOutroCam(O); }
+  if (lsOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return lsOutroCam(O); }
   if (tcOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return tcOutroCam(O); }
   const k = game.time - O.t0;
   if (k > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; }

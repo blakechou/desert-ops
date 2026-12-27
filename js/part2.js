@@ -318,7 +318,7 @@ const ZM_PART2 = {
     epi: ['01:26　深度計一公尺一公尺地往上爬。沒有人說話。那雙眼睛一直跟著，不遠也不近。', '「它不攻擊我們。」江予說。岑把罐子抱緊了一點。「它怕傷到這個。這是它的同伴，剩下的最後一塊。」', '海燕號的燈在頭頂慢慢變大。你把通訊紀錄又看了一遍：沙漠實驗室，座標在海岸線的盡頭。', '海面上，所有的船鐘同時響了一聲。'],
   },
   16: {
-    map: 'tuichao', wear: [['relic', 7], ['relic2', 5], ['drown', 4], ['sailor', 2], ['fisher', 1]], atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.84, next: null, tbc: true, mix: 'C..F.C..C',
+    map: 'tuichao', wear: [['relic', 7], ['relic2', 5], ['drown', 4], ['sailor', 2], ['fisher', 1]], atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.84, next: '17', mix: 'C..F.C..C',
     prev: '喪屍病毒，來自一隻遠古巨獸。你們帶著牠的樣體逃出深海實驗室，要去找沙漠裡的第三份。可是，牠的同伴一直跟在後面。',
     tag: '第十六章', name: '大退潮', start: '擱淺的海燕號', end: ['truck', '海燕號'], win: '海回來了',
     route: [['cp', '沉船墳場'], ['cp', '珊瑚礁谷'], ['duo', '沙瑪爾城門'], ['switch', '市集大道'], ['key', '海神殿'], ['sync', '鐘塔'], ['key', '沉沒的祭船'], ['alarm', '地下水宮'], ['key', '肋骨通道'], ['altar', '巨獸祭壇'], ['key', '祭壇中央'], ['cp', '海燕號旁的高地']],
