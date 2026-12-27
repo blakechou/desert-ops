@@ -1420,7 +1420,7 @@ function zmSpawnAt(z, P, rush) {
   z.deathT = 0; z.sched = []; z.target = null; z.targetVis = false; z.path = null; z.zst = rush ? 'chase' : 'idle'; z.zRush = !!rush; z.lp = 0; z.zPin = null;
   z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
-  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) { if (rlOn()) rlClimb(z, P.sea); else bkClimb(z); } z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else if (lsOn()) lsRise(z); else dqRise(z); }
+  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; z.zFire = 0; if (P.sea != null) { if (rlOn()) rlClimb(z, P.sea); else bkClimb(z); } z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else if (lsOn()) lsRise(z); else dqRise(z); }
   hdSpawn(z, rush || P.mud || P.sea != null);
   return true;
 }
@@ -1501,7 +1501,7 @@ function zmThink(z) {
 }
 function zmDmg(z) {
   const D = zmD();
-  return z.zkind === 'brute' ? Math.round(D.dmg * 7 + 4) : z.zkind === 'common' ? D.dmg * (rlBossA(z) ? 2.4 : 1) : Math.round(D.dmg * 1.5);
+  return z.zkind === 'brute' ? Math.round(D.dmg * 7 + 4) : z.zkind === 'common' ? D.dmg * (rlBossA(z) ? 2.4 : z.zFire ? 1.3 : 1) : Math.round(D.dmg * 1.5);
 }
 function zmZombie(z, dt) {
   const t = game.time, K = ZK[z.zkind];
@@ -1589,7 +1589,7 @@ function zmZombie(z, dt) {
   if (z.pos.y < -30) zmRecycle(z);
 }
 function zmRun(z) {
-  if (z.zCrawl) return ZV.crawler.run;
+  if (z.zCrawl) return ZV.crawler.run; if (z.zFire) return 5.6 + 0.5 * (z.zSeed % 1);   // 著火的:不顧一切往前衝
   const V = ZV[z.zBornVar || z.zVar]; if (V) return V.run * (0.95 + 0.1 * (z.zSeed % 1));
   return ZK[z.zkind].run * (z.zkind === 'common' ? 0.92 + 0.16 * (z.zSeed % 1) : 1);
 }
@@ -2046,7 +2046,7 @@ function zmOnKill(v, k) {
   }
   if (v.zkind === 'bloater') zmBileHost(v);
   if (v.zkind === 'spitter') zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.8, 4);
-  if (v.zVar === 'burnt') zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.5, 5, false, 1);
+  if (v.zVar === 'burnt' || v.zFire) zmPoolAdd(v.pos.x, v.pos.y, v.pos.z, 1.5, 5, false, 1);
   if (v.zkind === 'shocker') { zmShockBlast(v, 4.5, 10); zmShockFx(v, 2); NET.ev({ t: 'zsh', i: v.nid, d: 2 }); }
   if (v.zkind === 'brute' && !v.zMut) { HUD.center('', '巨屍倒下了!', 3, '#ffd27a'); NET.ev({ t: 'hi', s: '巨屍倒下了!', d: 3 }); }
   zxOnKill(v, k);

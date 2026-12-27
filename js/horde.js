@@ -98,6 +98,9 @@ function hdAnim(a, u) {
     if (n === 2) { u.head.rotation.z += 0.5; u.head.rotation.x += 0.12; }
     if (n === 5) { const j = sst(0.8, 1, Math.sin(t * 2.3 + sd)) * Math.sin(t * 34); u.spine.rotation.z += 0.09 * j; u.head.rotation.y += 0.4 * j; }
   }
+  if (a.zFire && a.alive && !a.zCrawl && t - a.zAtkAt > 0.6) {   // 渾身是火:張著手亂揮、頭往後仰
+    const w = Math.sin(t * 11 + sd), v = Math.sin(t * 13.7 + sd * 2); hdArm(u, 0, -0.42 - 0.12 * w, 0.12 + 0.22 * v, -0.26 + 0.16 * w); hdArm(u, 1, 0.42 + 0.12 * v, 0.16 - 0.22 * w, -0.24 - 0.16 * v); u.head.rotation.x += 0.3 + 0.12 * w; u.head.rotation.z += 0.25 * v; u.spine.rotation.z += 0.12 * w;
+  }
   if (a.zVar === 'burnt' && nearCam(a.pos, 24) && Math.random() < 0.22) {
     const p = HD_H.set(a.pos.x + rand(-0.22, 0.22), a.pos.y + rand(0.5, 1.6), a.pos.z + rand(-0.22, 0.22));
     if (Math.random() < 0.5) PS.fire.spawn(p, new V3(rand(-0.3, 0.3), rand(0.5, 1.3), rand(-0.3, 0.3)), [1, 0.42, 0.1], rand(0.4, 0.9), 0.05, 0.015, 1, 0, 0.5);

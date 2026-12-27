@@ -18,27 +18,28 @@ const rlStep = (x, z) => { if (Math.abs(z) < 1.3) for (const [a, d] of RL_ST) { 
 const rlTopX = x => RL_TOP.some(r => x >= r[0] && x <= r[1]);
 const rlBase = (x, z) => rlStep(x, z) || (Math.abs(z) < 2.8 && rlTopX(x) ? RL_R : RL_F);
 const RL_ST0 = { x1: rlC('coachC').x1 - 12, x2: rlC('coachC').x2 + 12, z2: 24, cx: (rlC('coachC').x1 + rlC('coachC').x2) / 2 };   // 第七號水井站
+const RL_RD = { x: RL_ST0.cx + 4, w: 9.4, z2: 64, bus: 44 };   // 站門外的公路:中心 x、半寬、盡頭、翻倒的公車
 const RL_SD = [rlC('coachC').x1 + 5, rlC('coachC').x1 + 17];                                                             // 客車側門的中心 (開向月台)
 const rlOff = (k, d) => (d < 0 ? rlC(k).x2 : rlC(k).x1) + d;
 // 走到這裡之前,至少要完成第幾個目標
 function rlNeed(x, z) {
-  if (z > 2.8) return 6; if (x > rlC('loco').x1 - 1) return 10; if (x > RL_ST[2][0] - 0.4) return 9; if (x > rlC('med').x1 - 1) return 8; if (x > rlC('coachC').x1 - 1) return 5; if (x > RL_ST[0][0] - 0.4) return 3; if (x > rlC('sleep').x1 - 1) return 2; return 0;
+  if (z > 24.3) return 7; if (z > 2.8) return 6; if (x > rlC('loco').x1 - 1) return 11; if (x > RL_ST[2][0] - 0.4) return 10; if (x > rlC('med').x1 - 1) return 9; if (x > rlC('coachC').x1 - 1) return 5; if (x > RL_ST[0][0] - 0.4) return 3; if (x > rlC('sleep').x1 - 1) return 2; return 0;
 }
 const rlDead = (C, x) => (C.i * 7 + Math.round((x - C.x1) / 5) * 5) % 3 === 0;   // 壞掉的燈管
-const RLX = { doors: [], stn: [], win: {}, seat: {} };   // win 可以爬進來的窗、seat 坐得到人的椅子 (蓋車廂時記下來)
+const RLX = { doors: [], stn: [], gate: [], win: {}, seat: {} };   // win 可以爬進來的窗、seat 坐得到人的椅子 (蓋車廂時記下來)
 
 {
   const c = rlC, E = c('crew');
   MAPDEFS.lieche = {
     name: '末班列車', sub: '開往沙漠的補給列車', zmOnly: true, navStep: 1, navBase: (x, z) => rlBase(x, z),
-    walk: [[0, -3, RL_LEN, 3], [RL_ST0.x1, 3, RL_ST0.x2, RL_ST0.z2]],
-    layout: { x0: -40, z0: -44, w: RL_LEN + 80, h: 88, sx: [0, 80, 160, 240, 320], sz: [-3, 3] },
-    bounds: { minX: -36, maxX: RL_LEN + 36, minZ: -40, maxZ: 40 },
+    walk: [[0, -3, RL_LEN, 3], [RL_ST0.x1, 3, RL_ST0.x2, RL_ST0.z2], [RL_RD.x - 9, RL_ST0.z2, RL_RD.x + 9, RL_RD.z2]],
+    layout: { x0: -40, z0: -44, w: RL_LEN + 80, h: 126, sx: [0, 80, 160, 240, 320], sz: [-3, 3] },
+    bounds: { minX: -36, maxX: RL_LEN + 36, minZ: -40, maxZ: 78 },
     blockH: () => { BLOCK_Y = -60; return 0.05; },
     sites: { A: { x1: 20, z1: -3, x2: 60, z2: 3, plant: [40, 0] }, B: { x1: c('gen').x1, z1: -3, x2: c('gen').x2, z2: 3, plant: [c('gen').x1 + 12, 0] } },
     spawn: { T: { x: 5, z: 0 }, CT: { x: E.x1 + 12, z: 0 } }, hostages: [], hostageRoom: [5, 0], rescue: { x: 5, z: 0, r: 8 },
     pts: { tsp: [5, 0], ctsp: [E.x1 + 12, 0], A: [40, 0], B: [c('gen').x1 + 12, 0] },
-    zmRoute: [[5, 0], [c('coachB').x1 + 12, 0], [c('diner').x1 + 14, -1], [c('sleep').x2 - 7, 1], [c('bag').x1 + 15, 0], [c('gen').x1 + 12, 0], [RL_ST0.cx, 12], [RL_ST0.cx + 4, 21], [c('coachC').x2 - 2, 0], [c('med').x1 + 14, 0], [E.x1 + 12, 0], [c('loco').x2 - 4, 1]],
+    zmRoute: [[5, 0], [c('coachB').x1 + 12, 0], [c('diner').x1 + 14, -1], [c('sleep').x2 - 7, 1], [c('bag').x1 + 15, 0], [c('gen').x1 + 12, 0], [RL_ST0.cx, 12], [RL_ST0.cx + 4, 21], [RL_RD.x + 2, 57], [c('coachC').x2 - 2, 0], [c('med').x1 + 14, 0], [E.x1 + 12, 0], [c('loco').x2 - 4, 1]],
     zmTruck: { E: [E.x2 - 5, 0] },
     zmSpot: { key: [[c('diner').x1 + 14, 1.55], [RL_ST0.cx + 4, 23], [c('coachC').x2 - 1.2, 1.7], [c('med').x1 + 14, -1.9], [c('loco').x2 - 2.6, 1.6]], truck: [E.x2 - 1.1, -0.9] },
     zmCoop: { duo: [[c('sleep').x2 - 6.4, 2], [c('sleep').x1 + 11.6, -1]], sync: [[c('gen').x1 + 5, 1], [c('gen').x1 + 12, -1], [c('gen').x1 + 19, 1]] },
@@ -48,7 +49,7 @@ const RLX = { doors: [], stn: [], win: {}, seat: {} };   // win 可以爬進來�
     },
     zmGates: [
       { r: [c('sleep').x1 - 0.02, 0.2, c('sleep').x1 + 0.2, 1.8, 2.2], y: RL_F, at: 2, mat: 'rlDoor' }, { r: [RL_ST[0][0] - 0.5, -1.3, RL_ST[0][0] - 0.3, 1.3, 2.75], y: RL_F, at: 3, mat: 'rlDoor' }, { r: [c('coachC').x1 - 0.02, 0.2, c('coachC').x1 + 0.2, 1.8, 2.2], y: RL_F, at: 5, mat: 'rlDoor' },
-      { r: [c('med').x1 - 0.02, -1.8, c('med').x1 + 0.2, -0.2, 2.2], y: RL_F, at: 8, mat: 'rlDoor' }, { r: [RL_ST[2][0] - 0.5, -1.3, RL_ST[2][0] - 0.3, 1.3, 2.75], y: RL_F, at: 9, mat: 'rlDoor' }, { r: [c('loco').x1 - 0.02, 0.2, c('loco').x1 + 0.2, 1.8, 2.2], y: RL_F, at: 10, mat: 'rlDoor' },
+      { r: [c('med').x1 - 0.02, -1.8, c('med').x1 + 0.2, -0.2, 2.2], y: RL_F, at: 9, mat: 'rlDoor' }, { r: [RL_ST[2][0] - 0.5, -1.3, RL_ST[2][0] - 0.3, 1.3, 2.75], y: RL_F, at: 10, mat: 'rlDoor' }, { r: [c('loco').x1 - 0.02, 0.2, c('loco').x1 + 0.2, 1.8, 2.2], y: RL_F, at: 11, mat: 'rlDoor' },
     ],
     zmSpawnBlock: n => rlSpawnBlock(n), zmLocked: () => false, zmBarrels: [],
     zmCinePan: [[RL_LEN + 30, 5, 24], [RL_LEN * 0.55, 9.5, 25], [24, 3, 0], [RL_LEN - 14, 2.4, 0]],
@@ -226,8 +227,8 @@ function rlCar(C, g, out) { const M = MATS, p = rlPen(g, out); RL_BUILD[C.k](p, 
 // 第七號水井站:月台、候車亭、水塔、圍牆與站門
 function rlStation(g, out) {
   const M = MATS, p = rlPen(g, out), S = RL_ST0, F = RL_F, f = rlRnd(77), cx = S.cx, gx = cx + 4;
-  p.s(S.x1, -0.4, RL_O, S.x2, F, S.z2 + 0.6, M.rlConc, 'concrete', 3); p.v(S.x1, F, RL_O + 0.02, S.x2, F + 0.012, RL_O + 0.32, M.rlYel, 1); p.v(gx - 5, -0.4, S.z2 + 0.6, gx + 5, F, S.z2 + 9, M.rlConc, 3);
-  const wall = (x1, z1, x2, z2, h = 3.4) => p.s(x1, F, z1, x2, F + h, z2, M.rlConc, 'concrete', 3); wall(S.x1, S.z2, gx - 2.4, S.z2 + 0.4); wall(gx + 2.4, S.z2, S.x2, S.z2 + 0.4); wall(S.x1 - 0.4, 3.4, S.x1, S.z2 + 0.4, 2.6); wall(S.x2, 3.4, S.x2 + 0.4, S.z2 + 0.4, 2.6); p.box(gx - 2.4, F, S.z2, gx + 2.4, F + 3.4, S.z2 + 0.4, 'container'); wall(gx - 2.9, S.z2 - 0.2, gx - 2.4, S.z2 + 0.6, 4); wall(gx + 2.4, S.z2 - 0.2, gx + 2.9, S.z2 + 0.6, 4); p.v(gx - 2.9, F + 4, S.z2 - 0.2, gx + 2.9, F + 4.5, S.z2 + 0.6, M.rlConc, 3); p.face(gx, F + 4.25, S.z2 - 0.22, 4, 0.42, Math.PI, rlSign('gate', 640, 72, [['出站　沙漠公路', 320, 38, 44]], '#26343a'));
+  p.s(S.x1, -0.4, RL_O, S.x2, F, S.z2 + 0.6, M.rlConc, 'concrete', 3); p.v(S.x1, F, RL_O + 0.02, S.x2, F + 0.012, RL_O + 0.32, M.rlYel, 1);
+  const wall = (x1, z1, x2, z2, h = 3.4) => p.s(x1, F, z1, x2, F + h, z2, M.rlConc, 'concrete', 3); wall(S.x1, S.z2, gx - 2.4, S.z2 + 0.4); wall(gx + 2.4, S.z2, S.x2, S.z2 + 0.4); wall(S.x1 - 0.4, 3.4, S.x1, S.z2 + 0.4, 2.6); wall(S.x2, 3.4, S.x2 + 0.4, S.z2 + 0.4, 2.6); wall(gx - 2.9, S.z2 - 0.2, gx - 2.4, S.z2 + 0.6, 4); wall(gx + 2.4, S.z2 - 0.2, gx + 2.9, S.z2 + 0.6, 4); p.v(gx - 2.9, F + 4, S.z2 - 0.2, gx + 2.9, F + 4.5, S.z2 + 0.6, M.rlConc, 3); p.face(gx, F + 4.25, S.z2 - 0.22, 4, 0.42, Math.PI, rlSign('gate', 640, 72, [['出站　沙漠公路', 320, 38, 44]], '#26343a'));
   for (const x of [S.x1, S.x2 - 0.1]) for (const z of [2.75, 3.3]) p.rod([x, F, z], [x, F + 1.2, z], 0.03, M.rlYel);
   // 候車亭
   const a = cx - 17, b = cx - 7; for (const [x, z] of [[a, 9], [b, 9], [a, 15], [b, 15]]) p.s(x - 0.15, F, z - 0.15, x + 0.15, F + 3, z + 0.15, M.rlRust, 'container', 1); p.s(a - 0.6, F + 3, 8.4, b + 0.6, F + 3.18, 15.6, M.rlRoof, 'container', 3); wall(a, 15, b, 15.2, 3); p.s(a + 1, F, 14, b - 1, F + 0.46, 14.6, M.rlWood, 'wood', 1); p.face((a + b) / 2, F + 1.8, 14.98, 3.6, 1.5, Math.PI, rlSign('time', 640, 270, [['第七號水井站', 320, 46, 50, '#ffd27a'], ['停車七分鐘　加水', 320, 116, 38], ['下一站　沙漠中央站', 320, 172, 38], ['乘客請勿下車', 320, 230, 38, '#ff9a7a']], '#26343a'));
@@ -235,6 +236,31 @@ function rlStation(g, out) {
   const w = cx + 15; for (const [q, r] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) { p.rod([w + q, F, 12 + r], [w + q * 0.8, F + 6, 12 + r * 0.8], 0.14, M.rlRust); p.box(w + q - 0.2, F, 12 + r - 0.2, w + q + 0.2, F + 3, 12 + r + 0.2, 'container'); } p.c(2.3, 3, 'y', M.rlRust, w, F + 7.5, 12, 26); p.c(0.16, 6, 'y', M.rlSt, w, F + 3, 12, 12); p.rod([w, F + 6.2, 12], [w - 3, F + 5.2, 3.6], 0.13, M.rlSt);
   for (const [x, z, h] of [[-3, 7.4, 1], [-1.8, 7.6, 0.8], [6.4, 13.4, 1.1], [7.8, 13.2, 1.1], [7.1, 14.6, 0.9], [-4, 19, 1], [12, 19.4, 1.2], [18, 6.6, 1]]) p.s(cx + x - 0.6, F, z - 0.55, cx + x + 0.6, F + h, z + 0.55, M.rlWood, 'wood', 1.2); for (let i = 0; i < 9; i++) { const x = cx - 20 + (i % 5) * 0.7, z = 19 + (i / 5 | 0) * 0.7; p.c(0.3, 0.9, 'y', i % 2 ? M.rlBlu : M.rlSeat2, x, F + 0.45, z, 18); p.box(x - 0.3, F, z - 0.3, x + 0.3, F + 0.9, z + 0.3, 'container'); }
   for (const x of [-19, 19]) for (const z of [3.6, 21.6]) { p.rod([cx + x, F, z], [cx + x, F + 5, z], 0.07, M.rlDark); p.b(0.7, 0.16, 0.4, ckLit(0xffb868, 1.4), cx + x, F + 5, z); p.box(cx + x - 0.12, F, z - 0.12, cx + x + 0.12, F + 3, z + 0.12, 'container'); } for (let i = 0; i < 6; i++) { const s = f(1.2, 2.8); p.face(cx + f(-18, 18), F + 0.014 + i * 0.001, f(5, 21), s * 1.4, s, 0, M.rlBlood, -Math.PI / 2); }
+  rlRoad(p, M, f);
+}
+// 站門外:一條燒過的街,一台翻倒的公車擋住視線;繞過去才看到路斷了
+function rlRoad(p, M, f) {
+  const F = RL_F, { x: gx, w: W, z2: Z, bus: B } = RL_RD, z0 = RL_ST0.z2 + 0.6, wall = (x1, z1, x2, z2, h, m = M.rlConc) => p.s(x1, F, z1, x2, F + h, z2, m, 'concrete', 3);
+  p.s(gx - W - 6, -0.4, z0, gx + W + 6, F, Z - 2, M.rlConc, 'concrete', 3); p.v(gx - 4.6, F, z0, gx + 4.6, F + 0.012, Z - 3, M.rlDark, 6);
+  for (let z = z0 + 2; z < Z - 5; z += 4) p.v(gx - 0.09, F + 0.012, z, gx + 0.09, F + 0.022, z + 1.9, M.rlPaper);
+  // 兩邊的房子:燒空的一樓店面,門窗只剩黑洞,屋頂塌了
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const a = z0 + i * 6.2, b = a + 5.9, h = [4.6, 3.4, 5.2, 2.7][(i + (s > 0 ? 2 : 0)) % 4], x = gx + s * W, x1 = Math.min(x, x + s * 0.4), x2 = Math.max(x, x + s * 0.4), d = a + 1.1, e = a + 2.5, k = a + 3.4, q = a + 5.1, bk = x + s * 2.6;
+    wall(x1, a, x2, d, h); wall(x1, e, x2, k, h); wall(x1, q, x2, b, h); wall(x1, k, x2, q, 1); p.v(x1, F + 2.3, d, x2, F + h, q, M.rlConc, 3); p.box(x1 - 0.1, F, d, x2 + 0.1, F + 3, q, 'concrete');
+    p.v(Math.min(bk, bk + s * 0.2), F, a, Math.max(bk, bk + s * 0.2), F + h * 0.8, b, M.rlDark, 3); for (const z of [a, b - 0.2]) p.v(Math.min(x, x + s * 5), F, z, Math.max(x, x + s * 5), F + h - 0.4, z + 0.2, M.rlConc, 3);
+    for (let n = 0; n < 4; n++) p.rod([x + s * f(0, 1), F + h + f(-0.6, 0.2), a + f(0.4, 5)], [x + s * f(2, 5), F + f(0.6, 3), a + f(0.4, 5)], 0.09, M.rlDark);
+    p.face(x - s * 0.02, F + 2.75, (d + q) / 2, 3.4, 0.6, -s * Math.PI / 2, rlSign('shop' + (s > 0 ? i + 4 : i), 384, 68, [[['水站宿舍', '修車', '雜貨', '旅客休息室', '診所', '茶館', '五金', '轉運行'][s > 0 ? i + 4 : i], 192, 36, 44]], ['#3a2a20', '#26343a', '#402820'][i % 3]));
+  }
+  // 房子後面到盡頭:矮護欄 (外面就是火)
+  const ze = z0 + 4 * 6.2 - 0.3; for (const s of [-1, 1]) { const x = gx + s * W; p.v(x - 0.18, F, ze, x + 0.18, F + 0.85, Z - 2.4, M.rlConc, 2); p.box(x - 0.2, F, ze, x + 0.2, F + 3.4, Z - 2, 'concrete'); } p.box(gx - W, F, Z - 2.9, gx + W, F + 3.4, Z - 2.5, 'concrete');
+  for (let i = 0; i < 7; i++) { const x = gx - W + 1.3 + i * 2.7, q = p.b(2.5, 0.5, f(1.4, 3), M.rlConc, x, F - 0.45 - f(0, 0.5), Z - 1.4 + f(-0.3, 0.6), f(-0.2, 0.2), f(-0.12, 0.12)); if (q) q.rotation.x = f(0.25, 0.7); }   // 斷掉的路面
+  // 翻倒的公車:只剩右邊一個缺口
+  { const a = gx - W + 0.3, b = gx + 4.4, y = F + 2.5; p.s(a, F + 0.05, B, b, y, B + 2.9, M.rlExt, 'container', 3); p.v(a - 0.02, F + 1.8, B + 0.7, b + 0.02, F + 2.15, B + 2.92, M.rlBlu); p.v(a + 0.1, F + 0.15, B - 0.05, b - 0.1, y - 0.1, B, M.rlDark); for (let i = 0; i < 7; i++) p.v(a + 0.9 + i * 1.9, F + 0.2, B - 0.12, a + 1.02 + i * 1.9, y - 0.15, B - 0.04, M.rlSt); p.c(0.34, 1.9, 'x', M.rlRust, (a + b) / 2 + 1, F + 0.62, B - 0.25, 16); p.rod([a + 3, F + 1.95, B - 0.2], [b - 0.2, F + 1.95, B - 0.2], 0.07, M.rlRust); p.v(b, F + 0.35, B + 0.9, b + 0.03, y - 0.3, B + 2, M.rlGlass); for (const u of [F + 0.5, F + 2]) p.v(b, u, B + 0.35, b + 0.06, u + 0.22, B + 0.6, M.rlPaper); for (let i = 0; i < 6; i++) p.v(a + 1 + i * 2.1, y, B + 0.5, a + 2.6 + i * 2.1, y + 0.02, B + 1.5, M.rlDark); for (const x of [a + 2.4, b - 2.6]) for (const u of [F + 0.6, F + 2]) { p.c(0.52, 0.3, 'z', M.rlDark, x, u, B - 0.16, 20); p.c(0.22, 0.32, 'z', M.rlSt, x, u, B - 0.18, 14); } p.rod([a + 2.4, F + 1.3, B - 0.1], [b - 2.6, F + 1.3, B - 0.1], 0.1, M.rlSt); }
+  // 燒掉的車、散落的行李、封路的拒馬
+  for (const [x, z, r] of [[gx - 5.6, 32.6, 0.2], [gx + 5.8, 37.4, -0.3], [gx - 4.6, 53, 0.5]]) { p.b(4.1, 0.62, 1.8, M.rlDark, x, F + 0.62, z, r); p.b(2, 0.6, 1.6, M.rlRust, x - 0.2, F + 1.2, z, r); p.box(x - 1.9, F, z - 1.1, x + 1.9, F + 1.4, z + 1.1, 'container'); for (const q of [-1.3, 1.3]) for (const w of [-0.85, 0.85]) p.c(0.33, 0.2, 'z', M.rlDark, x + q * Math.cos(r) + w * Math.sin(r), F + 0.33, z - q * Math.sin(r) + w * Math.cos(r), 14); }
+  for (let i = 0; i < 16; i++) p.b(f(0.35, 0.75), f(0.2, 0.45), f(0.3, 0.5), [M.rlWood, M.rlSeat2, M.rlGrn, M.rlBlu][i % 4], gx + f(-7.5, 7.5), F + 0.16, f(27, 60), f(0, 3)); for (let i = 0; i < 9; i++) { const s = f(1.4, 3); p.face(gx + f(-6, 7), F + 0.026 + i * 0.001, f(27, 60), s * 1.3, s, 0, M.rlBlood, -Math.PI / 2); }
+  for (const x of [gx + 5.4, gx + 7.9]) { p.b(2, 0.22, 0.06, M.rlYel, x, F + 0.95, 49.6, 0.1); for (const q of [-0.8, 0.8]) p.rod([x + q, F, 49.3], [x + q, F + 1.1, 49.7], 0.03, M.rlDark); }
+  for (const s of [-1, 1]) { p.rod([gx + s * 3.4, F, 60], [gx + s * 3.4, F + 4.2, 60], 0.08, M.rlSt); } p.v(gx - 4, F + 3, 59.94, gx + 4, F + 4.6, 60.04, M.rlDark); p.face(gx, F + 3.8, 59.92, 7.9, 1.5, Math.PI, rlSign('road', 1024, 194, [['沙漠公路', 512, 58, 64, '#ffd27a'], ['沙蘭港 212 公里　← 　前方道路封閉', 512, 140, 46]], '#1f3a34'));
 }
 // 終點站 (只在結尾出現):原點在止衝擋,車從 -x 撞進來
 function rlTerminal(g) {
@@ -244,5 +270,6 @@ function rlTerminal(g) {
 }
 function buildLieche() {
   BLOCK_Y = 0; rlMats(); RLX.doors = []; RLX.stn = []; const L = []; for (const C of RL_CAR) rlCar(C, null, L); boxes.push(...L); rlStation(null, RLX.stn); boxes.push(...RLX.stn);
+  RLX.gate = [{ min: { x: RL_RD.x - 2.4, y: RL_F, z: RL_ST0.z2 }, max: { x: RL_RD.x + 2.4, y: RL_F + 3.4, z: RL_ST0.z2 + 0.4 }, mat: 'container' }];   // 站門:打開以前擋著 (尋路時當作通的)
   for (const x of RL_SD) RLX.doors.push({ min: { x: x - 1.1, y: RL_F, z: RL_W }, max: { x: x + 1.1, y: RL_F + 2.2, z: RL_O }, mat: 'container' });
 }

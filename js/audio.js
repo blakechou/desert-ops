@@ -440,7 +440,7 @@ const HordeMusic={
   buffer:null, playing:null, loading:false, retryAt:0,
   file:'',
   // 第三部 (第十七章起) 有自己的一首;換章節時把上一首丟掉,不要同時佔兩份記憶體
-  want(){return typeof game!=='undefined' && parseInt(game.zmCh)>=17?'assets/horde-p3-v1.mp3':'assets/horde-v7.mp3';},
+  want(){return typeof game!=='undefined' && parseInt(game.zmCh)>=17?'assets/horde-p3-v2.mp3':'assets/horde-v7.mp3';},
   async prepare(){
     const f=this.want();if(this.file!==f){if(this.playing)this.set(false);this.buffer=null;this.file=f;this.retryAt=0;}
     if(this.buffer || this.loading || !Snd.ready || Date.now()<this.retryAt)return;
@@ -476,7 +476,7 @@ const HordeMusic={
       split.connect(strings,1); strings.connect(volume);
       strings.gain.value=.90;
       volume.gain.setValueAtTime(0,t);
-      volume.gain.linearRampToValueAtTime(.2,t+.025);
+      volume.gain.linearRampToValueAtTime(this.file.includes('-p3-')?.3:.2,t+.025);
       volume.connect(Snd.master);
       source.onended=()=>{for(const node of [source,split,strings,volume])node.disconnect();};
       source.start(t);
