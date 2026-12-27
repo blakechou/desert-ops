@@ -14,7 +14,7 @@ const Dread = (() => {
   const DOWN = new THREE.Vector3(0, -1, 0);
   const PLUS_Z = new THREE.Vector3(0, 0, 1);
   const BLOOD_Z = 0.018, relicMats = {};
-  const NO_LEAF = new Set(['metro', 'aquarium', 'ferry', 'shenting', 'yunding']);   // 室內、海底、雪地不會有落葉
+  const NO_LEAF = new Set(['metro', 'aquarium', 'ferry', 'shenting', 'yunding', 'lieche']);   // 室內、海底、雪地不會有落葉
 
   function geo(g) { ownGeos.add(g); return g; }
   function mat(m) { ownMats.add(m); return m; }
@@ -306,6 +306,7 @@ const Dread = (() => {
     let kinds = typeof CAST !== 'undefined' ? CAST.bodies() : [];
     const anc = ancOn();
     if (anc && kinds.length > 3) kinds = [['m2', 0, 'relic'], ['f1', 1, 'relic'], ['m1', 3, 'relic2']].map(([n, i, k]) => ({ geo: kinds[i].geo, mat: relicMats[k + n] || (relicMats[k + n] = CAST.mat(n, SKINS.T[FIT.idx[k]], {})) }));   // 古城裡只有古代的死者
+    if (CUR_MAP === 'lieche' && kinds.length > 3) kinds = [['m2', 0, 'dune2'], ['f1', 1, 'duneF'], ['m1', 3, 'dune']].map(([n, i, k]) => ({ geo: kinds[i].geo, mat: relicMats[k + n] || (relicMats[k + n] = CAST.mat(n, SKINS.T[FIT.idx[k]], {})) }));   // 列車上只有沙蘭港的居民
     if (kinds.length) {
       const n = Math.min(bodyP.length, touch ? 5 : 12);   // 寫實屍體面數較高,數量少一點
       bodyP.length = n;
@@ -361,6 +362,11 @@ const Dread = (() => {
     if (ancOn()) {   // 古城:碎石、碎陶片,沒有現代垃圾
       instances(new THREE.DodecahedronGeometry(1,0),mat(std({color:0x8a7a5e,roughness:.98,flatShading:true})),debrisPlaces(pool,count(170,touch),rng,.13));
       instances(glassGeometry(),mat(std({color:0x8a5a38,roughness:.9,side:THREE.DoubleSide})),debrisPlaces(pool,count(120,touch),rng,.3)); return;
+    }
+    if (CUR_MAP === 'lieche') {   // 列車:只有散落的紙張、碎玻璃、彈殼
+      instances(bentPlane(),mat(std({map:paperTexture(rng,false),color:0xc7c0ae,roughness:.96,side:THREE.DoubleSide})),debrisPlaces(pool,count(60,touch),rng,.3).map(p=>Object.assign(p,{rx:-Math.PI/2})));
+      instances(glassGeometry(),mat(std({color:0x78939b,metalness:.18,roughness:.08,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false})),debrisPlaces(pool,count(120,touch),rng,.26));
+      instances(new THREE.CylinderGeometry(.03,.03,.16,6),mat(std({color:0xb48a38,metalness:.82,roughness:.31})),debrisPlaces(pool,count(90,touch),rng,1)); return;
     }
     const paperM=mat(std({map:paperTexture(rng,false),color:0xc7c0ae,roughness:.96,side:THREE.DoubleSide}));
     const noticeM=mat(std({map:paperTexture(rng,true),roughness:.86,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3}));
@@ -445,11 +451,11 @@ const Dread = (() => {
     for(let i=0;i<boxes.length;i++){const b=boxes[i],w=b.max.x-b.min.x,d=b.max.z-b.min.z,h=b.max.y-b.min.y;if(h>=1.65&&Math.min(w,d)<=.46&&Math.max(w,d)<=5.2)doorZones.push(b);}
     const touch = !!window.IS_TOUCH || (typeof TOUCH !== 'undefined' && !!TOUCH.on);
     const rng = seeded(String(CUR_MAP || game.map || 'map') + '|' + String(ZM.ch || game.zmCh || '1') + '|DREAD');
-    const pool = candidates(rng); if (!pool.length) { clear(); return; }
+    const pool = CUR_MAP === 'lieche' ? candidates(rng).filter(p => p.y < 1.6 && Math.abs(p.z) < 2.1) : candidates(rng); if (!pool.length) { clear(); return; }
     addBlood(pool,rng,touch);
     const corpses = addCorpses(pool,rng,touch);
     addDebris(pool,rng,touch);
-    addLights(pool,rng,touch);
+    addLights(CUR_MAP === 'lieche' ? [] : pool,rng,touch);   // 列車有自己的燈
     atmospherePoints(corpses,pool,rng,touch);
   }
 

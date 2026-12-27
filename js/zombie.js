@@ -877,7 +877,7 @@ function zmBuildProps() {
     if (P.kind === 'start' && zmCh().wreck) zmWreckAt(P);
     if (ZM_COLL[P.kind]) zmGenProp(P);
     if (ZM_PUZ[P.kind] && !CAMPAIGN_TRIALS[P.kind]) zmPuzProp(P);
-    if (zmEvac(P.kind)) { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
+    if (zmEvac(P.kind) && CUR_MAP !== 'lieche') { const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); ring.position.set(P.x, P.y + 0.04, P.z); zmAddMesh(ring); }
     if (P.kind === 'alarm' && !ancOn()) {
       // 警報器:鐵柱 + 會轉的紅燈
       const g = new THREE.Group(), y = topGround(P.x, P.z), q = [[2.5, 1.7], [-2.5, 1.7], [2.5, -1.7], [-2.5, -1.7]].find(([x, z]) => boxFree(P.ox + x, P.oz + z, 0.3, y + 0.1, y + 3) && Math.abs(topGround(P.ox + x, P.oz + z) - y) < 0.3) || [1.2, 1.2]; g.position.set(P.ox + q[0], y, P.oz + q[1]);   // 立在旁邊,不要擋住機關
@@ -900,6 +900,7 @@ function zmBuildProps() {
   else if(CUR_MAP==='shenting')ZM.campaign=shentingScene();
   else if(CUR_MAP==='tuichao')ZM.campaign=tuichaoScene();
   else if(CUR_MAP==='liusha')ZM.campaign=liushaScene();
+  else if(CUR_MAP==='lieche')ZM.campaign=liecheScene();
   else if(CUR_MAP==='canal')canalScene();
   else if(CAMPAIGN_PATH[ZM.ch]) campaignBuild();
   else if(ZM.pts.some(p=>CAMPAIGN_TRIALS[p.kind])) ZM.campaign={root:campaignGroup(scene),shade:1,animate(){}};   // 第七章等:沒有固定佈景,但謎題需要掛載點
@@ -947,7 +948,7 @@ function zmGenProp(P) {
 }
 function zmActNear(a) {
   const N = ZM.pts[ZM.stage + 1];
-  return N && N.act && !ZM.finEnd && game.state === 'live' && tcOkAt(N) && Math.hypot(a.pos.x - N.ox, a.pos.z - N.oz) < 2.2 && Math.abs(a.pos.y - N.y) < 1.6 ? N : null;
+  return N && N.act && !ZM.finEnd && game.state === 'live' && tcOkAt(N) && rlOkAt(N) && Math.hypot(a.pos.x - N.ox, a.pos.z - N.oz) < 2.2 && Math.abs(a.pos.y - N.y) < 1.6 ? N : null;
 }
 function zmActStart(a) {
   const N = zmActNear(a); if (!N || !a.alive || a.downed || a.zmPin || a.zHeal || a.zAct) return false;
@@ -1101,7 +1102,7 @@ function zmWeatherStart() {
   LOOK.off();
   InfectedAudio.prepare();
   // 只在屍潮求生模式預備音樂，不延長主選單載入。
-  if(!HordeMusic.buffer)setTimeout(()=>{if(isZm() && inGame())HordeMusic.prepare();},350);
+  if(!HordeMusic.buffer || HordeMusic.file!==HordeMusic.want())setTimeout(()=>{if(isZm() && inGame())HordeMusic.prepare();},350);
   const storm = zmCh().atmos === 'storm';
   ZM.weather = { rain: storm ? zmRain() : null, batches: [], inv: new THREE.Quaternion(),
     sunColor: vmSun.color.clone(), sunPosition: vmSun.position.clone(), sunPower: vmSun.intensity,
@@ -1389,7 +1390,7 @@ function zmIntro() {
 // ---------------------------------------------------------------------
 function zmHiddenSpot(minD, maxD, ahead) {
   const sv = zmSv().filter(zmUp), N = zyNodes() || ydNodes() || qtNodes() || NAV.nodes; if (!sv.length || !N.length) return null;
-  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD) || dqSeaSpot(minD, maxD); if (q) return q; }
+  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD) || dqSeaSpot(minD, maxD) || rlSpot(minD, maxD); if (q) return q; }
   const obj = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   const objD = Math.min(...sv.map(s => Math.hypot(s.pos.x - obj.x, s.pos.z - obj.z)));
   for (let k = 0; k < 45; k++) {
@@ -1419,18 +1420,18 @@ function zmSpawnAt(z, P, rush) {
   z.deathT = 0; z.sched = []; z.target = null; z.targetVis = false; z.path = null; z.zst = rush ? 'chase' : 'idle'; z.zRush = !!rush; z.lp = 0; z.zPin = null;
   z.atkT = t + 0.4; z.scT = 0; z.scCD = t + rand(3, 6); z.zTwT = t + rand(0.5, 2); z.zHitAt = 0; z.stunT = 0; z.wanderT = 0; z.thinkT = rand(0, 0.3); z.zDeadT = 0; z.deathHS = false; z.lpCD = t + 2; z.spCD = t + rand(2, 4); z.groanT = t + rand(1, 6);
   z.lastPos.copy(z.pos); z.stuckCheckT = t + 1; z.stuckT = 0;
-  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) bkClimb(z); z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else if (lsOn()) lsRise(z); else dqRise(z); }
+  z.model.visible = true; z.model.position.copy(z.pos); z.model.rotation.set(0, z.yaw, 0); z.bkUp = 0; if (P.sea != null) { if (rlOn()) rlClimb(z, P.sea); else bkClimb(z); } z.dqTank = 0; z.dqUp = 0; z.tcUp = 0; if (P.mud) { if (tcOn()) tcRise(z); else if (lsOn()) lsRise(z); else dqRise(z); }
   hdSpawn(z, rush || P.mud || P.sea != null);
   return true;
 }
 // 從池子裡找一隻可以用的普通殭屍 (死掉最久的;沒有就把遠處閒晃的收回來)
 function zmFreeCommon() {
   let best = null, bt = 1e9;
-  for (const z of actors) if (z.zkind === 'common' && !z.alive && (z.zDeadT || -99) < bt) { bt = z.zDeadT || -99; best = z; }
+  for (const z of actors) if (z.zkind === 'common' && !z.alive && !rlBossA(z) && (z.zDeadT || -99) < bt) { bt = z.zDeadT || -99; best = z; }
   if (best && game.time - (best.zDeadT || -99) > (cvOn() ? 0.9 : 1.5)) return best;
   const sv = zmSv().filter(s => s.alive);
   for (const z of actors) {
-    if (z.zkind !== 'common' || !z.alive || z.zst === 'chase') continue;
+    if (z.zkind !== 'common' || !z.alive || z.zst === 'chase' || rlBossA(z)) continue;
     if (sv.every(s => Math.hypot(s.pos.x - z.pos.x, s.pos.z - z.pos.z) > 45)) { zmRecycle(z); return z; }
   }
   return null;
@@ -1500,7 +1501,7 @@ function zmThink(z) {
 }
 function zmDmg(z) {
   const D = zmD();
-  return z.zkind === 'brute' ? Math.round(D.dmg * 7 + 4) : z.zkind === 'common' ? D.dmg : Math.round(D.dmg * 1.5);
+  return z.zkind === 'brute' ? Math.round(D.dmg * 7 + 4) : z.zkind === 'common' ? D.dmg * (rlBossA(z) ? 2.4 : 1) : Math.round(D.dmg * 1.5);
 }
 function zmZombie(z, dt) {
   const t = game.time, K = ZK[z.zkind];
@@ -1896,7 +1897,7 @@ function zmSurvivors(dt) {
   // 抵達下一個目標 (安全屋要走進屋裡)
   const N = ZM.pts[ZM.stage + 1];
   for (const s of zmSv()) if (s.zAct) zmActTick(s);
-  const hit = N && !N.act && !ZM.finEnd && tcOkAt(N) && jyOkAt(N) && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < (AQUA_TRIALS[N.kind]?.radius ?? 7) && Math.abs(s.pos.y - N.y) < 3));
+  const hit = N && !N.act && !ZM.finEnd && tcOkAt(N) && rlOkAt(N) && jyOkAt(N) && zmSv().some(s => zmStanding(s) && (N.kind === 'end' && ZM.room ? zmInRoom(s) : Math.hypot(s.pos.x - N.x, s.pos.z - N.z) < (AQUA_TRIALS[N.kind]?.radius ?? 7) && Math.abs(s.pos.y - N.y) < 3));
   if (hit) { if (ZM_COLL[N.kind]) { if (!ZM.fuel && !ZM.blast) zmFuelStart(N); } else if (ZM_PUZ[N.kind]) { if (!ZM.puz) zmPuzStart(N); } else zmAdvance(N, null); }
   zmFuelTick(); zmBlastTick();
   if (ZM.heli) zmHeliHost();
@@ -1910,7 +1911,7 @@ function zmAdvance(N, by) {
     if (zmEvac(N.kind) && N.kind === 'truck' && cvOn()) cvBoardStart();
     else if (zmEvac(N.kind)) { ZM.finT0 = t; ZM.finEnd = t + (N.kind === 'truck' && zmCh().parked ? (zmCh().bruteAt ? 32 : 42) + 4 * zmScale(zmN()) : zmD().fin + (N.kind === 'heli' || N.kind === 'truck' ? 30 : N.kind === 'train' ? 20 : 15)); ZM.hordeT = t + 4; ZM.hordeLeft += 10; }
     if (N.kind === 'bridge') { ZM.finT0 = t; ZM.finEnd = t + zxBridgeSec(); ZM.hordeT = t + 3; ZM.hordeLeft += Math.round(zmD().horde * 1.6); ZM.hordeSpot = null; if (cvOn()) cvBridgeStart(); }
-    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t); dqAdvance(N, t); tcAdvance(N, t, by); lsAdvance(N, t);
+    zyAdvance(N, t); ydAdvance(N, t); qtAdvance(N, t); bkAdvance(N, t); dqAdvance(N, t); tcAdvance(N, t, by); lsAdvance(N, t); rlAdvance(N, t);
     if (N.kind === 'end') { ZM.hordeLeft += Math.round(zmD().horde * 0.8); ZM.hordeSpot = null; }
     if (N.kind === 'cp') { zmGroundItems(N, ZM_TIER[Math.min(ZM_TIER.length - 1, N.tier || 1)]); if (Math.random() < 0.6) zmGroundItems(N, [pick(['katana', 'axe'])]); zmLoot(N, N.tier === 2 ? [['med'], ['med'], ['armor', 'kev'], ['ammo'], ['ammo'], ['nade', 'he']] : [['armor', 'helm'], ['armor', 'kev'], ['ammo'], ['ammo'], ['ammo'], ['nade', 'he'], ['nade', 'he']]); }
     if (by) NET.ev({ t: 'hi', s: by.name + ' ' + zmActText(N), d: 2 });
@@ -1970,7 +1971,7 @@ function zmCheckEnd() {
   if (zmEvac(EK)) {
     if (!zmHeliLanded()) return;
     const al = sv.filter(zmUp), inn = al.filter(a => zmStanding(a) && zmHeliIn(a)), V = EK === 'boat' ? zmBoatTxt().name : EK === 'train' ? '列車' : EK === 'truck' ? zmTruckTxt().name || '軍方卡車' : '直升機';
-    if (inn.length && inn.length === al.length) { const left = sv.length - inn.length; zmFinish(true, `${inn.length} 名倖存者搭上了${V}` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊')); return; }
+    if (inn.length && inn.length === al.length) { const left = sv.length - inn.length; zmFinish(true, `${inn.length} 名倖存者${rlOn() ? '倒在出軌的車廂裡' : '搭上了' + V}` + (left ? ` · ${left} 名隊友沒能撐到這裡` : ' · 全員到齊')); return; }
     return;
   }
   if (!ZM.room) { zmFinish(true, `${sv.filter(zmStanding).length} 名倖存者成功抵達`); return; }
@@ -2570,7 +2571,7 @@ function zmCineCam(dt) {
 // 結尾:撤離載具帶著倖存者離開 (約 6 秒),然後結算
 function zmOutroStart() {
   if (ZM.outro) return;
-  const k = zmEvK(); ZM.outro = { t0: game.time, kind: k }; game.endAt = game.time + 7;
+  const k = zmEvK(); ZM.outro = { t0: game.time, kind: k }; game.endAt = game.time + (rlOn() ? RL_OUT : 7);
   for (const s of zmSv()) if (s.alive && zmHeliIn(s)) { const bed = cvOn() && s.zTk === 1 || rmOn(); s.model.visible = bed; s.zAboard = !bed; }
   zmCineUI(true);
   const T = $('zmCineT'); if (T) T.style.display = 'none';
@@ -2580,6 +2581,7 @@ function zmOutroCam(dt) {
   const O = ZM.outro, P = ZM.pts[ZM.pts.length - 1]; if (!O || !P) return false;
   if (dqOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return dqOutroCam(O); }
   if (lsOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return lsOutroCam(O); }
+  if (rlOn()) return rlOutroCam(O);
   if (tcOn() && O.kind === 'truck') { if (game.time - O.t0 > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; } return tcOutroCam(O); }
   const k = game.time - O.t0;
   if (k > 6.2 && !O.f) { O.f = 1; const f = $('zmCineF'); if (f) f.style.opacity = 1; }
@@ -3028,7 +3030,7 @@ function zmHeliStart() { if (!ZM.heli) { zmHeliFx(); NET.ev({ t: 'zhe', t0: r2n(
 const zmEvWait = () => zmSv().filter(a => zmUp(a) && !(zmStanding(a) && zmHeliIn(a)));
 const zmEvTxt = () => { const w = zmEvWait(); return w.length ? ' · 還差 ' + w.map(a => esc(a.name) + (a.downed ? ' (倒地)' : '')).join('、') : ' · 全員到齊'; };
 const zmHeliLanded = () => !!ZM.heli && game.time - ZM.heli.t0 >= zmLandT();
-function zmHeliIn(a) { if (cvOn()) return !!a.zTk; if (bdOn()) return !!a.zBd; if (zmEvK() === 'train') return zmInTrain(a); const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' && !rmOn() ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
+function zmHeliIn(a) { if (rlOn()) return rlHeliIn(a); if (cvOn()) return !!a.zTk; if (bdOn()) return !!a.zBd; if (zmEvK() === 'train') return zmInTrain(a); const P = ZM.pts[ZM.pts.length - 1]; return Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < (zmEvK() === 'boat' && !rmOn() ? 4.5 : 5.5) && Math.abs(a.pos.y - P.y) < 2; }
 function zmBoatMesh() { zmMats(); const g = ckLaunch(); zmAddMesh(g); return g; }
 function zmHeliVis(dt) {
   const H = ZM.heli, P = ZM.pts[ZM.pts.length - 1]; if (!P) return;

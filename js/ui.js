@@ -406,7 +406,7 @@ function updatePlayer(dt) {
     const dx = p.pos.x - o.pos.x, dz = p.pos.z - o.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.8 && d > 0.001 && Math.abs(p.pos.y - o.pos.y) < 1.5) { p.vel.x += dx / d * (0.8 - d) * 60 * dt; p.vel.z += dz / d * (0.8 - d) * 60 * dt; }
   }
-  if (!inVeh) { if (bkOn()) bkMove(p, dt); else if (tcOn()) tcMove(p, dt); else if (lsOn()) lsMove(p, dt); else moveActor(p, dt); }
+  if (!inVeh) { if (bkOn()) bkMove(p, dt); else if (tcOn()) tcMove(p, dt); else if (lsOn()) lsMove(p, dt); else if (rlOn()) rlMove(p, dt); else moveActor(p, dt); }
   // 武器操作
   const w = curW(p);
   if (w && !BuyUI.open && !RadioUI.open && !busy && !cine && (!down || game.mode === 'zm')) {

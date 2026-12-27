@@ -13,7 +13,7 @@
 const HD_MIX = { '1': '..F.C..F.', '2': '..F.R..C.', '3': '.BF.R..C.', '4': '..F.R..C.', '5': 'C.F...FC.', '6': 'C.F.C..F.', '7': '.BF.C..F.', '8': 'B.FBR..CB' };   // 沒有自己指定的章節
 const HD = { UP: 0.95, ash: 0, flashT: 0, trT: 0, boom: [], smoke: [], far: null, fl: null };
 // 這一章能不能放裝死 / 啃食的 (潛行段、聽聲音的城市、有自己出場方式的地圖不放)
-const hdFakeOk = () => !jySneak() && !qtOn() && !(ZM.dq) && !tcOn() && !lsOn() && !cvOn();
+const hdFakeOk = () => !jySneak() && !qtOn() && !(ZM.dq) && !tcOn() && !lsOn() && !rlOn() && !cvOn();
 function hdSpawn(z, rush) {
   z.zFake = 0; z.hdUp = 0;
   if (!rush && z.zkind === 'common' && !z.zCrawl && z.zVar !== 'burnt' && z.zVar !== 'riot' && hdFakeOk() && Math.random() < 0.42) z.zFake = Math.random() < 0.5 ? 1 : 2;

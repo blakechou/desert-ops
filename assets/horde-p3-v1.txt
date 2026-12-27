@@ -1,0 +1,4 @@
+Horde P3 v1 — original composition for Desert Ops (zombie campaign, part three, chapters 17+)
+144 BPM, 20 bars, seamless loop. Entirely synthesized in code (no samples, no third-party recordings).
+Left channel: war drums, rail joints, steam chug, metal hits. Right channel: low strings ostinato, brass, tremolo, train-horn chords.
+The game mixes the two channels to mono and raises the right one as infected close in.

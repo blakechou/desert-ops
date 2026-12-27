@@ -438,13 +438,17 @@ function sndDecode(ab){
 // 屍潮配樂的兩個聲道分別存放戰鼓與管弦樂，同步循環。
 const HordeMusic={
   buffer:null, playing:null, loading:false, retryAt:0,
+  file:'',
+  // 第三部 (第十七章起) 有自己的一首;換章節時把上一首丟掉,不要同時佔兩份記憶體
+  want(){return typeof game!=='undefined' && parseInt(game.zmCh)>=17?'assets/horde-p3-v1.mp3':'assets/horde-v7.mp3';},
   async prepare(){
+    const f=this.want();if(this.file!==f){if(this.playing)this.set(false);this.buffer=null;this.file=f;this.retryAt=0;}
     if(this.buffer || this.loading || !Snd.ready || Date.now()<this.retryAt)return;
     this.loading=true;
     try{
-      const res=await fetch('assets/horde-v7.mp3');
+      const res=await fetch(f);
       if(!res.ok)throw Error(res.status);
-      this.buffer=await sndDecode(await res.arrayBuffer());
+      const b=await sndDecode(await res.arrayBuffer());if(this.file===f)this.buffer=b;
     }catch(err){
       this.retryAt=Date.now()+15000;
       console.warn('屍潮配樂載入失敗',err);
@@ -462,7 +466,7 @@ const HordeMusic={
       source.stop(t+.14);
       return;
     }
-    if(!this.buffer){this.prepare();return;}
+    if(!this.buffer || this.file!==this.want()){this.prepare();return;}
     if(!this.playing){
       const source=ctx.createBufferSource(), split=ctx.createChannelSplitter(2);
       const strings=ctx.createGain(), volume=ctx.createGain();

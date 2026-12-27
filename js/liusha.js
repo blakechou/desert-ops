@@ -66,8 +66,8 @@ MAPDEFS.liusha = {
   zmCinePan: [[-152, 13, 84], [-140, 10, 72], [-128, 5.4, 54], [-122, 3, 46]],
   noDecor: () => true, noWallDecal: () => true, noCity: true, noMount: true,
   theme: { tex: { wall: 'wall_plaster', wall2: 'wall_brick', ground: 'ground_sand', concrete: 'concrete', crate: 'crate', container: 'container' },
-    albedo: { wall: 0.4, wall2: 0.36, concrete: 0.38, ground: 0.34 }, sun: 0xffd49a, sunI: 1.95, hemi: [0xb8c2c4, 0x7e6846, 0.7], fog: 0xc2a67c, fogD: 0.0056, sunDir: [0.74, 0.5, 0.34],
-    sky: { zen: [0.27, 0.38, 0.48], hor: [0.86, 0.74, 0.56], gnd: [0.55, 0.44, 0.3], glow: [1, 0.82, 0.52], glowI: 0.6, cld: [0.62, 0.55, 0.45], cldLit: [1, 0.88, 0.68], cldK: 0.5 } },
+    albedo: { wall: 0.4, wall2: 0.36, concrete: 0.38, ground: 0.34 }, sun: 0xffbe7c, sunI: 1.7, hemi: [0x94a2aa, 0x5e4c36, 0.56], fog: 0x8c7352, fogD: 0.0066, sunDir: [0.74, 0.5, 0.34],
+    sky: { zen: [0.15, 0.2, 0.26], hor: [0.62, 0.49, 0.34], gnd: [0.38, 0.29, 0.19], glow: [1, 0.72, 0.4], glowI: 0.65, cld: [0.34, 0.3, 0.26], cldLit: [0.84, 0.66, 0.46], cldK: 0.9 } },
   build: buildLiusha,
 };
 

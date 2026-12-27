@@ -183,7 +183,7 @@ const RIG = {
 const RIG_AT = {
   camp: { 2: 'med', 5: 'gate', 11: 'rack' }, canal: { 10: 'gate', 12: 'flare' }, harbor: { 5: 'console', 6: 'freezer', 8: 'console' }, portcity: { 1: 'radio', 4: 'locker', 5: 'trafo', 7: 'phone' }, tunnel: { 3: 'gate', 8: 'phone' },
   aquarium: { 1: 'phone', 4: 'specimen', 7: 'console', 8: 'phone' }, ferry: { 4: 'freezer', 5: 'helm', 7: 'windlass' }, refinery: { 3: 'phone', 8: 'desk', 9: 'console', 12: 'flare' }, islet: { 1: 'bench', 2: 'radio', 9: 'siren' },
-  strait: { 2: 'desk', 3: 'gen', 4: 'console', 6: 'trafo', 7: 'field', 9: 'gate' }, yunling: { 2: 'bench', 4: 'console', 6: 'desk', 8: 'console', 9: 'gate' }, yunding: { 2: 'flight' }, jingcheng: { 2: 'bench' }, beian: { 2: 'desk' }, shenting: { 4: 'console', 9: 'specimen' }, liusha: { 2: 'desk', 6: 'med', 8: 'desk', 10: 'console', 12: 'phone' },
+  strait: { 2: 'desk', 3: 'gen', 4: 'console', 6: 'trafo', 7: 'field', 9: 'gate' }, yunling: { 2: 'bench', 4: 'console', 6: 'desk', 8: 'console', 9: 'gate' }, yunding: { 2: 'flight' }, jingcheng: { 2: 'bench' }, beian: { 2: 'desk' }, shenting: { 4: 'console', 9: 'specimen' }, liusha: { 2: 'desk', 6: 'med', 8: 'desk', 10: 'console', 12: 'phone' }, lieche: { 2: 'desk', 9: 'med' },
 };
 const RIG_KIND = { key: 'desk', radio: 'radio', alarm: 'gate', bridge: 'console', cable: 'console', flood: 'console', truck: 'gate', boat: 'gate', train: 'phone', heli: 'flare' };
 function rigGroup(P, name, o) {
@@ -198,7 +198,7 @@ function rigActProp(P) {
 }
 // 需要同時操作的機關:崗位的樣子
 const RIG_CO = {
-  duo: { camp: 'key', canal: 'key', refinery: 'key', yunding: 'key', islet: 'scan', jingcheng: 'winch', beian: 'winch', shenting: 'winch', liusha: 'winch' }, sync: { refinery: 'pump', liusha: 'pump', yunling: 'turbine', yunding: 'lockbox', shenting: 'splice' },
+  duo: { camp: 'key', canal: 'key', refinery: 'key', yunding: 'key', islet: 'scan', jingcheng: 'winch', beian: 'winch', shenting: 'winch', liusha: 'winch', lieche: 'winch' }, sync: { refinery: 'pump', liusha: 'pump', lieche: 'turbine', yunling: 'turbine', yunding: 'lockbox', shenting: 'splice' },
   relay: { refinery: ['gauges', 'valve'], jingcheng: ['book', 'fly'], beian: ['book', 'lens'], shenting: ['book', 'hydro'], liusha: ['book', 'mirror'] }, sever: { refinery: 'feeder', shenting: 'feeder' },
 };
 function rigCoop(g, c, Z, i, lamp) {

@@ -54,12 +54,16 @@ function lsTrain() {   // 原點在平車中央;+x 是沙漠的方向 (車頭在
   lb(k, 8.8, 0.26, 2.5, blk, 0, 0.96, 0); lb(k, 8.8, 0.06, 2.6, MATS.lsWood || MATS.wood, 0, 1.1, 0); bogie(-2.9); bogie(2.9); for (const s of [-1, 1]) { for (const [a, b] of [[-4.35, -1.4], [1.4, 4.35]]) for (const y of [1.55, 1.95]) ckRod(k, [a, y, s * 1.24], [b, y, s * 1.24], 0.025, yl); for (const x of [-4.35, -2.8, -1.4, 1.4, 2.8, 4.35]) ckRod(k, [x, 1.1, s * 1.24], [x, 1.98, s * 1.24], 0.03, yl); for (const y of [0.45, 0.78]) lb(k, 1.6, 0.05, 0.3, st, 0, y, s * 1.4); }
   // 水罐車兩節
   for (const X of [-10.6, -21.4]) { bogie(X - 3.2); bogie(X + 3.2); lb(k, 9.8, 0.26, 2.2, blk, X, 0.98, 0); ckCyl(k, 1.18, 1.18, 9, 'x', wht, X, 2.34, 0, 32); for (const s of [-1, 1]) { const c = ckMesh(k, new THREE.SphereGeometry(1.18, 26, 14), wht, X + s * 4.5, 2.34, 0); c.scale.x = 0.36; lb(k, 9, 0.34, 0.02, blu, X, 2.3, s * 1.19); ckFace(k, X - 1.4, 2.72, s * 1.2, 2.6, 0.62, s > 0 ? 0 : Math.PI, ckName('飲用水', '免費供應', '#2f6f86')); } for (const x of [-3, 0, 3]) ckMesh(k, new THREE.TorusGeometry(1.2, 0.03, 6, 30), blk, X + x, 2.34, 0).rotation.y = Math.PI / 2; ckCyl(k, 0.4, 0.4, 0.36, 'y', blk, X, 3.6, 0, 18); for (const s of [-0.45, 0.45]) lb(k, 8, 0.04, 0.3, st, X, 3.5, s); }
+  // 客車九節:窗戶裡只有幾盞燈亮著,一路排進沙漠
+  for (let i = 0; i < LS_COACH; i++) { const X = 13 + i * 16.2, box = i % 4 === 2; bogie(X - 5.4); bogie(X + 5.4); lb(k, 15.6, 0.3, 2.5, blk, X, 0.98, 0); lb(k, 15.4, 2.7, 2.8, wht, X, 2.5, 0); lb(k, 15.44, 0.34, 2.84, blu, X, 1.5, 0); lb(k, 15.6, 0.14, 2.5, blk, X, 3.92, 0); lb(k, 15.6, 0.12, 1.5, blk, X, 4.04, 0); lb(k, 1, 2.3, 1.5, blk, X + 8.1, 2.3, 0);
+    for (const s of [-1, 1]) { for (let j = 0; j < 7; j++) if (!box) ckFace(k, X - 5.7 + j * 1.9, 2.86, s * 1.415, 1.24, 0.92, s > 0 ? 0 : Math.PI, (i * 5 + j * 3 + (s > 0 ? 1 : 0)) % 7 === 0 ? ckLit(0xffc47a, 0.8) : ckGlass((i + j) % 6 === 4 ? 'sx' : 's')); if (box) { lb(k, 2.6, 2.4, 0.06, blk, X, 2.5, s * 1.42); for (const q of [-5, 5]) for (let y = 0; y < 5; y++) lb(k, 3, 0.05, 0.04, blk, X + q, 1.9 + y * 0.36, s * 1.42); } } }
   // 柴油機車頭
-  { const X = 11.4; bogie(X - 3.8); bogie(X + 3.8); lb(k, 12.6, 0.36, 2.6, blk, X, 1.0, 0); lb(k, 7.2, 2.1, 1.9, wht, X + 2.2, 2.22, 0); lb(k, 7.2, 0.3, 1.94, blu, X + 2.2, 1.6, 0); lb(k, 3.6, 2.8, 2.6, wht, X - 3.4, 2.56, 0); lb(k, 3.64, 0.3, 2.64, blu, X - 3.4, 1.6, 0); lb(k, 4, 0.16, 2.9, blu, X - 3.4, 4.02, 0); for (const s of [-1, 1]) { ckFace(k, X - 3.4, 3.1, s * 1.315, 2.6, 0.9, s > 0 ? 0 : Math.PI, ckGlass('v')); for (let i = 0; i < 7; i++) lb(k, 0.62, 1.2, 0.04, blk, X - 0.7 + i * 0.86, 2.4, s * 0.96); ckRod(k, [X - 1.4, 1.9, s * 1.24], [X + 6, 1.9, s * 1.24], 0.025, yl); for (let i = 0; i < 5; i++) ckRod(k, [X - 1.4 + i * 1.85, 1.16, s * 1.24], [X - 1.4 + i * 1.85, 1.9, s * 1.24], 0.025, yl); for (const e of [-5.4, 5.7]) ckCyl(k, 0.17, 0.17, 0.4, 'x', blk, X + e * 1.12, 1, s * 0.7, 12); }
+  { const X = LS_LX; bogie(X - 3.8); bogie(X + 3.8); lb(k, 12.6, 0.36, 2.6, blk, X, 1.0, 0); lb(k, 7.2, 2.1, 1.9, wht, X + 2.2, 2.22, 0); lb(k, 7.2, 0.3, 1.94, blu, X + 2.2, 1.6, 0); lb(k, 3.6, 2.8, 2.6, wht, X - 3.4, 2.56, 0); lb(k, 3.64, 0.3, 2.64, blu, X - 3.4, 1.6, 0); lb(k, 4, 0.16, 2.9, blu, X - 3.4, 4.02, 0); for (const s of [-1, 1]) { ckFace(k, X - 3.4, 3.1, s * 1.315, 2.6, 0.9, s > 0 ? 0 : Math.PI, ckGlass('v')); for (let i = 0; i < 7; i++) lb(k, 0.62, 1.2, 0.04, blk, X - 0.7 + i * 0.86, 2.4, s * 0.96); ckRod(k, [X - 1.4, 1.9, s * 1.24], [X + 6, 1.9, s * 1.24], 0.025, yl); for (let i = 0; i < 5; i++) ckRod(k, [X - 1.4 + i * 1.85, 1.16, s * 1.24], [X - 1.4 + i * 1.85, 1.9, s * 1.24], 0.025, yl); for (const e of [-5.4, 5.7]) ckCyl(k, 0.17, 0.17, 0.4, 'x', blk, X + e * 1.12, 1, s * 0.7, 12); }
     ckFace(k, X - 1.58, 3.2, 0, 1.9, 0.8, Math.PI / 2, ckGlass('v')); lb(k, 0.4, 0.5, 2.6, yl, X + 6.3, 0.9, 0); ckCyl(k, 0.22, 0.26, 0.6, 'y', blk, X + 2.4, 3.5, 0, 14); for (const s of [-0.62, 0.62]) { ckCyl(k, 0.17, 0.17, 0.1, 'x', st, X + 5.82, 2.7, s, 18); ckCyl(k, 0.14, 0.14, 0.02, 'x', ckLit(0xfff0c8, 1.5), X + 5.9, 2.7, s, 18); } ckFace(k, X + 5.81, 2.0, 0, 1.1, 0.36, Math.PI / 2, ckName('0213', '', '#2f6f86')); }
-  g.add(ckMerge(k)); const L = new THREE.PointLight(0xffe8b8, 0, 26, 1.8); L.position.set(18.6, 3, 0); g.add(L); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xffe8b8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8, fog: false })); sp.position.set(17.6, 2.7, 0); sp.scale.setScalar(4); g.add(sp); g.userData = { L, sp }; return g;
+  g.add(ckMerge(k)); const L = new THREE.PointLight(0xffe8b8, 0, 26, 1.8); L.position.set(LS_LX + 7.2, 3, 0); g.add(L); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ydGlow(), color: 0xffe8b8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8, fog: false })); sp.position.set(LS_LX + 6.2, 2.7, 0); sp.scale.setScalar(4); g.add(sp); g.userData = { L, sp }; return g;
 }
-const LS_CARS = [[11.4, 6.4, 4], [0, 4.4, 1.05], [-10.6, 5, 3.5], [-21.4, 5, 3.5]];   // 車身:x、半長、高
+const LS_COACH = 9, LS_LX = 13 + (LS_COACH - 1) * 16.2 + 14.9;   // 客車節數、車頭的位置
+const LS_CARS = [[LS_LX, 6.4, 4], ...Array.from({ length: LS_COACH }, (_, i) => [13 + i * 16.2, 8, 4.1]), [0, 4.4, 1.05], [-10.6, 5, 3.5], [-21.4, 5, 3.5]];   // 車身:x、半長、高
 function liushaScene() {
   const root = campaignGroup(scene); zmMats();
   for (const o of scene.children) if (o.isMesh && o.renderOrder === -2 && !o.userData.lsGround && o.geometry && o.geometry.type === 'PlaneGeometry') o.visible = false;
@@ -92,7 +96,7 @@ function liushaScene() {
   { const n = LITE ? 500 : 1500, P = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) P[i] = Math.random(); V.dg = P; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); V.dust = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe8cfa4, transparent: true, opacity: 0, depthWrite: false })); V.dust.frustumCulled = false; V.dust.visible = false; root.add(V.dust); }
   // 海燕號:擱在沙灘上,船頭朝著城裡
   { const s = bkShip(); s.position.set(-146, 0.5, 71); s.rotation.set(-0.16, 0.12, 0.05); s.userData.ramp && (s.userData.ramp.visible = false); if (s.userData.L) s.userData.L.intensity = 0; root.add(s); }
-  ZM.truck = lsTrain(); root.add(ZM.truck); ZM.truckOff = 0; ZM.truckVis = null; lsEndTick(); root.traverse(o => { if (o.geometry && o.material && o.material.vertexColors) lsWhite(o.geometry); }); return { root, shade: 1, animate() {} };
+  ZM.truck = lsTrain(); root.add(ZM.truck); ZM.truckOff = 0; ZM.truckVis = null; lsEndTick(); root.traverse(o => { if (o.geometry && o.material && o.material.vertexColors) lsWhite(o.geometry); }); return { root, shade: 0.66, animate() {} };
 }
 const MATS_LS = () => { const o = Object.create(MATS); return o; };
 function lsPen() {
@@ -116,17 +120,17 @@ const lsParked = () => lsOn() && lsLast() && !ZM.finEnd && !ZM.outro;
 // 補給列車:倒數最後 9 秒從沙漠開進站 → 停在月台 → 全員上車後開走
 function lsEndTick() {
   const g = ZM.truck, t = game.time, Y = ZM.ls; if (!g || !Y) return; const V = Y.V, P = ZM.pts && ZM.pts.length ? ZM.pts[ZM.pts.length - 1] : null, X = P ? 100 : 100, run = !!P && lsLast(), left = run ? (ZM.finEnd ? ZM.finEnd - t : 0) : 99, u = clamp(1 - left / LS_ARR, 0, 1), e = 1 - (1 - u) ** 2.2;
-  Y.tr = run && u > 0 ? 1 : 0; g.visible = !!Y.tr; let x = X + 330 * (1 - e); if (ZM.outro) { const q = Math.max(0, t - ZM.outro.t0 - 0.9); x = X + q * q * 1.5; }
+  Y.tr = run && u > 0 ? 1 : 0; g.visible = !!Y.tr; let x = X + 330 * (1 - e); if (ZM.outro) { const q = Math.max(0, t - ZM.outro.t0 - 0.9); x = X + q * q * 1.9; }
   g.position.set(x, 0.06, LS_TZ); g.rotation.set(0, 0, 0); g.userData.L.intensity = Y.tr ? 1.6 : 0; g.userData.sp.material.opacity = Y.tr ? 0.7 : 0; if (!Y.tr) return;
   const mv = u < 1 || ZM.outro; if (!V.h1) { V.h1 = 1; Snd.play('bkHorn', { pos: new V3(X + 60, 3, LS_TZ), vol: 1.2, rate: 1.5, range: 200, curve: 0.5, rev: 0.6 }); }
   if (t > (V.rs2 || 0) && nearCam(g.position, 130)) { V.rs2 = t + (mv ? 0.5 : 1.1); Snd.play('zRotor', { pos: g.position.clone().add(new V3(11, 1, 0)), vol: mv ? 0.9 : 0.5, rate: mv ? 0.42 : 0.3, range: 60, curve: 1 }); if (mv && Math.random() < 0.7) Snd.play('zDoor', { pos: g.position.clone(), vol: 0.4, rate: 0.5, range: 50 }); }
-  if (Math.random() < 0.7) PS.soft.spawn(new V3(g.position.x + 13.8, 3.9, LS_TZ), new V3(rand(-0.5, 0.5) - (mv ? 1 : 0), rand(1.4, 2.4), rand(-0.3, 0.3)), [0.16, 0.15, 0.14], rand(1, 2), 0.3, 1.8, 0.5, -0.03, 0.5);
+  if (Math.random() < 0.7) PS.soft.spawn(new V3(g.position.x + LS_LX + 2.4, 3.9, LS_TZ), new V3(rand(-0.5, 0.5) - (mv ? 1 : 0), rand(1.4, 2.4), rand(-0.3, 0.3)), [0.16, 0.15, 0.14], rand(1, 2), 0.3, 1.8, 0.5, -0.03, 0.5);
   if (mv) for (let i = 0; i < 3; i++) PS.soft.spawn(new V3(g.position.x + rand(-26, 18), 0.3, LS_TZ + (Math.random() < 0.5 ? -1.7 : 1.7)), new V3(rand(-1, 1), rand(0.4, 1.4), rand(-1.6, 1.6)), [0.72, 0.56, 0.36], rand(0.7, 1.4), 0.4, 2, 0.4, 0, 0.6);
 }
 function lsOutroCam(O) {
   const k = game.time - O.t0, x = ZM.truck.position.x; for (const a of actors) if (a.zkind && a.model && a.alive) a.model.visible = true;
-  if (k < 3.8) { camera.position.set(121 - k * 0.5, 1.9 + k * 0.1, -18.3); camera.lookAt(105 + k * 1.6, 2.5, LS_TZ); }   // 月台上:車頭、平車、水罐車一節一節經過
-  else { const q = k - 3.8, y = lsDune(158, -12)[0]; camera.position.set(158, y + 4 + q * 0.4, -12); camera.lookAt(Math.min(x + 6, 420), 2.4, LS_TZ); } return true;
+  if (k < 3) { camera.position.set(121 - k * 0.5, 1.9 + k * 0.1, -18.3); camera.lookAt(105 + k * 1.6, 2.5, LS_TZ); }   // 月台上:車廂一節一節經過
+  else { const q = k - 3; camera.position.set(x - 52, 17 + q * 1.6, LS_TZ + 17 - q); camera.lookAt(x + 78, 1, LS_TZ - 2); } return true;   // 從後上方看整列車往沙漠裡延伸
 }
 
 // ---------------------------------------------------------------------
