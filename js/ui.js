@@ -614,6 +614,7 @@ function animateModel(a, dt) {
 
 // 死亡:腿先軟下去 (爆頭幾乎當場癱倒)、身體依重力加速倒地並稍微回彈;被炸死會被拋飛
 function animDeath(a, u, m, dt) {
+  if (a.rlSit && a.zkind) { hdSitDeath(a, u, m, dt); return; }
   if (!a.deathT || a.zKnees == null) a.zKnees = a.zkind && !a.zCrawl && !a.deathHS && !a.deathBlast && Math.random() < 0.38 ? 1 : 0;   // 有些會先跪下,停一拍再往前倒
   a.deathT += dt; if (u.sface) actFace(a, u, dt); if (u.bandG) u.bandG.visible = false;
   const T = a.deathT, kn = a.zKnees, dd = kn ? -1 : a.deathDir || 1, hs = a.deathHS, bl = a.deathBlast, rr = a.deathRoll || 0;
@@ -820,6 +821,7 @@ function update(dt) {
     a._adt = 0;
     animateModel(a, dt);
   }
+  if (game.mode === 'zm') zmRisePose();
   updateGrenades(dt); updateItems(dt); updateBomb(dt); updateSmokes(dt);
   for (const k in PS) PS[k].update(dt);
   updateTracers(dt); if (!isZm()) LOOK.tick(dt);

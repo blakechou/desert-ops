@@ -34,7 +34,7 @@ SFX.rlBreath = [1, sr => { const o = DSP.arr(sr, 2.6); DSP.mix(o, sN(sr, 1, { ty
 function rlSwap(add, del) { let n = 0; for (const b of del) { const i = boxes.indexOf(b); if (i >= 0) { boxes.splice(i, 1); n++; } } for (const b of add) if (!boxes.includes(b)) { boxes.push(b); n++; } if (n) buildCollisionGrid(); }
 function rlClear() {
   if (CUR_MAP === 'lieche' && RLX.stn.length) rlSwap(RLX.stn, RLX.doors);   // 還原成剛建好的樣子 (放補給品時要有月台)
-  for (const a of actors) { a.rlU = 0; a.rlF = 0; a.rlW = 0; } const e = $('rlBar'); if (e) e.style.display = 'none'; const s = $('rlRed'); if (s) s.style.opacity = 0; ZM.rl = null;
+  for (const a of actors) { a.rlU = 0; a.rlF = 0; a.rlW = 0; rlFree0(a); } const e = $('rlBar'); if (e) e.style.display = 'none'; const s = $('rlRed'); if (s) s.style.opacity = 0; ZM.rl = null;
 }
 function rlMove(p, dt) {   // 車頂的風
   const live = !p.zmPin && !p.downed && game.state === 'live' && !zmCine(), w = live && rlRoofed(p) ? (p.crouch ? 0.14 : 0.55) * rlSpeed() / RL_V : 0; if (!w) return moveActor(p, dt);
@@ -106,8 +106,59 @@ function rlRescue(a) {   // 掉下車:拉回最近、而且已經走得到的車
   let b = null, bd = 1e9; for (const n of NAV.nodes) { if (n.z > 2.5 || rlNeed(n.x, n.z) > ZM.stage || n.x < 1) continue; const d = Math.abs(n.x - a.pos.x) + Math.abs(n.z) * 0.6 + (n.x > a.pos.x ? 1.5 : 0); if (d < bd) { bd = d; b = n; } } if (!b) return;
   a.pos.set(b.x, b.y + 0.03, b.z); a.vel.set(0, 0, 0); a.path = null; a.rlF = 0; if (!a.isBot) a.tp = (a.tp | 0) + 1; if (!a.downed) { applyDamage(a, null, 22, 'chest', '墜車', 1, new V3(0, -1, 0)); hintA(a, '差點掉下車 — 你抓住欄杆爬了回來', 2.2); }
 }
+// ---------------------------------------------------------------------
+//  乘客:列車上的感染者本來就在車上 — 坐在位子上、躺在病床和臥鋪上、站在走道裡。車廂在有人走近以前就先坐滿
+//   rlRs 1 = 車上的乘客、rlX = { p 座位, q 站起來以後的位置 }、rlR 靠多近會醒、rlWk 幾點會醒
+// ---------------------------------------------------------------------
+const rlFree0 = a => { a.rlRs = 0; a.rlX = null; a.rlWk = 0; a.rlSit = 0; };
+const RL_FULL = { coachA: 11, coachB: 11, diner: 8, sleep: 7, bag: 5, gen: 4, coachC: 11, med: 9, crew: 6 };   // 每一節有幾個
+// 位置 [x, y, z, 面向, 姿勢 (0 站 1 躺 3 坐), 起身後的 x, z]
+function rlSlots(C) {
+  const o = [], F = RL_F, E = -Math.PI / 2, W = Math.PI / 2, x = C.x1, st = (dx, z, yaw = rand(0, TAU)) => o.push([x + dx, F, z, yaw, 0]);
+  for (const k in RLX.seat) { const [sx, s] = RLX.seat[k]; if (sx > C.x1 && sx < C.x2) o.push([sx - 0.02, F, s * (Math.random() < 0.5 ? 1.84 : 2.2), E, 3, sx + 0.7, s * 1.02]); }
+  if (C.k === 'diner') { for (let i = 0; i < 6; i++) for (const q of [-0.85, 0.85]) o.push([x + 3 + i * 3 + q, F, -2.02, q < 0 ? E : W, 3, x + 3 + i * 3 + q, -1.05]); for (const d of [12, 15, 18]) st(d, 1.15, Math.PI); }
+  else if (C.k === 'sleep') for (let i = 0; i < 4; i++) { const a = x + 1.2 + i * 4.3, m = Math.round(a + 2.2); for (const b of [a + 0.5, a + 3.8]) if (!(i === 2 && b > m)) o.push([b, F + 0.52, -0.78, 0, 1, m, -1.3]); st(m - x, -1.5, Math.PI); }
+  else if (C.k === 'med') { for (const [d, s] of [[2.6, 1], [5.6, 1], [8.6, 1], [11.6, 1], [17.4, 1], [5.6, -1], [8.8, -1], [17.6, -1]]) o.push([x + d + 0.85, F + 0.66, s * 2.1, W, 1, x + d, s * 1.1]); st(10, 0.3); st(15, -0.6); }
+  else if (C.k === 'crew') { o.push([x + 18.7, F + 0.54, -2.15, W, 1, x + 17, -1.2]); for (const d of [9, 12, 14, 20, 23]) st(d, rand(-0.8, 0.8)); }
+  else if (C.k === 'bag') for (const d of [9, 12, 15, 18, 21, 24]) st(d, rand(-0.7, 0.7)); else if (C.k === 'gen') for (const d of [4, 8.5, 12, 16, 21]) st(d, rand(-0.5, 0.5));
+  const seat = shuffle(o.filter(q => q[4] && boxFree(q[5], q[6], 0.3, RL_F + 0.4, RL_F + 1.7))), up = shuffle(o.filter(q => !q[4]));
+  if (/^coach/.test(C.k)) for (const d of [6, 12, 19]) up.push([x + d + rand(-1, 1), F, rand(-0.7, 0.7), rand(0, TAU), 0]);
+  const q = clamp(actors.filter(a => a.zkind === 'common').length / 38, 0.5, 1.25) * ({ easy: 0.8, hard: 1.15 }[game.diff] || 1), n = Math.round(RL_FULL[C.k] * q), ns = Math.min(seat.length, Math.ceil(n * 0.75));
+  return seat.slice(0, ns).concat(up.slice(0, Math.max(1, n - ns)));
+}
+function rlSeatFill(sv) {   // 有人靠近之前先把車廂坐滿;看得到的位置不放
+  const Y = ZM.rl, t = game.time, S = sv.filter(a => a.alive && !a.zCaged), open = !Y.s0 || zmCine(); if (!S.length || t < (Y.sT || 0)) return; Y.sT = t + 0.25; Y.s0 = 1; Y.sq = Y.sq || {}; const lead = Math.max(...S.map(a => a.pos.x));
+  for (const C of RL_CAR) {
+    if (!RL_FULL[C.k] || lead < C.x1 - 50 || lead > C.x2) continue; const L = Y.sq[C.k] = Y.sq[C.k] || rlSlots(C);
+    for (let i = L.length - 1; i >= 0; i--) {
+      const q = L[i], d = Math.min(...S.map(a => Math.hypot(a.pos.x - q[0], a.pos.z - q[2]))); if (d < 9 && !open) { L.splice(i, 1); continue; }
+      if (!open && S.some(a => los(a.pos.x, a.pos.y + a.eyeH, a.pos.z, q[0], q[1] + 1.1, q[2]))) continue;
+      let z = null; for (const a of actors) if (a.zkind === 'common' && !a.alive && !rlBossA(a) && !(q[4] && a.zBornVar === 'crawler') && t - (a.zDeadT || -99) > 1.5 && (!z || (a.zDeadT || -99) < (z.zDeadT || -99))) z = a; if (!z) break;
+      if (!zmSpawnAt(z, { x: q[0], y: q[1], z: q[2] }, false)) continue; L.splice(i, 1); if (q[4] || !boxFree(z.pos.x, z.pos.z, 0.36, RL_F + 0.05, RL_F + 1.8)) z.pos.set(q[0], q[1], q[2]); z.yaw = q[3]; z.lastPos.copy(z.pos); z.model.position.copy(z.pos);
+      rlFree0(z); z.rlRs = 1; if (q[4]) { z.rlX = { p: [q[0], q[1], q[2]], q: [q[5], RL_F, q[6]] }; z.zCrawl = false; hdSet(z, q[4]); z.rlR = q[4] === 1 ? rand(2, 4.5) : rand(2, 7.5); }
+    }
+  }
+}
+const rlHold = z => !!z.rlRs && rlOn() && rlNeed(z.pos.x, z.pos.z) > ZM.stage;                      // 門還沒開:裡面的不會醒
+const rlKeep = z => !!z.rlRs && rlOn() && zmSv().some(a => a.alive) && z.pos.x > Math.max(...zmSv().filter(a => a.alive).map(a => a.pos.x)) - 12;   // 前面車廂的乘客不要收走
+const rlNudge = (z, a, b) => { const t = game.time + rand(a, b); if (!z.rlWk || t < z.rlWk) z.rlWk = t; };
+function rlWakeTick(sv) {
+  const Y = ZM.rl, t = game.time, st = ZM.stage;
+  if (Y.st0 !== st) { const a = Y.st0; Y.st0 = st; if (a != null && [2, 5, 8, 10].includes(st)) { const L = actors.filter(z => z.alive && z.rlRs && rlNeed(z.pos.x, z.pos.z) === st).sort((p, q) => p.pos.x - q.pos.x); L.slice(0, 5).forEach(z => rlNudge(z, 0.5, 2.6)); if (L.length) zmSnd(L[0], 'zScream', 0.7, 26); } }   // 門一開,離門最近的先衝出來
+  for (const z of actors) if (z.rlWk && t > z.rlWk) { z.rlWk = 0; if (z.alive && z.zst !== 'chase' && !rlHold(z)) zmAggro(z, zmPickTarget(z)); }
+}
+function rlRouse() {   // 屍潮:附近的乘客先站起來,不夠的才從車外爬進來
+  const S = zmSv().filter(zmUp), L = actors.filter(z => z.alive && z.rlRs && z.zst !== 'chase' && !rlHold(z) && S.some(s => Math.hypot(s.pos.x - z.pos.x, s.pos.z - z.pos.z) < 26)); L.forEach(z => rlNudge(z, 0.3, 5)); ZM.hordeLeft = Math.max(5, ZM.hordeLeft - L.length);
+}
+function rlWoke(z) {   // 醒來:記下起身的時間,旁邊的有時也會跟著醒
+  if (!z.rlX) return; z.rlT0 = game.time; for (const a of actors) if (a !== z && a.alive && a.rlX && a.zFake && !rlHold(a) && Math.hypot(a.pos.x - z.pos.x, a.pos.z - z.pos.z) < 3.4 && Math.random() < 0.3) rlNudge(a, 0.4, 1.6);
+}
+function rlSeatMove(z) {   // 坐著不動;醒來以後從座位走到走道
+  const X = z.rlX; if (!X) return false; z.vel.set(0, 0, 0); z.onGround = true; if (z.zFake) { z.pos.set(X.p[0], X.p[1], X.p[2]); return true; }
+  const u = sst(0.3, 1, (game.time - (z.rlT0 || 0)) / HD.UP), p = X.p, q = X.q; z.pos.set(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u); if (u >= 1) z.rlX = null; return true;
+}
 function rlHost(dt) {
-  if (!rlOn()) return; const Y = ZM.rl, t = game.time, st = ZM.stage; if (game.state !== 'live' || ZM.outro) return; if (zmCine()) return; const sv = zmSv();
+  if (!rlOn()) return; const Y = ZM.rl, t = game.time, st = ZM.stage; if (game.state !== 'live' || ZM.outro) return; const sv = zmSv(); rlSeatFill(sv); if (zmCine()) return; rlWakeTick(sv);
   for (const a of actors) {
     if (!a.alive || a.isHostage) continue; if (a.pos.y < 0.98 && !(a.pos.y < -30)) { if (a.zkind) { if (rlBossA(a)) { a.pos.set(rlC('loco').x2 - 5, RL_F + 0.05, 0); a.vel.set(0, 0, 0); } else killActor(a, null, '墜車'); } else if (!a.zCaged) { a.rlF = (a.rlF || 0) + dt; if (a.rlF > 0.5) rlRescue(a); } } else a.rlF = 0;
   }
@@ -141,12 +192,19 @@ function rlSpot(minD, maxD) {
   if (!rlOn()) return null; const S = zmSv().filter(zmStanding); if (!S.length) return null; const s = pick(S), st = ZM.stage;
   if (rlRoofed(s)) { for (let i = 0; i < 24; i++) { const x = s.pos.x + rand(6, 17) * (Math.random() < 0.62 ? 1 : -1), z = Math.random() < 0.5 ? -1.4 : 1.4; if (!rlTopX(x) || rlNeed(x, 0) > st || Math.abs(groundAt(x, z, RL_R + 0.3) - RL_R) > 0.1 || !boxFree(x, z, 0.42, RL_R + 0.05, RL_R + 1.8)) continue; return { x, y: RL_R, z, sea: 1 }; } return null; }
   if (s.pos.z > 2.9 || (rlStop() && Math.random() < 0.6 && st >= 6)) { if (!rlStop()) return null; for (let i = 0; i < 24; i++) { const e = ZM.rl.fr ? 1 : Math.random() < 0.5 ? 0 : 1, x = e ? rand(RL_ST0.x1 + 2, RL_ST0.x2 - 2) : (Math.random() < 0.5 ? RL_ST0.x1 + 1 : RL_ST0.x2 - 1), z = e ? Math.min(RL_ST0.z2 - 1, rlFront() + 1) : rand(6, 20); if (S.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) < 7) || !boxFree(x, z, 0.45, RL_F + 0.05, RL_F + 1.8)) continue; return { x, y: RL_F, z, sea: ZM.rl.fr ? 4 : 3 }; } return null; }
-  if ((ZM.hordeOn || ZM.hordeLeft > 0 || ZM.finEnd) && Math.random() < 0.55) for (let i = 0; i < 20; i++) { const x = s.pos.x + rand(5, 14) * (Math.random() < 0.6 ? 1 : -1), z = Math.random() < 0.5 ? -1 : 1, C = RL_CAR.find(c => !c.top && x > c.x1 + 1.5 && x < c.x2 - 1.5); if (!C || C.k === 'loco' || C.k === 'flat' || rlNeed(x, 0) > st || rlStep(x, 0) || !boxFree(x, z, 0.42, RL_F + 0.05, RL_F + 1.8) || S.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) < 4)) continue; return { x, y: RL_F, z, sea: 2 }; }
+  const far = (x, z) => S.every(a => Math.hypot(a.pos.x - x, a.pos.z - z) > 4.5), W = Object.values(RLX.win).filter(([x, w]) => Math.abs(x - s.pos.x) < 18 && rlNeed(x, 0) <= st && !rlStep(x, 0) && far(x, w) && !(rlStop() && w > 0) && boxFree(x, w, 0.42, RL_F + 0.05, RL_F + 1.8));
+  if (s.pos.x < 17 && Math.random() < 0.6) for (let i = 0; i < 12; i++) { const x = rand(1.5, 13), z = Math.random() < 0.5 ? -1.6 : 1.6; if (far(x, z) && boxFree(x, z, 0.42, RL_F + 0.05, RL_F + 1.8)) return { x, y: RL_F, z, sea: 5 }; }   // 平車:翻過欄杆
+  if (W.length) { const [x, z] = pick(W); return { x, y: RL_F, z, sea: 2 }; }
+  for (let i = 0; i < 24; i++) { const x = s.pos.x + rand(-30, 30), z = Math.random() < 0.5 ? -1.4 : 1.4; if (!rlTopX(x) || rlNeed(x, 0) > st || Math.abs(groundAt(x, z, RL_R + 0.3) - RL_R) > 0.1 || !boxFree(x, z, 0.42, RL_R + 0.05, RL_R + 1.8)) continue; return { x, y: RL_R, z, sea: 1 }; }   // 沒有窗的車廂:爬上車頂,再從逃生口下來
   return null;
 }
-function rlClimb(z, k) { z.stunT = Math.max(z.stunT || 0, game.time + (k === 4 ? 0.1 : 0.8)); rlClimbFx(z, k); NET.ev({ t: 'rlc', i: z.nid, k }); }
+const RL_CT = { 1: 1.05, 2: 1.35, 5: 1.35 };   // 爬上來要多久
+function rlClimb(z, k) { z.stunT = Math.max(z.stunT || 0, game.time + (RL_CT[k] || (k === 4 ? 0.1 : 0.8))); z.zst = 'chase'; if (RL_CT[k]) z.yaw = z.pos.z > 0 ? 0 : Math.PI; rlClimbFx(z, k); NET.ev({ t: 'rlc', i: z.nid, k }); }
 function rlClimbFx(z, k) {
-  z.rlU = game.time; z.rlK = k; if (!nearCam(z.pos, 40)) return; const p = z.pos, s = Math.sign(p.z) || 1;
+  z.rlU = game.time; z.rlK = k; z.rlG = 0; if (k !== 2) rlClimbHit(z, k);
+}
+function rlClimbHit(z, k) {   // 玻璃碎、鐵皮響
+  if (!nearCam(z.pos, 40)) return; const p = z.pos, s = Math.sign(p.z) || 1;
   if (k === 2) { const q = new V3(p.x, RL_F + 1.5, s * 2.5); Snd.play('rlGlass', { pos: q, vol: 1, range: 24 }); for (let i = 0; i < 22; i++) PS.chunk.spawn(new V3(q.x + rand(-0.6, 0.6), q.y + rand(-0.4, 0.4), q.z), new V3(rand(-1.4, 1.4), rand(-0.5, 2), -s * rand(1, 4.5)), [0.62, 0.72, 0.76], rand(0.6, 1.1), 0.03, 0.02, 0.9, 1, 0.3); }
   else if (k === 1) { Snd.play('zDoor', { pos: p.clone(), vol: 0.55, rate: rand(1.4, 1.9), range: 20 }); for (let i = 0; i < 6; i++) PS.add.spawn(new V3(p.x + rand(-0.3, 0.3), RL_R, s * 2.65), new V3(rand(-6, -2), rand(0.5, 2.4), rand(-0.6, 0.6)), [1, 0.7, 0.3], 0.35, 0.04, 0.01, 1, 0.6, 0.3); }
 }
@@ -159,6 +217,20 @@ function rlBot(b) {   // 火燒進來了:電腦隊友自己跑回車上,不要�
 // ---------------------------------------------------------------------
 //  每一格 (主機 + 客人)
 // ---------------------------------------------------------------------
+function rlClimbVis() {   // 在人物動畫之後才套用,不然會被蓋掉
+  if (!rlOn()) return; const t = game.time;
+  // 爬上來的動作 (隊友端:動作可能比「活著」的消息先到)
+  for (const z of actors) if (z.rlU && z.model) {
+    const k = z.rlK, u = Math.max(0, (t - z.rlU) / (RL_CT[k] || 0.85)), m = z.model; if (u >= 1 || (!z.alive && !(NET.client && u < 0.4))) { z.rlU = 0; continue; } if (!z.alive) continue;
+    const q = (1 - u) * (1 - u), d = Math.sign(z.pos.z) || 1;
+    if (k === 1) { m.position.y = z.pos.y - 2.3 * q; m.position.z = z.pos.z + d * 1.35 * q; m.rotation.x = -0.7 * Math.sin(u * Math.PI); }
+    else if (k === 3) m.position.y = z.pos.y + 2.6 * q;
+    else if (k === 2 || k === 5) {   // 從車外撐上來 → 上半身探進來 → 翻進走道
+      if (k === 2 && !z.rlG && u > 0.36) { z.rlG = 1; rlClimbHit(z, 2); } const w = 2.95 - Math.abs(z.pos.z), a = sst(0, 0.4, u), b = sst(0.38, 0.64, u), c = sst(0.62, 1, u), h = k === 2 ? 0.98 : 1.05;
+      m.position.y = z.pos.y - 2 * (1 - a) - 0.15 * a * (1 - b) + h * b * (1 - c); m.position.z = z.pos.z + d * (w - 0.35 * b) * (1 - c); m.rotation.x = -1.25 * b * (1 - c);
+    }
+  }
+}
 function rlVis(dt) {
   if (!rlOn()) return; const Y = ZM.rl, V = Y.V, t = game.time, cp = camera.position, st = ZM.stage, p = player, live = game.state === 'live' && !zmCine(), O = ZM.outro, inC = !!ENV.roof;
   if (!O) rlSync(); const v = O ? (V.ov == null ? rlSpeed() : V.ov) : rlSpeed(), run = Y.rw ? sst(0, 10, t - Y.rw) : 0; V.D += v * dt;
@@ -175,8 +247,6 @@ function rlVis(dt) {
   // 風沙
   { const m = V.dust, on = !inC && !O; m.visible = on; if (on) { V.dx = (V.dx || 0) + dt * (4 + v); const P = m.geometry.attributes.position, A = P.array, S = V.dg, n = S.length / 3, L = 0.05 + v * 0.03; m.material.opacity = 0.12 + 0.12 * v / RL_V; for (let i = 0; i < n; i++) { const x = cp.x - 14 + (((S[i * 3] * 28 - V.dx * (0.8 + S[i * 3 + 1] * 0.4) - cp.x) % 28) + 28) % 28, y = cp.y - 3 + S[i * 3 + 1] * 6, z = cp.z - 12 + (((S[i * 3 + 2] * 24 - cp.z) % 24) + 24) % 24, o = i * 6, h = Math.abs(z) < 2.9 && y < RL_R ? -9 : y; A[o] = x; A[o + 1] = h; A[o + 2] = z; A[o + 3] = x + L; A[o + 4] = h; A[o + 5] = z; } P.needsUpdate = true; } }
   { const e = Math.sin(t * 0.05 + 2), a = st >= 3 && st < 6 ? clamp((e - 0.55) * 3, 0, 1) * 0.5 : 0; V.eye.forEach((q, i) => { q.material.opacity = a; q.position.x = cp.x + 60 - ((t * 1.4) % 120) + [0, -3.4, 3.4][i]; }); }
-  // 爬上來的動作
-  for (const z of actors) if (z.rlU && z.model) { const u = (t - z.rlU) / 0.85; if (u >= 1 || !z.alive) { z.rlU = 0; continue; } if (u < 0) continue; const q = (1 - u) * (1 - u), d = Math.sign(z.pos.z) || 1; if (z.rlK === 1) { z.model.position.y = z.pos.y - 2.3 * q; z.model.position.z = z.pos.z + d * 1.35 * q; } else if (z.rlK === 2) { z.model.position.y = z.pos.y + 0.95 * Math.sin(u * Math.PI * 0.5 + 1.57) * 1; z.model.position.z = z.pos.z + d * 1.9 * q; } else if (z.rlK === 3) z.model.position.y = z.pos.y + 2.6 * q; }
   // 火花:停車、拉煞車
   const bk = Y.br && t - Y.br < 7 ? 1 : Y.ar && !Y.dp && t < Y.ar && t > Y.ar - RL_TB ? 0.6 : 0; if (bk && !O) for (let i = 0; i < 3; i++) { const x = cp.x + rand(-26, 26), z = (Math.random() < 0.5 ? -1 : 1) * rand(1.2, 3); PS.add.spawn(new V3(x, 0.3, z), new V3(rand(-14, -5), rand(0.5, 3), rand(-1, 1) + Math.sign(z)), [1, 0.62, 0.22], rand(0.3, 0.6), 0.05, 0.01, 1, 0.8, 0.3); }
   // 聲音

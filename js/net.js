@@ -7,7 +7,7 @@
 // ======================================================================
 const PEER_OPT = { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 const NET = {
-  VER: 45, PREFIX: 'dust15-mp-',
+  VER: 46, PREFIX: 'dust15-mp-',
   role: null, peer: null, code: '', name: '', hostConn: null, started: false,
   members: [],      // 主機:{ conn, name, team, skin, actor, started, rtt }
   lobby: [],        // 客戶端:主機送來的成員清單
@@ -455,7 +455,7 @@ const NET = {
     if (t === 'wend') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; WAR.winner = d.w || null; if (warLeader()) WAR.leaderKill = d.s || ''; HUD.center(d.w ? teamName(d.w) + ' 獲勝!' : '平手', d.s || `兵力 ${teamName('CT')} ${d.tk[0]} : ${d.tk[1]} ${teamName('T')}`, 5, '#ffcf6a'); return; }
     if (t === 'wgo') { WAR.tk.CT = d.tk[0]; WAR.tk.T = d.tk[1]; if (d.ss) warStatsApply(d.ss); warShowOver(d.w || null); return; }
     if (t === 'vx') { const v = VEH.list.find(x => x.id === d.id); if (v && !v.dead) vehBoomFx(v); return; }
-    if (t[0] === 'z' && game.mode === 'zm' && zmNetEv(d)) return;
+    if (game.mode === 'zm' && /^(z|yds$|qtw$|bkc$|dq|tc|ls|rl)/.test(t) && zmNetEv(d)) return;   // 各章自己的事件也要送進去 (以前只收 z 開頭的)
     if (t === 'dn') { const v = actors[d.v]; if (v) brDownFx(v, d.k >= 0 ? actors[d.k] : null, d.w, d.hs); return; }
     if (t === 'rv') { const v = actors[d.v]; if (v) { v.hp = game.mode === 'war' ? WAR_REV_HP : 30; if (game.mode === 'zm') v.downed = false; brReviveFx(v, d.r >= 0 ? actors[d.r] : null); } return; }
     if (t === 'go') { game.score.CT = d.sc[0]; game.score.T = d.sc[1]; gameOver(); return; }

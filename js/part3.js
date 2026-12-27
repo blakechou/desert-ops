@@ -55,7 +55,7 @@ const ZM_PART3 = {
     epi: ['11:48　列車開了一個小時，窗外只有沙。前面的車廂門全部鎖著，列車長只肯用廣播說話。最後一節車廂的門上，貼著一張手寫的紙條。', '「給 0213：很抱歉用這種方式見面。你們是唯一活下來的一組，我們需要知道為什麼。」', '岑把紙條翻過來，看了很久。「這個字……我認得。」', '無線電裡，海燕號的船長忽然說：「奇怪，你們那班車後面……跟著好多人影。牠們沒有在追。牠們在排隊。」'],
   },
   18: {
-    map: 'lieche', boss: 'conductor', wear: [['dune', 5], ['duneF', 5], ['dune2', 4], ['railman', 3], ['medic', 2], ['waterman', 1]], atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.86, next: null, tbc: true, mix: '..FC.F..',
+    map: 'lieche', boss: 'conductor', wear: [['trav', 4], ['travF', 4], ['trav2', 3], ['travF2', 3], ['dune', 2], ['duneF', 2], ['dune2', 2], ['railman', 1], ['medic', 1]], atmos: 'map', cineT: 'sea', near: true, gate: true, shock: true, hot: false, parked: true, bruteAt: 6, ease: 0.86, next: null, tbc: true, mix: '..FC.F..',
     prev: '沙蘭港的人，全都坐上了同一班車。現在，你們也在車上。',
     tag: '第十八章', name: '末班列車', start: '最後一節平車', end: ['truck', '連結器'], win: '末班列車出軌',
     route: [['cp', '三等客車'], ['key', '餐車'], ['duo', '車頂的逃生口'], ['cp', '行李車'], ['sync', '發電車'], ['cp', '第七號水井站'], ['key', '水井站大門'], ['key', '發車繩'], ['key', '醫療車'], ['cp', '組員車'], ['key', '駕駛室']],

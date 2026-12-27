@@ -32,6 +32,8 @@ const FIT_LIST = {
   waterman: { n: '送水員', m: 'm2', shirt: [0.2, 0.36, 0.48], pants: [0.4, 0.36, 0.28], skin: 3, head: 'cap', hat: [0.16, 0.3, 0.42], gear: 'vis', vis: [0.3, 0.62, 0.8] }, railman: { n: '鐵路工', m: 'm1', shirt: [0.42, 0.34, 0.22], pants: [0.3, 0.26, 0.2], skin: 3, head: 'hard', hat: [0.84, 0.6, 0.14], gear: 'vis', vis: [0.92, 0.44, 0.08] },
   black: { n: '黑衣市民', m: 'f1', shirt: [0.1, 0.1, 0.11], pants: [0.09, 0.09, 0.1], head: '', gear: '' },
   conductor: { n: '列車長', m: 'm1', shirt: [0.1, 0.13, 0.22], pants: [0.08, 0.1, 0.16], skin: 3, head: 'cap', hat: [0.08, 0.1, 0.2], gear: '', boss: 1 },
+  trav: { n: '乘客', m: 'm1', shirt: [0.24, 0.28, 0.34], pants: [0.3, 0.27, 0.22], skin: 3, head: '', gear: '' }, trav2: { n: '乘客', m: 'm2', shirt: [0.5, 0.46, 0.38], pants: [0.2, 0.2, 0.22], skin: 3, head: 'cap', hat: [0.3, 0.26, 0.2], gear: '' },
+  travF: { n: '乘客', m: 'f2', shirt: [0.5, 0.34, 0.24], pants: [0.24, 0.22, 0.26], skin: 3, head: '', gear: '' }, travF2: { n: '乘客', m: 'f1', shirt: [0.28, 0.4, 0.38], pants: [0.36, 0.3, 0.24], skin: 3, head: 'scarf', hat: [0.6, 0.5, 0.36], gear: '' },
   police: { base: 6 }, worker: { base: 1 }, walker: { base: 2 }, office: { base: 0 }, suit: { base: 7 }, nurse: { base: 3 },
 };
 {

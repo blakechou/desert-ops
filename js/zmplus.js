@@ -412,6 +412,16 @@ function zxRockBoom(p, R) {
 // ---------------------------------------------------------------------
 //  每一格 (主機 + 客人)
 // ---------------------------------------------------------------------
+// 爬上岸、從水裡 / 泥裡 / 沙裡冒出來、陷進流沙、爬上列車:要在人物動畫之後才套用 (animateModel 每格都會把位置重設回地面)
+function zmRisePose() {
+  const t = game.time, up = (z, t0, T, h) => { const k = (t - t0) / T; if (k > 0 && k < 1) z.model.position.y = z.pos.y - h * (1 - k) * (1 - k); };
+  for (const z of actors) {
+    if (!z.model || !z.alive) continue;
+    if (z.lsK > 0.02 && z !== player && ZM.ls) z.model.position.y = z.pos.y - (z.zkind ? 1.7 : 1.05) * z.lsK;
+    if (!z.zkind) continue; if (z.bkUp) up(z, z.bkUp, 0.9, 1.9); if (z.dqUp) up(z, z.dqUp, 1.1, 1.75); if (z.tcUp) up(z, z.tcUp, 0.95, 1.75); if (z.lsUp) up(z, z.lsUp, 1, 1.75);
+  }
+  rlClimbVis();
+}
 function zxVis(dt) {
   zyVis(); cvVis(dt); ydVis(dt); qtVis(dt); bkVis(dt); dqVis(dt); tcVis(dt); lsVis(dt); rlVis(dt); bdVis();
   zxScreenFx(); zxGunVis(dt); zxRockTick(dt); zxExitDoorTick(dt);

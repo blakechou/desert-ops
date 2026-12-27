@@ -2,7 +2,7 @@
 // ======================================================================
 //  屍群的變化:焦屍 (燒焦、倒下後留一灘火)、裝死的、低頭啃屍體的、斷臂的;起身動作;
 //  以及戰場的遠景 — 天邊的砲火、曳光彈、濃煙和飄落的灰燼。
-//  zFake:1 = 趴著裝死 2 = 蹲著啃食 (主機決定,跟爬行清單一起同步);hdUp = 開始起身的時間
+//  zFake:1 = 趴著裝死 2 = 蹲著啃食 3 = 坐在座位上 (列車) (主機決定,跟爬行清單一起同步);hdUp = 開始起身的時間
 // ======================================================================
 {
   const c = x => ({ color: x, plain: true }), sk = [0.13, 0.1, 0.09];
@@ -15,22 +15,22 @@ const HD = { UP: 0.95, ash: 0, flashT: 0, trT: 0, boom: [], smoke: [], far: null
 // 這一章能不能放裝死 / 啃食的 (潛行段、聽聲音的城市、有自己出場方式的地圖不放)
 const hdFakeOk = () => !jySneak() && !qtOn() && !(ZM.dq) && !tcOn() && !lsOn() && !rlOn() && !cvOn();
 function hdSpawn(z, rush) {
-  z.zFake = 0; z.hdUp = 0;
+  z.zFake = 0; z.hdUp = 0; rlFree0(z);
   if (!rush && z.zkind === 'common' && !z.zCrawl && z.zVar !== 'burnt' && z.zVar !== 'riot' && hdFakeOk() && Math.random() < 0.42) z.zFake = Math.random() < 0.5 ? 1 : 2;
 }
 function hdWake(z) {
   if (!z.zFake) return;
-  hdSet(z, 0); z.stunT = Math.max(z.stunT || 0, game.time + HD.UP); z.vel.x = z.vel.z = 0;
+  hdSet(z, 0); z.stunT = Math.max(z.stunT || 0, game.time + HD.UP); z.vel.x = z.vel.z = 0; rlWoke(z);
 }
 function hdSet(z, v) {                               // 主機、客人共用:狀態改變時記下起身時間
   if ((z.zFake | 0) === v) return;
   if (!v && z.alive) { z.hdUp = game.time; z.hdFrom = z.zFake; if (nearCam(z.pos, 30)) zmSnd(z, 'zAlert', 1, 12); }
-  z.zFake = v;
+  z.zFake = v; if (v === 3) z.rlSit = 1;
 }
 // 回傳 true = 還沒醒
 function hdSleep(z, tg, d) {
   if (!z.zFake) return false;
-  if (tg.zBile > game.time || d < (z.zFake === 1 ? 4.4 : 7) && Math.abs(tg.pos.y - z.pos.y) < 1.8 && (d < 2.2 || zmSees(z, tg))) { zmAggro(z, tg); return false; }
+  if (tg.zBile > game.time || d < (z.rlX ? z.rlR : z.zFake === 1 ? 4.4 : 7) && Math.abs(tg.pos.y - z.pos.y) < 1.8 && (d < 2.2 || zmSees(z, tg))) { zmAggro(z, tg); return false; }
   return true;
 }
 // 斷臂:依編號固定 (主機和客人一樣),把前臂那一塊網格拿掉、補上傷口
@@ -44,12 +44,28 @@ function hdMaim(a, u) {
 const HD_H = new V3();
 function hdArm(u, i, x, y, z) { solveArm(i ? u.armM.u1 : u.armM['u-1'], i ? u.armM.f1 : u.armM['f-1'], ZM_SHOULDERS[i], HD_H.set(x, y, z), i * 2 - 1); }
 function hdLegs(u, Lt, Lk, Rt, Rk) { u.legs.L.thigh.rotation.set(Lt, 0, -0.1); u.legs.R.thigh.rotation.set(Rt, 0, 0.12); u.legs.L.knee.rotation.x = Lk; u.legs.R.knee.rotation.x = Rk; }
+// 坐著:k 1 = 坐好、0 = 站直。四種坐姿 (垂頭、仰頭、靠窗、盯著前面抽動)
+function hdSit(a, u, k) {
+  const t = game.time, sd = a.zSeed || 0, n = (a.nid | 0) % 4, push = Math.sin((1 - k) * Math.PI), br = Math.sin(t * 1.3 + sd) * 0.02, s = a.pos.z > 0 ? 1 : -1, j = n === 3 ? sst(0.86, 1, Math.sin(t * 1.9 + sd)) * Math.sin(t * 31) : 0;
+  u.hips.position.y = u.spine.position.y = 0.92 - 0.35 * k; hdLegs(u, 1.5 * k, -1.42 * k, 1.42 * k, -1.5 * k); u.legs.L.ankle.rotation.x = u.legs.R.ankle.rotation.x = 0;
+  u.spine.rotation.set([-0.42, 0.1, -0.12, -0.1][n] * k - 0.62 * push + br, 0.05 * j, ([0.06, -0.05, -0.2 * s, 0][n]) * k); u.arms.rotation.set(0, 0, 0);
+  u.head.rotation.set([-0.55, 0.42, -0.2, 0.05][n] * k + 0.55 * push, ([0.15, -0.2, -0.5 * s, 0][n]) * k + 0.25 * j, ([0.12, 0.25, -0.25 * s, 0.1][n]) * k);
+  hdArm(u, 0, -0.22, -0.46 + 0.3 * push, -0.16 - 0.16 * k - 0.3 * push); hdArm(u, 1, 0.22, -0.44 + 0.3 * push, -0.18 - 0.14 * k - 0.3 * push);
+  if (u.face) u.face.morphTargetInfluences[0] = n === 1 ? 0.55 : 0.2 + 0.1 * Math.abs(j);
+}
+function hdSitDeath(a, u, m, dt) {   // 還坐著就被打死:直接癱在座位上
+  a.deathT += dt; const f = sst(0, 0.45, a.deathT), s = (a.nid | 0) % 2 ? 1 : -1; m.rotation.order = 'YXZ'; m.rotation.set(0, a.yaw, 0); m.position.y = a.pos.y;
+  hdSit(a, u, 1); u.spine.rotation.set(-0.3 - 0.75 * f, 0, 0.3 * s * f); u.head.rotation.set(-0.5 * f, 0.3 * s * f, 0.35 * s * f); hdArm(u, 0, -0.24, -0.52, -0.1); hdArm(u, 1, 0.24, -0.52, -0.08);
+  for (const g of u.guns) g.visible = false; u.flash.visible = false;
+}
 // 接在 zmAnim 後面:裝死、啃食與起身
 function hdAnim(a, u) {
   if (!u.hdM) hdMaim(a, u);
   const t = game.time, sd = a.zSeed || 0, m = a.model;
   let up = 1; if (!a.zFake && a.hdUp) { up = (t - a.hdUp) / HD.UP; if (up >= 1 || up < 0) { a.hdUp = 0; up = 1; } }
+  if (a.rlSit && !a.zFake && up > 0.25) a.rlSit = 0;
   const f = a.zFake || (up < 1 ? a.hdFrom : 0);
+  if (f === 3) { hdSit(a, u, a.zFake ? 1 : 1 - sst(0.05, 0.8, up)); a.hdPool = 0; return; }
   if (f) {
     const k = a.zFake ? 1 : 1 - sst(0.05, 1, up);     // 1 = 完全趴 / 蹲
     if (f === 1) {

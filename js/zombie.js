@@ -1390,7 +1390,7 @@ function zmIntro() {
 // ---------------------------------------------------------------------
 function zmHiddenSpot(minD, maxD, ahead) {
   const sv = zmSv().filter(zmUp), N = zyNodes() || ydNodes() || qtNodes() || NAV.nodes; if (!sv.length || !N.length) return null;
-  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD) || dqSeaSpot(minD, maxD) || rlSpot(minD, maxD); if (q) return q; }
+  { const q = zyHordeSpot() || bkSeaSpot(minD, maxD) || dqSeaSpot(minD, maxD) || rlSpot(minD, maxD); if (q) return q; if (rlOn() && minD !== 30) return null; }   // 列車上不會憑空出現 (30 = 巨屍)
   const obj = ZM.pts[Math.min(ZM.stage + 1, ZM.pts.length - 1)];
   const objD = Math.min(...sv.map(s => Math.hypot(s.pos.x - obj.x, s.pos.z - obj.z)));
   for (let k = 0; k < 45; k++) {
@@ -1409,7 +1409,7 @@ function zmSpawnAt(z, P, rush) {
   if (!P || z.alive) return false;
   InfectedDamage.restore(z);
   const K = ZK[z.zkind], t = game.time;
-  let x = P.x + rand(-1.5, 1.5), zz = P.z + rand(-1.5, 1.5), y = groundAt(x, zz, P.y + 1.5);
+  const jt = P.sea != null && rlOn() ? 0 : 1.5; let x = P.x + rand(-jt, jt), zz = P.z + rand(-jt, jt), y = groundAt(x, zz, P.y + 1.5);
   if (Math.abs(y - P.y) > 0.6 || !boxFree(x, zz, PR, y + 0.05, y + STAND_H)) { x = P.x; zz = P.z; y = P.y; }
   z.pos.set(x, y, zz); z.vel.set(0, 0, 0); z.tp = (z.tp | 0) + 1; z.inp = null; z.yaw = rand(0, TAU); z.pitch = 0;
   z.zDoze = 0; z.model.userData.pace = 0; z.model.userData.stepPhase = z.zSeed % 1;
@@ -1431,7 +1431,7 @@ function zmFreeCommon() {
   if (best && game.time - (best.zDeadT || -99) > (cvOn() ? 0.9 : 1.5)) return best;
   const sv = zmSv().filter(s => s.alive);
   for (const z of actors) {
-    if (z.zkind !== 'common' || !z.alive || z.zst === 'chase' || rlBossA(z)) continue;
+    if (z.zkind !== 'common' || !z.alive || z.zst === 'chase' || rlBossA(z) || rlKeep(z)) continue;
     if (sv.every(s => Math.hypot(s.pos.x - z.pos.x, s.pos.z - z.pos.z) > 45)) { zmRecycle(z); return z; }
   }
   return null;
@@ -1447,7 +1447,7 @@ function zmAggro(z, s) {
 function zmHear(src, pos, radius) {
   if (qtHear(src, pos, radius)) return;                          // 第十三章:鐘聲蓋過槍聲
   const r = radius * 0.6;
-  for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < (z.zFake === 1 ? 5 : r)) zmAggro(z, src && src.team === 'CT' ? src : null);
+  for (const z of actors) if (z.zkind && z.alive && z.zst !== 'chase' && !rlHold(z) && Math.hypot(z.pos.x - pos.x, z.pos.z - pos.z) < (z.rlX ? Math.min(r, 8) : z.zFake === 1 ? 5 : r)) if (z.rlX) rlNudge(z, 0.1, 1.8); else zmAggro(z, src && src.team === 'CT' ? src : null);
 }
 function zmOnHurt(z, att, part) {
   if (!z.zkind) return;
@@ -1485,7 +1485,7 @@ function zmThink(z) {
   if (!tg) { z.zst = 'idle'; z.target = null; return; }
   const d = Math.hypot(tg.pos.x - z.pos.x, tg.pos.z - z.pos.z);
   if (z.zst !== 'chase') {
-    if (hdSleep(z, tg, d)) return;
+    if (rlHold(z) || hdSleep(z, tg, d)) return;
     if (qtOn() ? qtWakes(z, tg, d) : z.zDoze && jySneak() ? jyWakes(z, tg, d) : d < 8 || tg.zBile > t || z.zkind !== 'common' || (d < 26 && zmSees(z, tg))) zmAggro(z, tg); else return;
   }
   z.target = tg;
@@ -1508,6 +1508,7 @@ function zmZombie(z, dt) {
   if (z.zPin) { zmPinTick(z, dt); return; }
   z.thinkT -= dt;
   if (z.thinkT <= 0) { z.thinkT = (0.2 + Math.random() * 0.15) * (actors.length > 40 && typeof TOUCH !== 'undefined' && TOUCH.on ? 1.5 : 1); zmThink(z); }
+  if (z.rlX && rlSeatMove(z)) return;
   if (z.zFake) { z.vel.x = z.vel.z = 0; moveActor(z, dt); return; }
   const tg = z.target;
   let wx = 0, wz = 0, spd = 0, face = null, crouch = false;
@@ -1726,24 +1727,24 @@ function zmDirector(dt) {
   if (jySneak()) { ZM.hordeT = Math.max(ZM.hordeT, t + 40); for (const k in ZM.spT) ZM.spT[k] = Math.max(ZM.spT[k], t + 45); return; }   // 還沒有槍:只有 jyHost 放的零星感染者
   // 零星殭屍
   if (t > ZM.ambT) {
-    ZM.ambT = t + rand(1.5, 3);
+    ZM.ambT = t + (rlOn() ? rand(8, 14) : rand(1.5, 3));
     const live = zmLive('common'), cap = Math.round(D.amb * (ZM.finEnd ? 0.5 : qtQuiet() ? 1.6 : 1));
     if (live < cap) {
       const P = zmHiddenSpot(24, 55, true);
-      if (P) for (let i = 0, n = Math.min(3, cap - live, 1 + (Math.random() * 3 | 0)); i < n; i++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, P, false)) break; }
+      if (P) for (let i = 0, n = rlOn() ? 1 : Math.min(3, cap - live, 1 + (Math.random() * 3 | 0)); i < n; i++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, P, false)) break; }
     }
   }
   // 屍潮
   if (t > ZM.hordeT) {
     const cab = ZM.finEnd && ZM.pts[ZM.stage].kind === 'cable';   // 第十一章守月台:還有半章要打,壓力小一點
     ZM.hordeT = t + (cab ? rand(17, 22) : ZM.finEnd || ZM.heli ? rand(15, 20) : ZM.fuel ? rand(26, 34) : rand(D.gap[0], D.gap[1]));
-    ZM.hordeLeft += Math.round(D.horde * (cab ? 0.7 : ZM.finEnd ? 1.25 : 1)); ZM.hordeSpot = null;
+    ZM.hordeLeft += Math.round(D.horde * (cab ? 0.7 : ZM.finEnd ? 1.25 : 1)); ZM.hordeSpot = null; if (rlOn()) rlRouse();
     zmHordeFx(); NET.ev({ t: 'zhd' });
   }
   if (ZM.hordeLeft > 0 && t > ZM.hordeSpT && !cvFull()) {
-    ZM.hordeSpT = t + (cvSiege() ? 0.2 : 0.3);
+    ZM.hordeSpT = t + (cvSiege() ? 0.2 : rlOn() ? 0.5 : 0.3); if (rlOn()) ZM.hordeSpot = null;   // 列車:一次一隻,各爬各的窗
     if (!ZM.hordeSpot || t > ZM.hordeSpotT) { ZM.hordeSpot = cvHordeSpot() || zmHiddenSpot(26, 60, Math.random() < 0.6); ZM.hordeSpotT = t + (cvSiege() ? 1.4 : 2.5); }
-    for (let k = 0; k < 2 && ZM.hordeLeft > 0; k++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, ZM.hordeSpot, true)) break; ZM.hordeLeft--; }
+    for (let k = 0; k < (rlOn() ? 1 : 2) && ZM.hordeLeft > 0; k++) { const z = zmFreeCommon(); if (!z || !zmSpawnAt(z, ZM.hordeSpot, true)) break; ZM.hordeLeft--; }
   }
   // 屍體:過一陣子、離鏡頭遠了就收掉
   // 特殊殭屍
@@ -2460,7 +2461,7 @@ function zmCineStart(left = ZM_CINE_T) {
   for (const s of zmSv()) if (s !== player && s.model.visible) { s.model.visible = false; ZM.cine.hidden.push(s); }
   zmCineUI(true);
   // 營地裡的殭屍 (主機)
-  if (!NET.client && !jySneak()) for (let k = 0; k < 9; k++) {
+  if (!NET.client && !jySneak() && !rlOn()) for (let k = 0; k < 9; k++) {
     const z = zmFreeCommon(); if (!z) break;
     const a = rand(-1.2, 1.2) + Math.atan2(fz, fx), r = rand(12, 26), P = { x: S.x + Math.cos(a) * r, z: S.z + Math.sin(a) * r }; P.y = topGround(P.x, P.z);
     if (isWalkCell(P.x, P.z)) zmSpawnAt(z, P, false);
@@ -3137,7 +3138,7 @@ function zmFromNet(Z) {
   if (ZM.finEnd && !Z[1] && game.state === 'live') zmAlarmOff();
   ZM.finEnd = Z[1] || 0;
   for (const z of actors) if (z.zkind === 'leaper') z.zPin = null;
-  const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) { a.zCrawl = cr.has(a.nid); hdSet(a, cr.has(a.nid + 1000) ? 1 : cr.has(a.nid + 2000) ? 2 : 0); }
+  const cr = new Set(Z[4] || []); for (const a of actors) if (a.zkind) { a.zCrawl = cr.has(a.nid); hdSet(a, cr.has(a.nid + 1000) ? 1 : cr.has(a.nid + 2000) ? 2 : cr.has(a.nid + 3000) ? 3 : 0); }
   if (ZM.room && ZM.room.door && !!Z[5] !== ZM.room.door.closed) zmDoorSet(!!Z[5]);
   const F = Z[6];
   if (F) {

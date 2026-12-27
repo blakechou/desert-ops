@@ -155,7 +155,7 @@ function botThink(b) {
     const d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
     const atv = war && e.veh && b.weapons[4] && b.weapons[4].def.type === 'rpg' && !b.veh;   // 工兵優先打車
     if ((br || war) && d > (knifeOnly ? 14 : atv ? 110 : brEngage(b))) continue;
-    if (zm && (e.zFake === 1 || d > (e.zkind === 'common' ? 40 : 55) || qtHold(e, d) || (e.tcL && d > 3))) continue;
+    if (zm && (e.zFake === 1 || (e.zFake === 3 && d > 9) || d > (e.zkind === 'common' ? 40 : 55) || qtHold(e, d) || (e.tcL && d > 3))) continue;
     if (knifeOnly && e.drop) continue;
     const dp = d + (e.downed ? 25 : 0) - (atv ? 45 : 0) - (e.zPin ? 40 : 0) - (zm && e.zkind && e.zkind !== 'common' ? 6 : 0);
     if (dp < bd && canSee(b, e)) { bd = dp; best = e; }
@@ -297,7 +297,7 @@ function updateBot(b, dt) {
     } else if (b.target && b.targetVis && b.target.alive && !blind) {
       const tg = b.target, d = Math.hypot(tg.pos.x - b.pos.x, tg.pos.z - b.pos.z);
       const ex = b.pos.x, ey = b.pos.y + b.eyeH, ez = b.pos.z, top = tg.crouch ? 1.32 : 1.86;
-      const low = tg.downed || tg.zCrawl || tg.zFake === 1, ty = low ? tg.pos.y + 0.25 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = low ? -Math.sin(tg.yaw) * 1.0 : 0, toz = low ? -Math.cos(tg.yaw) * 1.0 : 0;
+      const low = tg.downed || tg.zCrawl || tg.zFake === 1, ty = low ? tg.pos.y + 0.25 : tg.zFake === 3 ? tg.pos.y + 1.05 : tg.pos.y + (b.aimHead ? top - 0.14 : top * 0.7), tox = low ? -Math.sin(tg.yaw) * 1.0 : 0, toz = low ? -Math.cos(tg.yaw) * 1.0 : 0;
       let dyaw = yawTo(tg.pos.x + tox - ex, tg.pos.z + toz - ez), dpitch = Math.atan2(ty - ey, d);
       const rpgA = w && w.def.type === 'rpg' && tg.veh ? warRpgAim(b, tg) : null; if (rpgA) { dyaw = rpgA[0]; dpitch = rpgA[1]; }
       const settle = Math.exp(-dt * sk.settle); b.errY *= settle; b.errP *= settle;

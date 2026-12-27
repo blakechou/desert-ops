@@ -25,7 +25,7 @@ function rlNeed(x, z) {
   if (z > 2.8) return 6; if (x > rlC('loco').x1 - 1) return 10; if (x > RL_ST[2][0] - 0.4) return 9; if (x > rlC('med').x1 - 1) return 8; if (x > rlC('coachC').x1 - 1) return 5; if (x > RL_ST[0][0] - 0.4) return 3; if (x > rlC('sleep').x1 - 1) return 2; return 0;
 }
 const rlDead = (C, x) => (C.i * 7 + Math.round((x - C.x1) / 5) * 5) % 3 === 0;   // 壞掉的燈管
-const RLX = { doors: [], stn: [] };
+const RLX = { doors: [], stn: [], win: {}, seat: {} };   // win 可以爬進來的窗、seat 坐得到人的椅子 (蓋車廂時記下來)
 
 {
   const c = rlC, E = c('crew');
@@ -101,7 +101,7 @@ function rlShell(p, C, M, o = {}) {
     let c = x1; const segs = []; for (const d of D) { segs.push([c, d[0]]); c = d[1]; band(d[0], d[1], F + 2.2, H); p.box(d[0], F + 2.2, a, d[1], H, b, 'container'); } segs.push([c, x2]);
     for (const [u, w] of segs) {
       p.box(u, F, a, w, H, b, 'container'); band(u, w, F, sill); band(u, w, top, H); let q = u; const blank = o.blank ? o.blank(s) : [];
-      for (let x = Math.ceil((u - x1 - 1) / 2) * 2 + x1 + 1; x + 0.7 < w; x += 2) { if (x - 0.7 < u || blank.some(r => x + 0.7 > r[0] && x - 0.7 < r[1])) continue; band(q, x - 0.7, sill, top); q = x + 0.7; const r = Math.abs((x * 37 + s * 11 + C.i * 7) % 10); if (r < 7) p.face(x, (sill + top) / 2, s * (W + 0.08), 1.4, top - sill, 0, M.rlGlass); if (r === 3 || r === 8) p.face(x, (sill + top) / 2 - 0.05, s * (W - 0.012), 1.3, 0.7, s > 0 ? Math.PI : 0, M.rlHand); if (o.curt && r % 2) p.b(0.34, 1.16, 0.05, M.rlCloth, x - 0.6, (sill + top) / 2, s * (W - 0.05)); p.v(x - 0.74, sill - 0.05, s > 0 ? W - 0.05 : -W - 0.01, x + 0.74, sill, s > 0 ? W + 0.01 : -W + 0.05, M.rlSt); }
+      for (let x = Math.ceil((u - x1 - 1) / 2) * 2 + x1 + 1; x + 0.7 < w; x += 2) { if (x - 0.7 < u || blank.some(r => x + 0.7 > r[0] && x - 0.7 < r[1])) continue; RLX.win[x + ',' + s] = [x, s]; band(q, x - 0.7, sill, top); q = x + 0.7; const r = Math.abs((x * 37 + s * 11 + C.i * 7) % 10); if (r < 7) p.face(x, (sill + top) / 2, s * (W + 0.08), 1.4, top - sill, 0, M.rlGlass); if (r === 3 || r === 8) p.face(x, (sill + top) / 2 - 0.05, s * (W - 0.012), 1.3, 0.7, s > 0 ? Math.PI : 0, M.rlHand); if (o.curt && r % 2) p.b(0.34, 1.16, 0.05, M.rlCloth, x - 0.6, (sill + top) / 2, s * (W - 0.05)); p.v(x - 0.74, sill - 0.05, s > 0 ? W - 0.05 : -W - 0.01, x + 0.74, sill, s > 0 ? W + 0.01 : -W + 0.05, M.rlSt); }
       band(q, w, sill, top); p.v(u, 1.62, s > 0 ? O : -O - 0.02, w, 1.92, s > 0 ? O + 0.02 : -O, M.rlBlu, 6);
     }
   }
@@ -131,7 +131,7 @@ function rlStairs(p, k, M) {   // 樓梯、兩側的儲物間、車頂上的通�
 }
 const rlHatch = k => { const [a, d] = RL_ST[k]; return d > 0 ? [a - 0.45, a + 4] : [a - 4, a + 0.45]; };
 function rlBench(p, x, s, M, o = {}) {   // 靠窗的雙人椅 (椅背在 -x 側)
-  const F = RL_F, z1 = s > 0 ? 1.52 : -RL_W, z2 = s > 0 ? RL_W : -1.52, m = o.m || M.rlSeat; p.s(x - 0.32, F, z1, x + 0.36, F + 0.46, z2, m, 'wood', 1); p.s(x - 0.46, F, z1, x - 0.32, F + 1.16, z2, m, 'wood', 1); p.v(x - 0.48, F + 1.1, z1, x - 0.3, F + 1.2, z2, M.rlSt);
+  RLX.seat[x + ',' + s] = [x, s]; const F = RL_F, z1 = s > 0 ? 1.52 : -RL_W, z2 = s > 0 ? RL_W : -1.52, m = o.m || M.rlSeat; p.s(x - 0.32, F, z1, x + 0.36, F + 0.46, z2, m, 'wood', 1); p.s(x - 0.46, F, z1, x - 0.32, F + 1.16, z2, m, 'wood', 1); p.v(x - 0.48, F + 1.1, z1, x - 0.3, F + 1.2, z2, M.rlSt);
 }
 function rlRack(p, C, s, M, f, a = 1, b = 1) { const y = RL_F + 2.2, z = s * 2.2; for (const q of [-0.28, 0, 0.28]) p.rod([C.x1 + a, y, z + q], [C.x2 - b, y, z + q], 0.018, M.rlSt); for (let x = C.x1 + a + 0.4; x < C.x2 - b - 0.6; x += f(1, 2.8)) { const w = f(0.5, 0.95), h = f(0.2, 0.42); p.b(w, h, 0.44, [M.rlWood, M.rlSeat2, M.rlGrn, M.rlBlu][f(0, 4) | 0], x, y + h / 2 + 0.02, z, f(-0.15, 0.15)); } }
 function rlMess(p, C, M, f, n, bl) { const y = RL_F + 0.012; for (let i = 0; i < n; i++) p.face(f(C.x1 + 1, C.x2 - 1), y + i * 0.0006, f(-1.3, 1.3), 0.21, 0.3, 0, M.rlPaper, -Math.PI / 2); for (let i = 0; i < bl; i++) { const s = f(0.9, 2.3); p.face(f(C.x1 + 2, C.x2 - 2), y + 0.004 + i * 0.001, f(-1.4, 1.4), s * 1.4, s, 0, M.rlBlood, -Math.PI / 2); } }
@@ -163,7 +163,7 @@ const RL_BUILD = {
   },
   sleep(p, C, M, f) {   // 走道在 +z 側,四間臥鋪
     const F = RL_F; rlShell(p, C, M, { hatch: rlHatch(0), curt: 1, blank: () => [[C.x2 - 6, C.x2]] }); rlStairs(p, 0, M);
-    for (let i = 0; i < 4; i++) { const a = C.x1 + 1.2 + i * 4.3, b = a + 4.3, m = a + 2.2; p.s(a - 0.05, F, -RL_W, a + 0.05, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(a, F, 0.2, m - 0.75, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(m + 0.75, F, 0.2, b, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(m - 0.75, F + 2.15, 0.2, m + 0.75, RL_C, 0.3, M.rlPanel, 'container', 2);
+    for (let i = 0; i < 4; i++) { const a = C.x1 + 1.2 + i * 4.3, b = a + 4.3, m = Math.round(a + 2.2); /* 門口對齊尋路格點,裡面的才走得出來 */ p.s(a - 0.05, F, -RL_W, a + 0.05, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(a, F, 0.2, m - 0.75, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(m + 0.75, F, 0.2, b, RL_C, 0.3, M.rlPanel, 'container', 2); p.s(m - 0.75, F + 2.15, 0.2, m + 0.75, RL_C, 0.3, M.rlPanel, 'container', 2);
       for (const [q, w] of [[a + 0.05, a + 0.95], [b - 0.95, b - 0.05]]) { if (i === 2 && q > m) continue; p.s(q, F, -RL_W, w, F + 0.5, -0.7, M.rlWood, 'wood', 1); p.v(q, F + 0.5, -RL_W, w, F + 0.62, -0.75, M.rlBed); p.v(q, F + 1.6, -RL_W, w, F + 1.7, -0.7, M.rlWood); p.v(q, F + 1.7, -RL_W, w, F + 1.8, -0.75, M.rlBed); p.v(q + 0.12, F + 0.62, -2.5, w - 0.12, F + 0.72, -2.1, M.rlPaper); }
       p.face(m + 0.95, F + 1.75, 0.315, 0.34, 0.34, 0, rlSign('b' + i, 128, 128, [['' + (i + 1), 64, 66, 90]], '#26343a')); }
     { const b = C.x1 + 1.2 + 4 * 4.3; p.s(b - 0.05, F, -RL_W, b + 0.05, RL_C, 0.3, M.rlPanel, 'container', 2); } rlMess(p, C, M, f, 14, 7);

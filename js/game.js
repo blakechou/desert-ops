@@ -158,7 +158,7 @@ function moveActor(a, dt) {
   }
 }
 function hitboxes(a) {
-  const x = a.pos.x, y = a.pos.y, z = a.pos.z, sc = a.zScale || 1, w = a.zW || sc, h = (a.crouch ? 1.32 : 1.86) * sc, hh = 0.3 * sc;
+  const x = a.pos.x, y = a.pos.y, z = a.pos.z, sc = a.zScale || 1, w = a.zW || sc, h = (a.crouch || a.zFake === 3 ? 1.32 : 1.86) * sc, hh = 0.3 * sc;
   if (a.downed || a.zCrawl || a.zFake === 1) {      // 趴在地上 (倒地或爬行的殭屍):身體沿面向方向往前躺
     const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), bx = (c, r, y0, y1) => { const cx = x + fx * c, cz = z + fz * c; return { min: { x: cx - r, y: y + y0, z: cz - r }, max: { x: cx + r, y: y + y1, z: cz + r } }; };
     return [['head', bx(1.62, 0.15, 0.05, 0.38)], ['chest', bx(1.15, 0.3, 0.02, 0.42)], ['stomach', bx(0.7, 0.27, 0.02, 0.38)], ['legs', bx(0.25, 0.3, 0, 0.32)]];
@@ -365,7 +365,7 @@ function meleeHit(a, stab, k, d) {
   const sp = isP ? {} : { pos: a.pos.clone(), range: 7, curve: 1.8 }, hits = [];
   for (const v of actors) {
     if (v === a || !v.alive || !isEnemy(a, v)) continue;
-    const c = new V3(v.pos.x, v.pos.y + (v.zCrawl || v.zFake === 1 ? 0.35 : v.crouch ? 0.8 : 1.15), v.pos.z), dx = c.x - o.x, dz = c.z - o.z, dh = Math.hypot(dx, dz);
+    const c = new V3(v.pos.x, v.pos.y + (v.zCrawl || v.zFake === 1 ? 0.35 : v.crouch || v.zFake === 3 ? 0.8 : 1.15), v.pos.z), dx = c.x - o.x, dz = c.z - o.z, dh = Math.hypot(dx, dz);
     if (dh > d.range + 0.3 || Math.abs(c.y - o.y) > 1.7) continue;
     const ang = Math.abs(angDiff(yawTo(dx, dz), yaw));
     if (dh > 0.7 && ang > (stab ? d.cone || 0.42 : d.arc || 1.05)) continue;
