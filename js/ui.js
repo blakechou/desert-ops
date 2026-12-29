@@ -84,6 +84,7 @@ addEventListener('keydown', e => {
   if (RadioUI.open && dig >= 0) { RadioUI.key(dig); return; }
   if (BuyUI.open && dig >= 0) { BuyUI.key(dig); return; }
   if (e.code === 'Escape') { BuyUI.close(); RadioUI.close(); return; }
+  if (e.code === 'Minus' || e.code === 'Equal') { volStep(e.code === 'Minus' ? -1 : 1); return; }
   if (e.code === 'Comma') { ammoKey(0); return; }
   if (e.code === 'Period') { ammoKey(1); return; }
   if (e.code === 'KeyB') { RadioUI.close(); if (BuyUI.open) BuyUI.close(); else BuyUI.show(); return; }
@@ -969,7 +970,17 @@ function syncModeMenu() {
 document.querySelector('.opt[data-k="mode"]').addEventListener('click', syncModeMenu);
 syncModeMenu();
 $('sens').oninput = e => { $('sensV').textContent = e.target.value; };
-$('vol').oninput = e => { $('volV').textContent = Math.round(e.target.value * 100) + '%'; Snd.setVol(+e.target.value); };
+// 音量:主選單和暫停選單各有一組拉桿,互相同步;遊戲中按 - / = 調總音量
+const VOLK = { vol: ['vol', 'pVol'], mus: ['mus', 'pMus'] }; let volT = 0;
+function setVolume(k, v, save = true) {
+  v = Math.round(clamp(+v || 0, 0, k === 'mus' ? 1.5 : 1) * 20) / 20; for (const id of VOLK[k]) { $(id).value = v; $(id + 'V').textContent = Math.round(v * 100) + '%'; }
+  if (k === 'mus') Snd.setMus(v); else Snd.setVol(v); if (!save) return v;
+  try { localStorage.setItem('dust15', JSON.stringify({ ...JSON.parse(localStorage.getItem('dust15') || '{}'), [k]: v })); } catch (e) { /* 忽略 */ } return v;
+}
+function volStep(d) { const v = setVolume('vol', +$('vol').value + d * 0.05); HUD.hint('音量 ' + Math.round(v * 100) + '%', 1.2); }
+// 單機暫停時聲音是停住的:拉動時先放出來聽,停手一下再停回去
+function volPreview() { if (!game.paused || NET.active) return; Snd.resume(); clearTimeout(volT); volT = setTimeout(() => { if (game.paused && inGame() && !NET.active) Snd.suspend(); }, 1500); }
+for (const k in VOLK) for (const id of VOLK[k]) $(id).oninput = e => { setVolume(k, e.target.value); volPreview(); };
 try {
   const s = JSON.parse(localStorage.getItem('dust15') || '{}');
   for(const k of ['quality','hud']){
@@ -977,7 +988,7 @@ try {
     if(b)b.click();
   }
   if (s.sens) { $('sens').value = s.sens; $('sensV').textContent = s.sens; }
-  if (s.vol != null) { $('vol').value = s.vol; $('volV').textContent = Math.round(s.vol * 100) + '%'; }
+  setVolume('vol', s.vol != null ? s.vol : 0.7, false); setVolume('mus', s.mus != null ? s.mus : 1, false);
 } catch (e) { /* 忽略 */ }
 function showHUD(on) { for (const id of ['radar', 'scoreTop', 'hpBox', 'timerBox', 'moneyBox', 'ammoBox', 'vignette']) $(id).classList.toggle('hide', !on); }
 $('startBtn').onclick = () => {
@@ -987,7 +998,7 @@ $('startBtn').onclick = () => {
   game.team = optVal('team'); game.diff = optVal('diff'); game.size = +optVal('size'); game.wins = +optVal('wins'); game.quality = optVal('quality'); game.skin = +optVal('skin'); game.mode = optVal('mode'); game.zmCh = optVal('zmch') || '1'; if (typeof ZMC !== 'undefined') { ZMC.carry = null; ZMC.room = null; } game.map = optVal('map'); game.brN = +optVal('brn'); game.warN = +optVal('warn') || 12; game.warMode = optVal('warmode') || 'conq'; game.brTeam = +optVal('brteam') || 1;
   if (game.map === 'bsp' && game.mode === 'cs') HUD.hint('原版 de_dust2 沒有人質,人質模式使用內建地圖', 4);
   game.sens = +$('sens').value; Snd.resume(); Snd.setVol(+$('vol').value);
-  try { localStorage.setItem('dust15', JSON.stringify({ sens: game.sens, vol: +$('vol').value, quality:game.quality,hud:optVal('hud') })); } catch (e) { /* 忽略 */ }
+  try { localStorage.setItem('dust15', JSON.stringify({ ...JSON.parse(localStorage.getItem('dust15') || '{}'), sens: game.sens, vol: +$('vol').value, quality:game.quality,hud:optVal('hud') })); } catch (e) { /* 忽略 */ }
   prepareView();
   if(game.map==='bsp'&&!CUR_MAP)loadBuiltinMap('dust');
   $('menu').classList.add('hide');

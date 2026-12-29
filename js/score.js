@@ -22,7 +22,7 @@ const Score = {
   fade(sec) { const n = this.node; if (!n) return; this.node = null; const t = Snd.ctx.currentTime, g = n.g.gain, v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + sec); n.s.stop(t + sec + 0.05); },
   set(k, duck = 1) {
     if (!Snd.ready) return; if (k && !SCORE_FILES[k]) k = null;
-    if (k !== this.now) { if (k && !this.buf[k]) { this.load(k); if (this.now) { this.fade(1.5); this.now = null; } return; } this.fade(k ? 1.8 : 1.2); this.now = k; if (k) { const c = Snd.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[k]; s.loop = !!SCORE_LOOP[k]; g.gain.value = 0; s.connect(g); g.connect(Snd.master); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); this.node = { s, g }; } }
+    if (k !== this.now) { if (k && !this.buf[k]) { this.load(k); if (this.now) { this.fade(1.5); this.now = null; } return; } this.fade(k ? 1.8 : 1.2); this.now = k; if (k) { const c = Snd.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[k]; s.loop = !!SCORE_LOOP[k]; g.gain.value = 0; s.connect(g); g.connect(Snd.mus); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); this.node = { s, g }; } }
     if (this.node) this.node.g.gain.setTargetAtTime(SCORE_VOL[k] * duck, Snd.ctx.currentTime, duck < 0.5 ? 0.25 : k === 'theme' && !ZM.cine ? 1.5 : SCORE_LOOP[k] && k !== 'finale' ? 0.8 : 0.3);
   },
   tick() {

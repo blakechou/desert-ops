@@ -192,11 +192,11 @@ const SFX = {
 };
 
 const Snd = {
-  ctx: null, master: null, rev: null, buf: {}, vol: 0.7, voices: 0, ready: false, lp: new V3(), wind: null,
+  ctx: null, master: null, rev: null, buf: {}, vol: 0.7, mus: null, musVol: 1, voices: 0, ready: false, lp: new V3(), wind: null,
   async boot() {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
-    this.master = c.createGain(); this.master.gain.value = this.vol;
+    this.master = c.createGain(); this.master.gain.value = this.vol; this.mus = c.createGain(); this.mus.gain.value = this.musVol; this.mus.connect(this.master);   // 配樂走自己的一條,可以單獨調
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.25;
     // 主輸出低通:爆炸/閃光彈後的短暫耳悶
@@ -251,6 +251,7 @@ const Snd = {
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7 / k); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.75);
     } });
   },
+  setMus(v) { this.musVol = v; if (this.mus) this.mus.gain.value = v; },
   setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; },
   // 室內殘響:密集的早期反射 + 約 0.6 秒的短尾音
   makeRoomIR() {
@@ -477,7 +478,7 @@ const HordeMusic={
       strings.gain.value=.90;
       volume.gain.setValueAtTime(0,t);
       volume.gain.linearRampToValueAtTime(this.file.includes('-p3-')?.3:.2,t+.025);
-      volume.connect(Snd.master);
+      volume.connect(Snd.mus);
       source.onended=()=>{for(const node of [source,split,strings,volume])node.disconnect();};
       source.start(t);
       this.playing={source,volume,strings,nextUpdate:0};

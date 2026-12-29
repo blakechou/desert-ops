@@ -231,3 +231,5 @@ html.touchdev #voiceHud{right:auto;left:50%;top:72px;transform:translateX(-50%);
 .sideBtns{display:flex;gap:8px;margin-bottom:10px}.sideBtns .btn{flex:1}
 @media(max-width:700px),(max-height:520px){.dlg .panel{padding:12px 14px}.dlg h2{font-size:19px}}
 #touchUI.dead #tMic:not(.hide){display:flex!important}
+.pVols{margin:18px auto 4px;max-width:340px;display:grid;gap:4px}.pVols>div{display:flex;align-items:center;gap:12px;min-height:36px;font-size:15px}.pVols label{flex:none;width:52px;text-align:left;color:#b9b0a5}.pVols input[type=range]{flex:1;min-width:0;width:auto;accent-color:#d8402c;touch-action:none}.pVols span{flex:none;width:46px;text-align:right;font-variant-numeric:tabular-nums}
+#pause{overflow-y:auto}#pause .panel{margin:auto}

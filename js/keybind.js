@@ -9,7 +9,7 @@ const KB = {
     ['移動', [['fw', '前進', 'KeyW', 'KeyW'], ['bk', '後退', 'KeyS', 'KeyS'], ['lf', '往左', 'KeyA', 'KeyA'], ['rt', '往右', 'KeyD', 'KeyD'], ['jump', '跳躍 / 跳傘', 'Space', 'Space'], ['duck', '蹲下', 'KeyC', 'KeyC', 'ControlLeft'], ['walk', '靜步走', 'ShiftLeft', 'ShiftLeft', 'ShiftRight']]],
     ['戰鬥', [['rl', '換彈', 'KeyR', 'KeyR'], ['s1', '主武器', 'Digit1', 'Digit1'], ['s2', '手槍', 'Digit2', 'Digit2'], ['s3', '刀', 'Digit3', 'Digit3'], ['s4', '投擲物', 'Digit4', 'Digit4'], ['s5', 'C4', 'Digit5', 'Digit5'], ['last', '上一把武器', 'KeyQ', 'KeyQ'], ['drop', '丟棄武器', 'KeyG', 'KeyG'], ['shove', '推開殭屍 / 無線電 3', 'KeyV', 'KeyV']]],
     ['動作', [['use', '使用 / 撿東西 / 救人', 'KeyE', 'KeyE'], ['heal', '急救包', 'KeyH', 'KeyH'], ['adr', '腎上腺素', 'KeyT', 'KeyT'], ['car', '手電筒 / 上下車', 'KeyF', 'KeyF'], ['nvg', '夜視鏡', 'KeyN', 'KeyN'], ['buy', '購買選單 / 呼叫空襲', 'KeyB', 'KeyB'], ['am1', '買主武器子彈', 'Comma', 'Comma'], ['am2', '買手槍子彈', 'Period', 'Period']]],
-    ['溝通與畫面', [['talk', '按住說話 (語音)', 'VoiceTalk', 'KeyK'], ['chat', '打字聊天', 'Enter', 'Enter', 'KeyY'], ['tchat', '隊伍聊天', 'KeyU', 'KeyU'], ['ra1', '無線電 1', 'KeyZ', 'KeyZ'], ['ra2', '無線電 2', 'KeyX', 'KeyX'], ['map', '大地圖', 'KeyM', 'KeyM'], ['score', '計分板', 'Tab', 'Tab']]],
+    ['溝通與畫面', [['talk', '按住說話 (語音)', 'VoiceTalk', 'KeyK'], ['chat', '打字聊天', 'Enter', 'Enter', 'KeyY'], ['tchat', '隊伍聊天', 'KeyU', 'KeyU'], ['ra1', '無線電 1', 'KeyZ', 'KeyZ'], ['ra2', '無線電 2', 'KeyX', 'KeyX'], ['map', '大地圖', 'KeyM', 'KeyM'], ['score', '計分板', 'Tab', 'Tab'], ['vold', '音量變小', 'Minus', 'Minus'], ['volu', '音量變大', 'Equal', 'Equal']]],
   ],
   BAN: /^(Escape|F\d+|Meta|Alt|ContextMenu|PrintScreen|CapsLock|Unbound)/,
   bind: {}, map: {}, held: {}, cap: null, custom: false,

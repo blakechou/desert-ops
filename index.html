@@ -276,7 +276,7 @@ input[type=range]{width:150px}
 #brMap.mini canvas{width:200px;height:200px}#brMap.mini .brMapTip{display:none}
 @media (max-height:540px),(max-width:700px){#brInfo{font-size:12px;top:4px;padding:3px 10px}#brMap.mini{top:auto;bottom:auto;top:110px;right:6px}#brMap.mini canvas{width:130px;height:130px}}
 </style>
-<link rel="stylesheet" href="menu.css?v=7">
+<link rel="stylesheet" href="menu.css?v=8">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -368,6 +368,7 @@ input[type=range]{width:150px}
           <div class="row touchOnly"><label class="k">觸控瞄準靈敏度</label><input type="range" id="tsens" min="0.3" max="2.5" step="0.05" value="1"><span id="tsensV">1.00</span></div>
           <div class="row touchOnly"><label class="k">瞄準輔助</label><div class="opt" data-k="aimast"><button data-v="1" class="on">開 (準心壓到敵人會減速)</button><button data-v="0">關</button></div></div>
           <div class="row"><label class="k">音量</label><input type="range" id="vol" min="0" max="1" step="0.05" value="0.7"><span id="volV">70%</span></div>
+          <div class="row"><label class="k">音樂</label><input type="range" id="mus" min="0" max="1.5" step="0.05" value="1"><span id="musV">100%</span></div>
         </details>
         <details class="mCard">
           <summary>原版素材 (進階)</summary>
@@ -388,7 +389,8 @@ input[type=range]{width:150px}
 <div id="pause" class="overlay hide"><div class="panel" style="text-align:center;max-width:460px">
   <h1 style="font-size:34px" id="pauseTitle">已暫停</h1>
   <div class="sub" style="margin:12px 0 18px" id="pauseSub">點擊下方按鈕繼續遊戲</div>
-  <button class="btn go" id="resumeBtn">繼續遊戲</button><br>
+  <button class="btn go" id="resumeBtn">繼續遊戲</button>
+  <div class="pVols"><div><label for="pVol">總音量</label><input type="range" id="pVol" min="0" max="1" step="0.05" value="0.7"><span id="pVolV">70%</span></div><div><label for="pMus">音樂</label><input type="range" id="pMus" min="0" max="1.5" step="0.05" value="1"><span id="pMusV">100%</span></div></div>
   <button class="btn" id="roomBtn" style="margin-top:14px">房間成員</button>
   <button class="btn" id="keyOpen2" style="margin-top:14px">快捷鍵設定</button>
   <button class="btn" id="vOpen2" style="margin-top:14px">語音設定</button><br>
@@ -424,13 +426,13 @@ input[type=range]{width:150px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="js/keybind.js?v=1"></script>
+<script src="js/keybind.js?v=2"></script>
 <script src="js/chat.js?v=1"></script>
 <script src="js/core.js?v=33"></script>
 <script src="js/textures.js?v=28"></script>
 <script>if(location.protocol==='file:')document.write('<script src="js/assets.js?v=18"><\/script>')</script>
 <script src="js/photo.js?v=20"></script>
-<script src="js/audio.js?v=34"></script>
+<script src="js/audio.js?v=35"></script>
 <script src="js/cull.js?v=3"></script>
 <script src="js/world.js?v=47"></script>
 <script src="js/maps.js?v=40"></script>
@@ -488,7 +490,7 @@ input[type=range]{width:150px}
 <script src="js/coop.js?v=16"></script>
 <script src="js/campaign.js?v=11"></script>
 <script src="js/infected-damage.js?v=3"></script>
-<script src="js/score.js?v=4"></script>
+<script src="js/score.js?v=5"></script>
 <script src="js/zombie.js?v=55"></script>
 <script src="js/outfit.js?v=5"></script>
 <script src="js/horde.js?v=5"></script>
@@ -515,7 +517,7 @@ input[type=range]{width:150px}
 <script src="js/wire.js?v=1"></script>
 <script src="js/net.js?v=92"></script>
 <script src="js/rooms.js?v=1"></script>
-<script src="js/ui.js?v=84"></script>
+<script src="js/ui.js?v=85"></script>
 <script src="js/touch.js?v=29"></script>
 <script src="js/voice.js?v=1"></script>
 </body>
